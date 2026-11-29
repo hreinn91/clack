@@ -70,10 +70,36 @@ If people other than you will use the UI, treat it as giving them a shell on the
   it through an SSH tunnel. In Docker, restrict the [published port](docker.md#settings).
 - If you set `CLACK_TOKEN`, change that value to rotate the token. Otherwise, delete
   the generated `~/.config/clack/token` file. Restart to sign every browser out.
+- Ten wrong tokens or sign-in codes from one address block it for ten minutes. Every
+  attempt, and every sign-in, is in the [activity log](usage-and-tools.md#activity-log).
 - `data/logs` holds every prompt and response in plain text, and anyone signed in to the
-  UI can read all of it on the activity page, across all chats. Unsent messages are kept
-  in plain text in `data/drafts.json` until they are sent or cleared.
+  UI can read all of it on the activity page, across all chats, sign-in activity
+  included. Unsent messages are kept in plain text in `data/drafts.json` until they are
+  sent or cleared.
 - `data/` is not checked in, but it holds whatever the chats produced. Claude Code's own
   transcripts are stored outside the repository, in `~/.claude/projects`.
 - This is for your own use with your own Claude subscription. Anthropic's terms do not
   allow offering your subscription login to other people through a tool like this.
+
+### Devices and sign-in codes
+
+- Each signed-in browser has a cookie of its own, a random secret. The server keeps only
+  a hash of it, in `data/devices.json`, so that file can't be used to sign in. Signing a
+  device out on the [Devices](devices.md) page deletes its entry, its cookie stops
+  working, and its open connections are closed.
+- A sign-in code is as good as the token for one sign-in, for two minutes (ten for the
+  one printed at startup). Only a signed-in device or the server's own output can make
+  one, so it gives no way in to anyone who is not already signed in. It is used up the
+  moment a device signs in with it, and it is drawn in the browser, never sent to a QR
+  service. Show it only to the device you mean to sign in.
+- The code is in the address after `#`, which browsers never send to the server, so it
+  stays out of request lines and is not passed on to other sites. The page takes it out
+  of the address as soon as it opens.
+- Over plain HTTP a sign-in code can be read by others on the network, like the token and
+  the cookies. It is still used up by the first device to sign in with it, and the page
+  that showed it says which device that was, so check that it was yours.
+- Browsers signed in before devices were listed had one cookie between them, worked out
+  from the token. That cookie still works, so those browsers stay signed in, and each is
+  moved to a cookie of its own on its next visit. Signing a device out does not stop the
+  old cookie, because it is the same for every browser. Once every browser you use
+  shows up on the Devices page, change the token to retire it for good.

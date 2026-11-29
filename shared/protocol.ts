@@ -257,13 +257,15 @@ export type PlanUsage = {
   error?: string;
 };
 
-export type LogKind = 'prompt' | 'response' | 'tool' | 'tool_result' | 'permission' | 'notice';
+/** 'access' is sign-in activity: devices signing in and out, sign-in codes, refused attempts. */
+export type LogKind = 'prompt' | 'response' | 'tool' | 'tool_result' | 'permission' | 'notice' | 'access';
 
 /** One line of the activity log. */
 export type LogEntry = {
   id: string;
   /** Milliseconds since epoch. */
   ts: number;
+  /** The chat the entry belongs to. Both are empty for sign-in activity, which belongs to no chat. */
   sessionId: string;
   folder: string;
   kind: LogKind;
@@ -272,6 +274,11 @@ export type LogEntry = {
   /** For responses: the model that wrote it. */
   model?: string;
   error?: boolean;
+  /** For sign-in activity: the device that did it, by name and id, when there is one. */
+  device?: string;
+  deviceId?: string;
+  /** For sign-in activity: the network address the request came from. */
+  ip?: string;
 };
 
 export type LogPage = {
@@ -316,6 +323,10 @@ export type ServerMessage =
   /** Fresh figures for the plan's limits. */
   | { t: 'usage'; usage: PlanUsage }
   | { t: 'log'; entry: LogEntry }
+  /** A device was signed in, signed out or renamed: the list should be fetched again. */
+  | { t: 'devices_changed' }
+  /** Sent to the device that showed a sign-in code, once another device has used it. */
+  | { t: 'paired'; name: string }
   | { t: 'error'; message: string; sessionId?: string };
 
 export type ClientMessage =
@@ -501,6 +512,28 @@ export type Me = {
   /** When the person's own picture was saved; absent when they have none. */
   avatar?: number;
 };
+
+// ---- Devices -------------------------------------------------------------------
+
+/** How a device signed in: with the access token, with a code from another device, or before devices were tracked. */
+export type DeviceVia = 'token' | 'pair' | 'legacy';
+
+/** A browser that is signed in. Times are milliseconds since epoch. */
+export type DeviceInfo = {
+  id: string;
+  name: string;
+  created: number;
+  lastSeen: number;
+  via: DeviceVia;
+  /** The device asking. */
+  current: boolean;
+};
+
+/**
+ * A one-time sign-in code, and the addresses the server thinks other devices
+ * can reach it at, best first. The QR code holds `<address>/#pair=<code>`.
+ */
+export type Pairing = { code: string; expiresAt: number; urls: string[] };
 
 // ---- Stats ---------------------------------------------------------------------
 

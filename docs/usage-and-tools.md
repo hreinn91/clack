@@ -61,9 +61,29 @@ Everything that happens in a chat is logged: your prompts, Claude's responses (w
 model that wrote them), tool calls and their results, permission decisions including
 requests the server refused on its own, and errors.
 
+Sign-in and device activity is logged too, under **Sign-ins**, with the device and the
+network address each event came from:
+
+- signing in with the access token or with a sign-in code (and which device showed the
+  code),
+- sign-in codes being shown, and the one printed at startup,
+- signing out, signing another device out from [Devices](devices.md), and renaming a
+  device,
+- wrong tokens and refused sign-in codes, and the 10-minute block after 10 failed
+  attempts from one address,
+- requests refused because they came from another website (once per site every 10
+  minutes),
+- browsers signed in before devices were listed moving to a sign-in of their own,
+- every device being signed out because the access token changed, and devices
+  forgotten after a year unused.
+
+What was typed into a failed sign-in is never logged, since a wrong token is often one
+typo away from the right one. Neither are sign-in codes or cookies.
+
 - **In the UI:** open **Logs** in the rail, or go to `#/debug/log`. The page shows the
   most recent 1,000 entries, follows new ones as they arrive, and can be filtered by type
-  or by text. The folder name on each entry links to that chat.
+  or by text (a device's name or an address works too). The folder name on each entry
+  links to that chat; on a sign-in entry, the device's name links to [Devices](devices.md).
 - **On disk:** `data/logs/clack-YYYY-MM-DD.jsonl`, one JSON object per line. These files
   are the complete record and are never trimmed or deleted by Clack.
 

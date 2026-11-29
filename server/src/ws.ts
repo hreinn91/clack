@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import type { ClientMessage, MessageDraft, ServerMessage, TerminalClientMessage, TerminalServerMessage } from '../../shared/protocol.ts';
+import { devicesBus } from './devices.ts';
 import { logBus } from './log.ts';
 import { bus, isEffort, isPermissionMode, openSession } from './sessions.ts';
 import type { LiveSession, Listener } from './sessions.ts';
@@ -15,6 +16,8 @@ const MAX_PROMPT_CHARS = 200_000;
 
 export function registerWs(app: FastifyInstance): void {
   const alive = new Map<WebSocket, boolean>();
+  /** The device each socket was opened by, so signing a device out can close its connections. */
+  const owners = new Map<WebSocket, string | null>();
   /** Connections with the log page open. */
   const logWatchers = new Set<Listener>();
 
@@ -48,6 +51,18 @@ export function registerWs(app: FastifyInstance): void {
     for (const socket of alive.keys()) if (socket.readyState === socket.OPEN) socket.send(data);
   });
 
+  devicesBus.on('changed', () => broadcast({ t: 'devices_changed' }));
+
+  // The page reads 4401 as "signed out" and goes back to the sign-in form.
+  devicesBus.on('removed', (id) => {
+    for (const [socket, owner] of owners) if (owner === id) socket.close(4401, 'Signed out');
+  });
+
+  devicesBus.on('paired', (by, name) => {
+    const data = JSON.stringify({ t: 'paired', name } satisfies ServerMessage);
+    for (const [socket, owner] of owners) if (owner === by && socket.readyState === socket.OPEN) socket.send(data);
+  });
+
   // A phone that locks its screen can leave a half-open socket behind; drop those.
   setInterval(() => {
     for (const [socket, ok] of alive) {
@@ -60,7 +75,8 @@ export function registerWs(app: FastifyInstance): void {
     }
   }, 30_000).unref();
 
-  app.get('/ws', { websocket: true }, (socket) => {
+  app.get('/ws', { websocket: true }, (socket, req) => {
+    owners.set(socket, req.device?.id ?? null);
     let current: LiveSession | null = null;
     let openSeq = 0;
 
@@ -153,6 +169,7 @@ export function registerWs(app: FastifyInstance): void {
 
     socket.on('close', () => {
       alive.delete(socket);
+      owners.delete(socket);
       logWatchers.delete(send);
       leave();
     });
@@ -174,6 +191,7 @@ export function registerWs(app: FastifyInstance): void {
     };
     shell.attach(send);
     alive.set(socket, true);
+    owners.set(socket, req.device?.id ?? null);
     socket.on('pong', () => alive.set(socket, true));
 
     socket.on('message', (raw) => {
@@ -189,6 +207,7 @@ export function registerWs(app: FastifyInstance): void {
 
     socket.on('close', () => {
       alive.delete(socket);
+      owners.delete(socket);
       shell.detach(send);
     });
   });

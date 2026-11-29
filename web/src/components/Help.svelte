@@ -228,6 +228,10 @@
           <a href="#/tools">Tools</a> lists each agent's MCP servers, skills and built-in tools.
           <a href="#/debug">Logs</a> records everything that happens.
         </li>
+        <li>
+          <strong>Devices.</strong> <a href="#/devices">Devices</a> signs in your phone or another computer by scanning a
+          QR code, with no token to type, and lists every signed-in device so you can sign one out.
+        </li>
         {#if app.dataDir}
           <li><strong>Where things are.</strong> The data directory on the server is <code>{app.dataDir}</code>.</li>
         {/if}

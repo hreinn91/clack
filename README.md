@@ -19,6 +19,7 @@ from your browser, phone or desktop app while the agents run on your server.
 - See how you use the agents over time: tokens, cost, models, projects, tools and your busiest hours. [Stats](docs/stats.md)
 - Browse files, open a server terminal and choose your theme. [Interface](docs/interface.md)
 - Connect to an existing server or start one from a native window. [Desktop app](docs/desktop.md)
+- Sign in your phone by scanning a QR code, and see and sign out every signed-in device. [Devices](docs/devices.md)
 
 <table>
   <tr>
@@ -60,9 +61,11 @@ npm run build
 npm start
 ```
 
-The server prints its addresses and an access token. Open the address in a browser (the
-"Local network" one from your phone or another computer) and enter the token once; the
-browser stays signed in after that.
+The server prints its addresses, an access token and a QR code. Scan the QR code with a
+phone's camera to sign it in, or open the address in a browser (the "Local network" one
+from your phone or another computer) and enter the token once. Either way the browser
+stays signed in after that, and more devices can be signed in from
+[Devices](docs/devices.md) without typing the token.
 
 - Run `node -v` in the shell that starts Clack to check it is Node 24 or newer: the
   build can succeed on an older version, but the server will not start.
@@ -131,7 +134,10 @@ The first run builds the image, which takes a few minutes. (Homebrew installs Co
    Or put an OpenAI API key in `.env` as `CODEX_API_KEY`. Without either, Clack runs
    without Codex.
 
-4. **Open** `http://localhost:4317`, or the host's address from another device.
+4. **Open** `http://localhost:4317`, or the host's address from another device. To sign
+   in more devices by scanning a QR code, see [Devices](docs/devices.md); set `CLACK_URL`
+   in `.env` to the host's address (`http://192.168.1.20:4317`) to have the container
+   print one when it starts.
 
 The data directory is `./data` on the host; the agents' sign-ins and conversations are
 in the `clack-home` volume. After changing `.env`, run `docker compose up -d` again; after
@@ -150,6 +156,7 @@ lives where, the settings, what the image holds, and using your SSH keys in it.
 | [Diagrams](docs/diagrams.md) | Mermaid diagrams in replies and notes, the viewer, and the diagram skill |
 | [Usage, tools and the activity log](docs/usage-and-tools.md) | Plan limits, MCP servers and skills, and the log of everything that happened |
 | [Stats](docs/stats.md) | Your use of Claude and Codex over time, where the figures come from, and what is read |
+| [Devices](docs/devices.md) | Signing in another device with a QR code, the code printed at startup, and the list of signed-in devices |
 | [Desktop app](docs/desktop.md) | The desktop app in full, and building it |
 | [Docker](docs/docker.md) | What lives where, settings, the image, SSH keys |
 | [Configuration](docs/configuration.md) | Every setting in `.env` |
@@ -170,6 +177,9 @@ Read [Security](docs/security.md) before sharing it, but in short:
   `127.0.0.1` or restrict the published port in [Docker Compose](docs/docker.md#settings).
 - **The access token** grants access to every chat. To sign all browsers out, change
   `CLACK_TOKEN` or delete the generated `~/.config/clack/token` file, then restart.
+  To sign out one, use [Devices](docs/devices.md).
+- **Sign-in QR codes** work once, for two minutes, and only a signed-in device can make
+  one. Every sign-in and refused attempt is in the activity log.
 - **Prompts and replies are logged** in plain text in `data/logs`, and unsent messages
   are kept in `data/drafts.json`.
 

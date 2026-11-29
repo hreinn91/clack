@@ -25,7 +25,8 @@ own web view instead of shipping a browser.
 
 On this computer the app signs in by itself, with the token the server keeps
 (`CLACK_TOKEN` in the folder's `.env`, or `~/.config/clack/token`). For a server
-elsewhere it shows the usual sign-in page once.
+elsewhere it shows the usual sign-in page once; scanning isn't possible there, so type
+the token. The app is listed on the [Devices](devices.md) page like any browser.
 
 **Server menu.** **Change Server…** (Cmd/Ctrl+Shift+L) goes back to the choice of
 server, **Open in Browser** (Cmd/Ctrl+Shift+O) opens the same server in your browser,

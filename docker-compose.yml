@@ -15,7 +15,7 @@ services:
       # To reach it from this computer only, put 127.0.0.1: in front.
       - "${CLACK_PORT:-4317}:4317"
 
-    # Everything in .env reaches the container: CLACK_TOKEN, CLACK_USER_NAME, CLACK_TERMINAL,
+    # Everything in .env reaches the container: CLACK_TOKEN, CLACK_URL, CLACK_USER_NAME, CLACK_TERMINAL,
     # CLACK_IDLE_MINUTES, CLACK_CODEX, a Claude sign-in such as CLAUDE_CODE_OAUTH_TOKEN,
     # a Codex API key (CODEX_API_KEY) if you use one instead of signing in, and
     # CLACK_UID / CLACK_GID: the user the app runs as. On a Linux host, set those two

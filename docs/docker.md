@@ -10,7 +10,7 @@ and using your SSH keys from the container.
 
 | In the container | On the host | Holds |
 | --- | --- | --- |
-| `/data` | `./data`, or `CLACK_DATA_PATH` | The data directory: chat folders, logs, remembered settings |
+| `/data` | `./data`, or `CLACK_DATA_PATH` | The data directory: chat folders, logs, remembered settings, the signed-in devices |
 | `/home/node` | the Docker volume `clack-home` | Claude Code's and Codex's sign-ins and the conversations themselves (`~/.claude`, `~/.codex`), and Clack's access token |
 
 The data directory is an ordinary folder on the host, so you can look at and edit what
@@ -39,6 +39,10 @@ these differences:
   the data directory belong to you. Docker Desktop and colima on a Mac do not need them.
 - Your messages are signed with the name of the account that ran `docker compose`,
   unless `CLACK_USER_NAME` says otherwise.
+- The container can't tell which address other devices reach the host at. Set
+  `CLACK_URL` to it (`CLACK_URL=http://192.168.1.20:4317`) and a sign-in QR code is
+  printed when it starts. The [Devices](devices.md) page works without it: opened at the
+  host's network address it uses that, and opened at `localhost` it asks you to type it.
 
 After changing `.env`, run `docker compose up -d` again. After updating the code, run
 `docker compose up -d --build`.

@@ -31,6 +31,20 @@ const dataRoot = resolve(process.env.CLACK_DATA_DIR ?? resolve(here, '../../data
 mkdirSync(resolve(dataRoot, 'sessions'), { recursive: true });
 const dataDir = realpathSync(dataRoot);
 
+/** CLACK_URL, if it is an http(s) address: what sign-in QR codes point other devices at. */
+function publicUrl(): string | undefined {
+  const raw = process.env.CLACK_URL?.trim();
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url.href.replace(/\/+$/, '');
+  } catch {
+    // Not an address: ignored, and said so at startup.
+  }
+  console.warn(`CLACK_URL is not an http(s) address, so it is ignored: ${raw}`);
+  return undefined;
+}
+
 /**
  * The account the server runs under, as a name: "hreinn" becomes "Hreinn".
  * In a container that account is the image's own, so Docker Compose passes
@@ -67,6 +81,12 @@ export const config = {
   /** Chats with a finished reply nobody has opened yet. */
   unreadFile: join(dataDir, 'unread.json'),
   /**
+   * The signed-in browsers, by a hash of each one's cookie. Kept with this
+   * server's data, so a second server on the same computer (another checkout,
+   * the tests) has a list of its own.
+   */
+  devicesFile: join(dataDir, 'devices.json'),
+  /**
    * Codex as a second agent. Listed unless off; where the codex command is not
    * installed it shows as not available. (auto and on mean the same.)
    */
@@ -88,6 +108,8 @@ export const config = {
   userName: process.env.CLACK_USER_NAME?.trim() || accountName(),
   /** True in the Docker image, where addresses and ports seen from inside are not the ones people use. */
   container: !!process.env.CLACK_CONTAINER,
+  /** Where other devices reach this server, for sign-in QR codes. Worked out from the network when unset. */
+  publicUrl: publicUrl(),
   webDist: resolve(here, '../../web/dist'),
   token,
   tokenSource,

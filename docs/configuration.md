@@ -16,6 +16,7 @@ Docker Compose overrides the listen address, internal port and data directory. S
 | Server | `CLACK_HOST` | `0.0.0.0` | The address it listens on. `0.0.0.0` makes it reachable from other devices on your network; `127.0.0.1` keeps it to this computer (reach it from elsewhere through a VPN or SSH tunnel). |
 | Server | `CLACK_DATA_DIR` | `./data` in the repository | The [data directory](chats.md#where-chats-work): chat folders, notes, logs, uploads and remembered settings. Chats run in folders under `<this>/sessions`, or in folders added from the UI. |
 | Server | `CLACK_TOKEN` | generated | The access token for signing in. Unset, one is made on first start and saved in `~/.config/clack/token`; delete that file and restart for a new one, which signs every browser out. |
+| Server | `CLACK_URL` | the network addresses | The address other devices open Clack at, put in [sign-in QR codes](devices.md), such as `http://192.168.1.20:4317`. Without it the server uses its own network addresses, which is right unless it runs in Docker or is reached through a VPN or tunnel. |
 | Server | `CLACK_USER_NAME` | the account's name | The name your own messages are shown under. |
 | Server | `CLACK_IDLE_MINUTES` | `20` | Minutes before an idle Claude Code process is shut down. The chat resumes on your next message. |
 | Features | `CLACK_TERMINAL` | on | `off` removes the terminals from the [Data page](interface.md#data-page) and the server. The folder tree and file previews stay. |

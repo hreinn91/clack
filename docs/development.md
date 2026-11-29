@@ -49,8 +49,9 @@ affects setup, requirements or the feature overview. Put screenshots in `docs/im
 | `server/src/prefs.ts` | Each chat's model and effort, and where moved chats work now |
 | `server/src/files.ts`, `server/src/terminal.ts` | The Data page: folder listings and file previews held to the data directory, and the shells behind its terminals |
 | `server/src/uploads.ts`, `server/src/avatar.ts` | Attached files, and your picture |
-| `server/src/log.ts` | The activity log on disk and for the Activity page |
-| `server/src/auth.ts`, `server/src/config.ts` | Sign-in with the access token, and the settings |
+| `server/src/log.ts` | The activity log on disk and for the Logs page, sign-in activity included |
+| `server/src/auth.ts`, `server/src/config.ts` | Sign-in with the access token or a sign-in code, who sent a request, and the settings |
+| `server/src/devices.ts`, `server/src/pairing.ts` | The signed-in devices, each with a cookie of its own (`data/devices.json`), and the one-time sign-in codes behind the QR codes |
 | `server/plugin/` | Clack's own skills (diagrams), handed to Claude Code as a plugin and to Codex as a skills folder |
 | `server/test/` | The server's tests |
 | `shared/protocol.ts` | The message types the server and the web app share |

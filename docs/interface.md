@@ -14,7 +14,8 @@ The window has four parts:
   your [notes](notes.md) at the one you had open last, **Artifacts** lists what the agents made ([Artifacts](artifacts.md)), **Usage** shows
   your plan's [limits](usage-and-tools.md#usage), **Tools** lists the [MCP servers, skills and
   tools](usage-and-tools.md#tools-and-skills) Claude can use, **Logs** opens
-  the [activity log](usage-and-tools.md#activity-log),
+  the [activity log](usage-and-tools.md#activity-log), **Devices** signs in another device
+  with a QR code and lists the [signed-in devices](devices.md),
   **Theme** opens the [themes](#themes), **Stats** shows how you have used the agents over
   time ([Stats](stats.md)), **Data** opens the [data page](#data-page), **Help** says whether each agent is signed in on the server, how to sign in,
   the keyboard shortcuts and a few tips, **+** starts a chat, and your picture at the bottom shows whether the browser is connected

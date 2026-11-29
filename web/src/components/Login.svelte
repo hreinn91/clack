@@ -2,7 +2,8 @@
   import { app } from '../lib/state.svelte';
 
   let token = $state('');
-  let error = $state('');
+  // A sign-in code that did not work is reported here too, so the form says why it is showing.
+  let error = $state(app.loginError);
   let busy = $state(false);
 
   async function submit(event: SubmitEvent) {
@@ -23,6 +24,7 @@
   <form onsubmit={submit}>
     <h1>Clack</h1>
     <p>Enter the access token the server printed when it started.</p>
+    <p class="alt">Or, on a device that is signed in already, open Devices and scan the sign-in code it shows.</p>
     <!-- A hidden username lets password managers save the token under a name. -->
     <input type="text" name="username" value="clack" autocomplete="username" hidden />
     <input
@@ -67,6 +69,10 @@
   p {
     margin: 0;
     color: var(--muted);
+  }
+
+  .alt {
+    font-size: 13px;
   }
 
   input {

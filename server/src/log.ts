@@ -77,6 +77,27 @@ export function log(fields: Omit<LogEntry, 'id' | 'ts'>): void {
   logBus.emit('entry', entry);
 }
 
+/**
+ * Records sign-in activity. Never pass a token or a sign-in code in `text`:
+ * the log is readable by every signed-in device, and a wrong token is often a
+ * near miss of the real one.
+ */
+export function logAccess(
+  text: string,
+  opts: { device?: { id: string; name: string } | null; ip?: string; error?: boolean } = {},
+): void {
+  log({
+    kind: 'access',
+    sessionId: '',
+    folder: '',
+    text,
+    ...(opts.device ? { device: opts.device.name, deviceId: opts.device.id } : {}),
+    // "::ffff:192.168.1.5" is how an IPv4 address looks on a socket that also takes IPv6.
+    ...(opts.ip ? { ip: opts.ip.replace(/^::ffff:/, '') } : {}),
+    ...(opts.error ? { error: true } : {}),
+  });
+}
+
 export function recentLogs(limit: number): LogEntry[] {
   return recent.slice(-Math.max(1, Math.min(limit, MAX_RECENT)));
 }

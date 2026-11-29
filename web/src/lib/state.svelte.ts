@@ -1,5 +1,6 @@
 import type {
   ClientMessage,
+  DeviceInfo,
   Draft,
   EffortLevel,
   FileListing,
@@ -17,6 +18,7 @@ import type {
   LogPage,
   Me,
   ModelOption,
+  Pairing,
   Provider,
   ProviderModels,
   PermissionDecision,
@@ -41,6 +43,7 @@ export type Route =
   | { name: 'session'; id: string }
   | { name: 'debug'; tab: 'log' }
   | { name: 'data' }
+  | { name: 'devices' }
   | { name: 'theme' }
   | { name: 'help' }
   | { name: 'usage' }
@@ -57,6 +60,7 @@ function parseRoute(): Route {
   // Only one debug view so far, so #/debug lands on it too.
   if (/^#\/debug(\/log)?$/.test(location.hash)) return { name: 'debug', tab: 'log' };
   if (location.hash === '#/data') return { name: 'data' };
+  if (location.hash === '#/devices') return { name: 'devices' };
   if (location.hash === '#/theme') return { name: 'theme' };
   if (location.hash === '#/help') return { name: 'help' };
   if (location.hash === '#/usage') return { name: 'usage' };
@@ -130,6 +134,14 @@ function savedSidebar(): { width: number; hidden: boolean } {
 class AppState {
   /** null until the first check has come back. */
   authed = $state<boolean | null>(null);
+  /** Why signing in did not work, when it was not the form's doing: a sign-in code that was used or expired. */
+  loginError = $state('');
+  /** The browsers that are signed in, this one included. */
+  devices = $state<DeviceInfo[]>([]);
+  /** The sign-in code this device is showing, if any. */
+  pairing = $state<Pairing | null>(null);
+  /** The name of the device that just signed in with that code. */
+  pairedName = $state<string | null>(null);
   /** The name the person's own messages are shown under. */
   userName = $state('You');
   /** When the person's own picture was saved, to ask for the new one after a change; undefined with no picture. */
@@ -318,11 +330,30 @@ class AppState {
         void this.loadFolders();
       }
     });
+    // Opened from a sign-in QR code. The code comes out of the address straight
+    // away, so it is not left in the address bar or offered for sharing.
+    const code = location.hash.match(/^#pair=([\w-]{20,100})$/)?.[1];
+    if (code) {
+      history.replaceState(null, '', location.pathname + location.search);
+      this.route = parseRoute();
+      await this.#redeem(code);
+    }
     await this.#checkAuth();
+  }
+
+  async #redeem(code: string): Promise<void> {
+    try {
+      // A device that is signed in already keeps its own sign-in, and the code stays unused.
+      if ((await api<Me>('/api/me')).authed) return;
+      await api('/api/pair/redeem', { code });
+    } catch (err) {
+      this.loginError = err instanceof Error ? err.message : String(err);
+    }
   }
 
   async login(token: string): Promise<void> {
     await api('/api/login', { token });
+    this.loginError = '';
     await this.#checkAuth();
   }
 
@@ -362,8 +393,55 @@ class AppState {
 
   async logout(): Promise<void> {
     await api('/api/logout', {});
+    this.#signedOut();
+  }
+
+  #signedOut(): void {
     this.authed = false;
+    this.devices = [];
+    this.pairing = null;
+    this.pairedName = null;
     this.#ws?.close();
+  }
+
+  // ---- devices ---------------------------------------------------------------------
+
+  async loadDevices(): Promise<void> {
+    try {
+      this.devices = await api<DeviceInfo[]>('/api/devices');
+    } catch (err) {
+      this.#fail(err);
+    }
+  }
+
+  async renameDevice(id: string, name: string): Promise<void> {
+    await api(`/api/devices/${encodeURIComponent(id)}`, { name }, 'PATCH');
+    await this.loadDevices();
+  }
+
+  /** Signs a device out. Signing out this one goes back to the sign-in form. */
+  async signOutDevice(id: string): Promise<void> {
+    const current = this.devices.find((d) => d.id === id)?.current;
+    await api(`/api/devices/${encodeURIComponent(id)}`, undefined, 'DELETE');
+    if (current) this.#signedOut();
+    else await this.loadDevices();
+  }
+
+  /** Makes a new one-time sign-in code to show as a QR code. It replaces any code this device showed before. */
+  async newPairing(): Promise<void> {
+    this.pairedName = null;
+    try {
+      this.pairing = await api<Pairing>('/api/pair', {});
+    } catch (err) {
+      this.#fail(err);
+    }
+  }
+
+  closePairing(): void {
+    // Put away before anyone used it: it stops working now rather than when it would have run out.
+    if (this.pairing) void api('/api/pair', undefined, 'DELETE').catch(() => {});
+    this.pairing = null;
+    this.pairedName = null;
   }
 
   async loadSessions(): Promise<void> {
@@ -726,6 +804,7 @@ class AppState {
     try {
       const me = await api<Me>('/api/me');
       this.authed = me.authed;
+      if (me.authed) this.loginError = '';
       if (me.name) this.userName = me.name;
       this.dataDir = me.dataDir ?? '';
       this.terminalEnabled = me.terminal === true;
@@ -766,11 +845,13 @@ class AppState {
       void artifacts.load();
     };
     ws.onmessage = (event) => this.#onMessage(JSON.parse(event.data));
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (this.#ws !== ws) return;
       this.#ws = null;
       this.connected = false;
-      if (this.authed) this.#scheduleReconnect();
+      // This device was signed out from another one.
+      if (event.code === 4401) this.#signedOut();
+      else if (this.authed) this.#scheduleReconnect();
     };
   }
 
@@ -870,6 +951,14 @@ class AppState {
         break;
       case 'usage':
         this.usages[msg.usage.provider] = msg.usage;
+        break;
+      case 'devices_changed':
+        if (this.route.name === 'devices') void this.loadDevices();
+        break;
+      case 'paired':
+        // The code has been used up: what is worth showing now is who came in with it.
+        this.pairing = null;
+        this.pairedName = msg.name;
         break;
       case 'log':
         // The initial load and the live feed can overlap by an entry or two.
