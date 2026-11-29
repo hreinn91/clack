@@ -56,8 +56,10 @@ npm run build
 npm start
 ```
 
-The server prints its addresses and an access token. Open the "Local network" address on
-your other device and enter the token once; the browser stays signed in after that.
+The server prints its addresses, an access token and a QR code. Scan the QR code with a
+phone's camera to sign it in, or open the "Local network" address on your other device
+and enter the token once. Either way the browser stays signed in after that, and more
+devices can be signed in from [Devices](#devices) without typing the token.
 
 To run it in a container instead, see [Docker](#docker).
 
@@ -92,6 +94,11 @@ adding its plugin folder to `~/.docker/config.json`.)
    again.
 
 3. **Open** `http://localhost:4317`, or the host's address from another device.
+
+   The container can't tell which address other devices reach the host at, so it only
+   prints a sign-in QR code when `CLACK_URL` in `.env` says so, for example
+   `CLACK_URL=http://192.168.1.20:4317`. [Devices](#devices) works without it as long as
+   the page is open at the host's network address rather than `localhost`.
 
 ### What lives where
 
@@ -148,7 +155,8 @@ The window has four parts:
   in the sidebar as you type. Escape clears it.
 - **Rail** on the far left: **Home** returns to the most recent chat, **Usage** shows
   your plan's [limits](#usage), **Activity** opens
-  the [activity log](#activity-log), **Data** opens the [data page](#data-page),
+  the [activity log](#activity-log), **Devices** lists the [signed-in devices](#devices)
+  and signs in new ones, **Data** opens the [data page](#data-page),
   **Theme** opens the [themes](#themes), **+** starts a chat, and your picture at the bottom shows whether the browser is connected
   and holds **Sign out**.
 - **Sidebar:** **Chats** lists the conversations under the folder each works in, the
@@ -178,7 +186,8 @@ The sidebar can be resized and put away to leave the conversation more room:
 The width and whether the sidebar is hidden are remembered per browser.
 
 On a phone the rail and sidebar slide in from the left with the menu button, and the
-search field moves into the sidebar.
+search field moves into the sidebar. When the screen is too short for every section, as
+with a phone held sideways, the rail scrolls.
 
 Out of the box the colours follow the device's light or dark setting; see
 [Themes](#themes) for the rest. The fonts are bundled with the app, so the UI loads
@@ -274,6 +283,28 @@ a limit has moved, and with **Refresh** on the page. They come from a part of th
 SDK that is marked experimental, so a future version may change or remove it; clack
 then shows what it can still read.
 
+## Devices
+
+**Devices** in the rail is where other devices get signed in, and where you see and
+sign out the ones that are.
+
+**Show sign-in code** puts up a QR code. Scan it with the other device's camera and it
+opens clack already signed in, with nothing to type. A code signs in one device, once,
+and stops working after two minutes; **New code** makes another. When the other device
+has used it, the page says so. If the server can be reached at more than one address,
+pick the one the other device can reach (usually the one starting with 192.168). A page
+opened at `localhost` can't put that address in a code, so open clack at the computer's
+network address, or set `CLACK_URL`.
+
+The server also prints a sign-in QR code when it starts, for the first device. That one
+works once, for ten minutes.
+
+Below, **Signed-in devices** lists every browser that is signed in, named after its
+system and browser (such as "iPhone · Safari") until you rename it, with when it was
+last active and how it signed in. **Sign out** on a device ends its sign-in at once,
+even if it has clack open: it drops back to the sign-in form. Browsers that were signed
+in before devices were listed stay signed in and show up here after their next visit.
+
 ## Managing chats
 
 The sidebar lists chats under the folder each one works in. Click a folder's name to
@@ -332,9 +363,25 @@ Everything that happens in a chat is logged: your prompts, Claude's responses (w
 model that wrote them), tool calls and their results, permission decisions including
 requests the server refused on its own, and errors.
 
+Sign-in activity is logged too, under **Sign-ins**, with the device and the network
+address each event came from:
+
+- signing in with the access token or with a sign-in code (and which device made the code),
+- sign-in codes being shown, and the one printed at startup,
+- signing out, signing another device out, and renaming a device,
+- wrong tokens and refused sign-in codes, and the 10-minute block after 10 failed attempts,
+- requests refused because they came from another website (once per site every 10 minutes),
+- browsers signed in before devices were listed moving to a sign-in of their own,
+- everyone being signed out because the access token changed, and devices forgotten
+  after a year unused.
+
+What was typed into a failed sign-in is never logged: a wrong token is often one typo
+away from the right one. Neither are sign-in codes or cookies.
+
 - **In the UI:** open **Activity** in the rail, or go to `#/debug/log`. The page shows the
   most recent 1,000 entries, follows new ones as they arrive, and can be filtered by type
-  or by text. The folder name on each entry links to that chat.
+  or by text. The folder name on each entry links to that chat; on a sign-in entry, the
+  device name links to [Devices](#devices).
 - **On disk:** `data/logs/clack-YYYY-MM-DD.jsonl`, one JSON object per line. These files
   are the complete record and are never trimmed or deleted by clack.
 
@@ -359,8 +406,8 @@ claude --resume <session-id>
 ## Configuration
 
 Copy `.env.example` to `.env` to change the port, the data directory, the access token,
-the idle timeout, the name your messages are shown under, or to turn terminals off.
-Everything has a default.
+the address sign-in QR codes point to, the idle timeout, the name your messages are shown
+under, or to turn terminals off. Everything has a default.
 
 ## Development
 
@@ -451,6 +498,16 @@ If people other than you will use the UI, treat it as giving them a shell on the
   it through a VPN or SSH tunnel instead.
 - The access token is stored in `~/.config/clack/token`. Delete that file and restart to
   get a new one, which also signs every browser out.
+- Each signed-in browser has a cookie of its own, and the server keeps only a hash of it,
+  in `~/.config/clack/devices.json`. Signing a device out on the Devices page deletes its
+  entry, and its cookie stops working.
+- A sign-in QR code is as good as the token for one sign-in, for two minutes (ten for
+  the one printed at startup). Only a signed-in device or the server's own output can
+  make one, the code is used up the moment a device signs in with it, and it is drawn in
+  the browser, never sent to a QR service. Show it only to the device you mean to sign in.
+- Over plain HTTP a sign-in code can be read by others on the network, like the token and
+  the cookies. It is still used up by the first device to sign in with it, so check that
+  the Devices page says your device signed in.
 - `data/logs` holds every prompt and response in plain text, and anyone signed in to the
   UI can read all of it on the activity page, across all chats.
 - `data/` is not checked in, but it holds whatever the chats produced. Claude Code's own

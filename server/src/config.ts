@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 
 export const tokenFile = join(homedir(), '.config', 'clack', 'token');
+/** The signed-in devices, beside the token: the two go together. */
+export const devicesFile = join(dirname(tokenFile), 'devices.json');
 
 function loadToken(): { token: string; source: 'env' | 'file' } {
   const fromEnv = process.env.CLACK_TOKEN?.trim();
@@ -30,6 +32,20 @@ const { token, source: tokenSource } = loadToken();
 const dataRoot = resolve(process.env.CLACK_DATA_DIR ?? resolve(here, '../../data'));
 mkdirSync(resolve(dataRoot, 'sessions'), { recursive: true });
 const dataDir = realpathSync(dataRoot);
+
+/** CLACK_URL, if it is an http(s) address: what sign-in QR codes point other devices at. */
+function publicUrl(): string | undefined {
+  const raw = process.env.CLACK_URL?.trim();
+  if (!raw) return undefined;
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url.href.replace(/\/+$/, '');
+  } catch {
+    // Not an address: ignored, and said so at startup.
+  }
+  console.warn(`CLACK_URL is not an http(s) address, so it is ignored: ${raw}`);
+  return undefined;
+}
 
 /**
  * The account the server runs under, as a name: "hreinn" becomes "Hreinn".
@@ -64,6 +80,8 @@ export const config = {
   userName: process.env.CLACK_USER_NAME?.trim() || accountName(),
   /** True in the Docker image, where addresses and ports seen from inside are not the ones people use. */
   container: !!process.env.CLACK_CONTAINER,
+  /** Where other devices reach this server, for sign-in QR codes. Worked out from the network when unset. */
+  publicUrl: publicUrl(),
   webDist: resolve(here, '../../web/dist'),
   token,
   tokenSource,

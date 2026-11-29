@@ -9,6 +9,7 @@
     { key: 'tool', label: 'Tools', kinds: ['tool', 'tool_result'] },
     { key: 'permission', label: 'Permissions', kinds: ['permission'] },
     { key: 'notice', label: 'Notices', kinds: ['notice'] },
+    { key: 'access', label: 'Sign-ins', kinds: ['access'] },
   ];
 
   const KIND_LABELS: Record<LogKind, string> = {
@@ -18,6 +19,7 @@
     tool_result: 'result',
     permission: 'permission',
     notice: 'notice',
+    access: 'sign-in',
   };
 
   const LONG = 600;
@@ -36,7 +38,11 @@
     return app.logs.filter(
       (entry) =>
         kinds.has(entry.kind) &&
-        (!needle || entry.text.toLowerCase().includes(needle) || entry.folder.toLowerCase().includes(needle)),
+        (!needle ||
+          entry.text.toLowerCase().includes(needle) ||
+          entry.folder.toLowerCase().includes(needle) ||
+          !!entry.device?.toLowerCase().includes(needle) ||
+          !!entry.ip?.includes(needle)),
     );
   });
 
@@ -82,7 +88,7 @@
       </button>
     {/each}
   </div>
-  <input type="search" placeholder="Filter by text or folder" aria-label="Filter log" bind:value={search} />
+  <input type="search" placeholder="Filter by text, folder or device" aria-label="Filter log" bind:value={search} />
 </div>
 
 <div class="scroll" bind:this={scroller} {onscroll}>
@@ -93,7 +99,13 @@
         <div class="meta">
           <time datetime={new Date(entry.ts).toISOString()}>{time(entry)}</time>
           <span class={`kind ${entry.kind}`}>{KIND_LABELS[entry.kind]}</span>
-          <a href={`#/s/${entry.sessionId}`} title="Open this chat">{entry.folder}</a>
+          {#if entry.kind === 'access'}
+            <!-- Sign-in activity belongs to no chat: it says which device did it, and from where. -->
+            {#if entry.device}<a href="#/devices" title={`Device ${entry.deviceId ?? ''}`}>{entry.device}</a>{/if}
+            {#if entry.ip}<span class="ip">{entry.ip}</span>{/if}
+          {:else}
+            <a href={`#/s/${entry.sessionId}`} title="Open this chat">{entry.folder}</a>
+          {/if}
           {#if entry.model}<span class="model">{entry.model}</span>{/if}
         </div>
         <pre>{long && !expanded[entry.id] ? `${entry.text.slice(0, LONG)}…` : entry.text}</pre>
@@ -205,6 +217,10 @@
 
   .kind.response {
     font-weight: 600;
+  }
+
+  .kind.access {
+    background: var(--accent-soft);
   }
 
   pre {

@@ -4,6 +4,7 @@
   import ChatDialogs from './components/ChatDialogs.svelte';
   import Data from './components/Data.svelte';
   import Debug from './components/Debug.svelte';
+  import Devices from './components/Devices.svelte';
   import Login from './components/Login.svelte';
   import NewChat from './components/NewChat.svelte';
   import Palette from './components/Palette.svelte';
@@ -131,6 +132,8 @@
         <Debug onmenu={() => (drawerOpen = true)} />
       {:else if app.route.name === 'data'}
         <Data onmenu={() => (drawerOpen = true)} />
+      {:else if app.route.name === 'devices'}
+        <Devices onmenu={() => (drawerOpen = true)} />
       {:else if app.route.name === 'theme'}
         <Theme onmenu={() => (drawerOpen = true)} />
       {:else if app.route.name === 'usage'}
