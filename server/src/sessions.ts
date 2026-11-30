@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { resolve } from 'node:path';
 import type {
+  CacheInfo,
   ContextDetail,
   ContextUsage,
   Draft,
@@ -30,6 +31,8 @@ import type { AgentRun, RunHost, StoredSession, ToolItem } from './agents/types.
 import { allRecords, chatOf, forgetChat, isEarlierSegment, noteChat, recordOf, saveSegments, segmentsOf } from './chats.ts';
 import type { Segment } from './chats.ts';
 import { markStarts, planId } from './agents/types.ts';
+import { addReport } from './agents/cache.ts';
+import type { CacheReport } from './agents/cache.ts';
 import { forgetPlans, savePlan } from './plans.ts';
 import { config } from './config.ts';
 import { ensureFolder, existingFolder, folderLabel, gitBranch, insideDir, insideRoots, isFolder, recreateFolder, removeFolder, removeRoot } from './folders.ts';
@@ -94,6 +97,8 @@ export class LiveSession implements RunHost {
   title: string | undefined;
   /** How full the context window was when the last turn ended. */
   context: ContextUsage | undefined;
+  /** The prompt cache, as of the last request. */
+  cache: CacheInfo | undefined;
   lastActivity = Date.now();
   /** When the reply being written was asked for. */
   turnStartedAt = Date.now();
@@ -176,6 +181,7 @@ export class LiveSession implements RunHost {
       activeModel: this.activeModel,
       title: this.title,
       context: this.context,
+      ...(this.cache ? { cache: this.cache } : {}),
       folderMissing: !isFolder(this.cwd),
       gitBranch: gitBranch(this.cwd),
       tasks: this.run.tasks(),
@@ -454,6 +460,18 @@ export class LiveSession implements RunHost {
 
   setContext(usage: ContextUsage): void {
     this.context = usage;
+    this.emitMeta();
+  }
+
+  cacheUsed(report: CacheReport): void {
+    this.cache = addReport(this.cache, this.provider, report);
+    this.emitMeta();
+  }
+
+  /** The figures from the provider's log, for a chat opened after a restart; anything heard since wins. */
+  restoreCache(cache: CacheInfo): void {
+    if (this.cache || cache.provider !== this.provider) return;
+    this.cache = cache;
     this.emitMeta();
   }
 
@@ -736,6 +754,11 @@ async function loadFromDisk(chatId: string): Promise<LiveSession> {
     title: record?.title ?? info.title,
   });
   live.set(chatId, session);
+  // How warm the cache still is: read from the provider's log in the background, so opening does not wait for it.
+  void backend(last.provider)
+    .cacheHistory?.(last.sessionId)
+    .then((cache) => cache && session.restoreCache(cache))
+    .catch(() => undefined);
   return session;
 }
 

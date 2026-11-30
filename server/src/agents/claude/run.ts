@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { createSdkMcpServer, query, tool } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
 import { CLACK_TOOL_NAMES, CLACK_TOOLS, runClackTool } from '../clackTools.ts';
+import { claudeReport } from '../cache.ts';
 import type {
   CanUseTool,
   HookCallback,
@@ -96,6 +97,8 @@ export class ClaudeRun implements AgentRun {
   private unsigned = new Map<string, Item[]>();
   private plans = new ClaudePlans();
   private approvalPlan: { toolId: string; planId: string } | undefined;
+  /** The id of the last request whose cache figures were passed on. */
+  private lastRequest: string | undefined;
   private board = new TaskBoard();
   private host: RunHost;
 
@@ -263,6 +266,13 @@ export class ClaudeRun implements AgentRun {
         host.saved();
         this.onDisk = true;
         const parent = msg.parent_tool_use_id;
+        // What the prompt cache did for this request (the main conversation's: a subagent has a prompt of its own).
+        const requestId = (msg.message as { id?: unknown }).id;
+        if (!parent && typeof requestId === 'string' && requestId !== this.lastRequest) {
+          this.lastRequest = requestId;
+          const report = claudeReport((msg.message as { usage?: unknown }).usage, Date.now(), modelOf(msg.message));
+          if (report) host.cacheUsed(report);
+        }
         // An agent working in the background keeps talking after the turn has ended; only the main
         // conversation means Claude is working on the chat.
         if (!parent) {

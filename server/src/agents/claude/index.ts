@@ -1,4 +1,7 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { readPlans } from '../../plans.ts';
+import { cacheFromClaude } from '../cache.ts';
 import {
   archiveSession,
   deleteSession,
@@ -15,6 +18,7 @@ import { claudeAccount } from './account.ts';
 import { capabilities } from './capabilities.ts';
 import { listModels } from './models.ts';
 import { ClaudeRun } from './run.ts';
+import { findProjectDir } from './relocate.ts';
 import { itemsFromHistory, readEfforts } from './transcript.ts';
 import { planUsage } from './usage.ts';
 
@@ -56,6 +60,12 @@ export const claude: AgentBackend = {
   async history(sessionId): Promise<Item[]> {
     const [messages, efforts] = await Promise.all([getSessionMessages(sessionId), readEfforts(sessionId)]);
     return itemsFromHistory(messages, efforts, readPlans('claude', sessionId));
+  },
+
+  async cacheHistory(sessionId) {
+    const dir = await findProjectDir(sessionId);
+    if (!dir) return undefined;
+    return cacheFromClaude(await readFile(join(dir, `${sessionId}.jsonl`), 'utf8'));
   },
 
   rename: (sessionId, title) => renameSession(sessionId, title),

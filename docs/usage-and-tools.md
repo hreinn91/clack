@@ -21,6 +21,37 @@ is closest to running out; its card says whose figures they are. It is blue whil
 near the end. Clicking it lists every limit, and how full the model's context window is
 in that chat (known once a turn has finished there).
 
+### The prompt cache
+
+Left of that ring, a lightning bolt in a ring shows whether the chat's **prompt cache**
+is still warm. Each request to the model sends the whole conversation; the part that was
+sent before can be read from the provider's cache instead of anew, which is much
+cheaper and quicker, as long as the cache has not expired. The ring is orange and drains
+as the cache's time runs out, turns amber near the end, and is grey once the cache is
+cold. Clicking it shows:
+
+- **Warm** with the time left, or **Cold** with how long ago the last request was and
+  about how many tokens the next message will write to the cache again.
+- **Last request:** how much of it came from the cache, and how many tokens were read
+  from the cache, written to it, and read anew.
+- **This chat:** how much of everything the chat sent came from the cache.
+
+Nothing is sent to find this out: the agents report these figures with every reply,
+and the time left is counted from the last request. (A request just to check would
+cost tokens, and renew the cache as well.) The figures are also read back from the
+agents' own logs, so they are there after a server restart.
+
+- **Claude** says with each reply how long it wrote the cache for: an hour or five
+  minutes, depending on the account (Claude Code on a subscription uses an hour). Every
+  request renews it, so the time left is exact.
+- **Codex** reports how much came from the cache, but not how long OpenAI keeps it:
+  usually 5–10 minutes after the last request, up to an hour when it is quiet. So for
+  Codex the card says **Probably warm**, then **May still be warm**, then **Probably
+  cold**.
+
+Each model has its own cache, so the first message after choosing another model, or
+switching the chat to the other agent, starts a new one.
+
 The figures are read again after every turn in any chat, when Claude Code reports that
 a limit has moved, and with **Refresh** on the page. They come from a part of the Agent
 SDK that is marked experimental, so a future version may change or remove it; Clack

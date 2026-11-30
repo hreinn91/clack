@@ -1,5 +1,7 @@
+import type { CacheReport } from './cache.ts';
 import type {
   BackgroundTask,
+  CacheInfo,
   Capabilities,
   ContextDetail,
   ContextUsage,
@@ -84,6 +86,8 @@ export interface RunHost {
   /** The mode the agent reports it is in; `note` is said in the chat when it differs from what was asked. */
   adoptMode(mode: PermissionMode, note?: string): void;
   setContext(usage: ContextUsage): void;
+  /** A request to the model was answered: what the prompt cache did for it. */
+  cacheUsed(report: CacheReport): void;
   /** Background tasks changed; the chat asks the run for the list. */
   tasksChanged(): void;
 
@@ -161,6 +165,8 @@ export interface AgentBackend {
   list(): Promise<StoredSession[]>;
   find(sessionId: string): Promise<StoredSession | undefined>;
   history(sessionId: string): Promise<Item[]>;
+  /** The prompt cache as of a saved conversation's last request, from the provider's own log. */
+  cacheHistory?(sessionId: string): Promise<CacheInfo | undefined>;
   rename(sessionId: string, title: string): Promise<void>;
   setArchived(sessionId: string, archived: boolean): Promise<void>;
   remove(sessionId: string): Promise<void>;

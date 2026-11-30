@@ -111,6 +111,34 @@ export type FormField = {
 
 export type PermissionDecision = 'allow' | 'always' | 'deny';
 
+/** Tokens of a prompt, by what the cache did with them. */
+export type CacheSplit = {
+  /** Read from the cache: much cheaper than reading them anew. */
+  read: number;
+  /** Written to the cache, for the next request (Codex does not report these). */
+  write: number;
+  /** Neither: read anew. */
+  uncached: number;
+};
+
+/**
+ * What the prompt cache did for a chat's requests to the model, from the
+ * figures the agent reports with each one. Nothing is asked to find out.
+ */
+export type CacheInfo = {
+  provider: Provider;
+  /** The model of the last request: each model has its own cache. */
+  model?: string;
+  /** When the last request was made (milliseconds since epoch). The cache is kept for `ttl` after it. */
+  lastAt: number;
+  /** How long the cache is kept after its last use, in milliseconds. */
+  ttl: number;
+  /** Claude says which lifetime it wrote with; for Codex this is OpenAI's usual figure, not a promise. */
+  ttlKnown: boolean;
+  last: CacheSplit;
+  total: CacheSplit & { requests: number };
+};
+
 export type SessionMeta = {
   sessionId: string;
   /** The agent the chat runs on now. A chat that switched has run on the other one before. */
@@ -129,6 +157,8 @@ export type SessionMeta = {
   title?: string;
   /** How full the model's context window is, as of the last finished turn. Unknown until a turn has run. */
   context?: ContextUsage;
+  /** The prompt cache, as of the last request to the model; unknown until there has been one. */
+  cache?: CacheInfo;
   /** The chat's folder was deleted: it can be read, but not continued until the folder is back. */
   folderMissing: boolean;
   /** The git branch the folder is on, when it is in a git repository under data/sessions. */

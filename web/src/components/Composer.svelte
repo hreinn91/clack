@@ -10,6 +10,7 @@
   import CodeText from './CodeText.svelte';
   import ProviderMark from './ProviderMark.svelte';
   import UsageMeter from './UsageMeter.svelte';
+  import CacheMeter from './CacheMeter.svelte';
 
   // The same four modes on both agents, which carry them out in their own way.
   const MODES: Record<Provider, { value: PermissionMode; label: string; description: string }[]> = {
@@ -407,6 +408,7 @@
         <Picker label="How replies are shown" value={app.chatView} options={VIEWS} onpick={(value) => app.setChatView(value as ChatView)} />
       </div>
       <span class="end">
+        <CacheMeter />
         <UsageMeter />
         <FolderPrompt />
       {#if app.running}

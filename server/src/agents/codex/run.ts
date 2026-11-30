@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { config } from '../../config.ts';
 import { toolToken } from '../clackTools.ts';
+import { codexReport } from '../cache.ts';
 import type {
   BackgroundTask,
   ContextDetail,
@@ -374,6 +375,8 @@ export class CodexRun implements AgentRun {
       case 'thread/tokenUsage/updated': {
         const usage = params.tokenUsage as ThreadTokenUsage;
         this.usage = usage;
+        const report = codexReport(usage.last, Date.now(), this.stamp().model);
+        if (report && (report.read || report.uncached)) host.cacheUsed(report);
         const max = usage.modelContextWindow ?? 0;
         if (max) host.setContext({ tokens: usage.last.totalTokens, max, percent: Math.round((usage.last.totalTokens / max) * 100) });
         break;

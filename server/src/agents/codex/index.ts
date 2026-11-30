@@ -1,4 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { readPlans } from '../../plans.ts';
+import { codexRoots, transcriptFiles } from '../../stats/sources.ts';
+import { cacheFromCodex } from '../cache.ts';
 import type { Capabilities, Item } from '../../../../shared/protocol.ts';
 import { config } from '../../config.ts';
 import { existingFolder } from '../../folders.ts';
@@ -157,6 +160,15 @@ export const codex: AgentBackend = {
       if (!cursor) break;
     }
     return itemsFromTurns(turns, thread.model, thread.reasoningEffort, readPlans('codex', sessionId));
+  },
+
+  async cacheHistory(sessionId) {
+    // The thread's log is named after it: rollout-<time>-<thread id>.jsonl, in a folder per day.
+    for (const root of codexRoots()) {
+      const file = (await transcriptFiles(root)).find((path) => path.endsWith(`-${sessionId}.jsonl`));
+      if (file) return cacheFromCodex(await readFile(file, 'utf8'));
+    }
+    return undefined;
   },
 
   rename: async (sessionId, title) => {

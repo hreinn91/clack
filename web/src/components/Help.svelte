@@ -235,7 +235,8 @@
         </li>
         <li>
           <strong>Usage and tools.</strong> <a href="#/usage">Usage</a> shows each agent's plan limits;
-          <a href="#/tools">Tools</a> lists each agent's MCP servers, skills and built-in tools.
+          <a href="#/tools">Tools</a> lists each agent's MCP servers, skills and built-in tools. In a chat, the lightning bolt
+          left of the usage ring shows whether its prompt cache is still warm, and how much came from it.
           <a href="#/debug">Logs</a> records everything that happens.
         </li>
         <li>
