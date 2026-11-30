@@ -115,8 +115,7 @@ function placeOf(name: string): { root: string; rest: string } {
   return { root, rest: relative(root, target) };
 }
 
-/** Folders on the server computer, for the picker that adds outside folders. Hidden ones are left out. */
-export async function browse(path: unknown): Promise<BrowseListing> {
+async function browseDirectory(path: unknown): Promise<string> {
   if (!config.outsideFolders) throw new Error('This server only lets chats work in data/sessions.');
   const wanted = typeof path === 'string' && path.trim() ? expandHome(path.trim()) : homedir();
   if (!isAbsolute(wanted)) throw new Error('Give the whole path of the folder, starting with / or ~.');
@@ -127,6 +126,33 @@ export async function browse(path: unknown): Promise<BrowseListing> {
     throw new Error(`There is no folder ${shortPath(resolve(wanted))}.`);
   }
   if (!isFolder(dir)) throw new Error(`${shortPath(dir)} is a file, not a folder.`);
+  return dir;
+}
+
+/** Create just the named child. Adding a chat root is a separate choice in the picker. */
+export async function createBrowsedFolder(parent: unknown, name: unknown): Promise<BrowseListing> {
+  if (typeof parent !== 'string' || !parent.trim()) throw new Error('Choose a parent folder.');
+  const dir = await browseDirectory(parent);
+  if (insideDir(dir, config.dataDir)) throw new Error("Use the New folder option for folders inside Clack’s data directory.");
+  const leaf = typeof name === 'string' ? name.trim() : '';
+  if (!plainName(leaf)) throw new Error('Enter one folder name, without slashes or a leading dot (up to 255 characters).');
+  const child = join(dir, leaf);
+  try {
+    await mkdir(child);
+  } catch (err) {
+    switch ((err as NodeJS.ErrnoException).code) {
+      case 'EEXIST': throw new Error('A file or folder with that name already exists here.');
+      case 'EACCES': case 'EPERM': case 'EROFS': throw new Error('Clack cannot write to this folder. Choose a different parent folder.');
+      case 'ENAMETOOLONG': throw new Error('That folder name is too long.');
+      default: throw err;
+    }
+  }
+  return browse(child);
+}
+
+/** Folders on the server computer, for the picker that adds outside folders. Hidden ones are left out. */
+export async function browse(path: unknown): Promise<BrowseListing> {
+  const dir = await browseDirectory(path);
   let names: string[];
   try {
     names = (await readdir(dir)).filter((name) => !name.startsWith('.'));
@@ -290,7 +316,11 @@ function generatedName(): string {
  */
 export async function ensureFolder(name: unknown, required = false): Promise<string> {
   const { root, rest } = typeof name === 'string' ? placeOf(name) : { root: config.sessionsDir, rest: '' };
-  const parts = folderParts(root, rest);
+  // The outside picker supplies an existing directory, even deep inside an added tree.
+  // Use that exact location instead of shortening it like a new relative folder name.
+  const existing = root !== config.sessionsDir && isFolder(join(root, rest));
+  const parts = existing ? rest.split(sep).filter(Boolean) : folderParts(root, rest);
+  if (existing && !parts.every(plainName)) throw new Error('That folder cannot be used for a chat.');
   if (!parts.length && root === config.sessionsDir) {
     if (required) throw new Error('Give the folder a name.');
     parts.push(generatedName());

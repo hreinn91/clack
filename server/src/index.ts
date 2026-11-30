@@ -37,7 +37,7 @@ import { FileError, listChatFiles, listDir, openChatImage, openImage, previewCha
 import { MAX_UPLOAD_BYTES, saveUpload } from './uploads.ts';
 import { avatarVersion, MAX_AVATAR_BYTES, openAvatar, removeAvatar, saveAvatar } from './avatar.ts';
 import { backend, backends, isProvider, startingProvider } from './agents/registry.ts';
-import { addRoot, browse, ensureFolder, folderLabel, listFolders, listRoots } from './folders.ts';
+import { addRoot, browse, createBrowsedFolder, ensureFolder, folderLabel, listFolders, listRoots } from './folders.ts';
 import { logAccess, logDir, recentLogs } from './log.ts';
 import { createPairing, dropPairings, PAIR_TTL_MS, pairLink, shareUrls, STARTUP_TTL_MS } from './pairing.ts';
 import { flushDrafts, listDrafts, saveDraft } from './drafts.ts';
@@ -406,6 +406,17 @@ app.get('/api/browse', async (req, reply): Promise<BrowseListing | undefined> =>
     return await browse((req.query as { path?: string }).path);
   } catch (err) {
     return reply.code(400).send({ error: err instanceof Error ? err.message : 'That folder could not be read.' });
+  }
+});
+
+app.post('/api/browse/folders', async (req, reply) => {
+  try {
+    const body = req.body as { parent?: unknown; name?: unknown } | null;
+    const listing = await createBrowsedFolder(body?.parent, body?.name);
+    if (listing.added) bus.emit('sessions_changed');
+    return reply.code(201).send(listing);
+  } catch (err) {
+    return reply.code(400).send({ error: err instanceof Error ? err.message : 'Could not create that folder.' });
   }
 });
 

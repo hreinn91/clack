@@ -8,8 +8,8 @@ Anyone who can sign in can make Claude Code run commands on the server computer 
 
 - Chats can only be started and resumed in folders under `data/sessions`, or in folders
   someone added from the UI (see [Where chats work](chats.md#where-chats-work)). Anyone who can sign
-  in can add one, and browse the names of folders on the computer to find it; set
-  `CLACK_OUTSIDE_FOLDERS=off` to stop that.
+  in can browse folders on the computer, create a folder inside the selected directory,
+  and add a folder to Clack. Set `CLACK_OUTSIDE_FOLDERS=off` to disable these picker actions.
 - When Claude asks for permission to touch a path outside the chat's folder, the server
   refuses on its own and the UI never shows the request. This covers the file tools
   (read, edit, write, search) and shell commands where Claude Code can see the path,

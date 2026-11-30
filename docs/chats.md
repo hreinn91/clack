@@ -54,6 +54,8 @@ The **New chat** page asks where the chat should work, with three choices:
   have. Walk the folders from your home folder (click a folder to go in, the arrow to go up,
   the house for home), click a part of the path above the list, or type or paste a path
   (`~/code/site`) and press Enter. Folders that are git repositories have a branch icon.
+  To create a directory here, choose **New folder**, enter its name, and choose **Create**.
+  Clack opens the new folder in the picker. Spaces and capitalization are preserved.
   The folder you are in is the one picked: **Add folder and start chat** adds it and starts
   a chat there, and **Add to sidebar** only adds it. The picker remembers where you were.
   The **Add a folder from this computer** link under the chats tree opens it too.

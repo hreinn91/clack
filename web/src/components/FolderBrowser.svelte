@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { onMount, tick } from 'svelte';
   import type { BrowseListing } from '../../../shared/protocol';
+  import { within } from '../lib/format';
   import { app } from '../lib/state.svelte';
 
   // Walks the folders of the server computer to pick one for chats to work in.
@@ -25,6 +27,15 @@
   let error = $state('');
   let loading = $state(false);
   let list = $state<HTMLElement>();
+  let naming = $state(false);
+  let saving = $state(false);
+  let name = $state('');
+  let nameError = $state('');
+  let created = $state('');
+  let nameField = $state<HTMLInputElement>();
+  let newButton = $state<HTMLButtonElement>();
+  let startButton = $state<HTMLButtonElement>();
+  const locked = $derived(busy || loading || saving);
 
   function lastPlace(): string | undefined {
     try {
@@ -34,18 +45,24 @@
     }
   }
 
+  function select(next: BrowseListing) {
+    listing = next;
+    typed = next.label;
+    list?.scrollTo({ top: 0 });
+    try {
+      localStorage.setItem(LAST_KEY, next.path);
+    } catch {
+      // Not remembered this time.
+    }
+  }
+
   async function go(path?: string) {
     loading = true;
     error = '';
+    naming = false;
+    created = '';
     try {
-      listing = await app.browse(path);
-      typed = listing.label;
-      list?.scrollTo({ top: 0 });
-      try {
-        localStorage.setItem(LAST_KEY, listing.path);
-      } catch {
-        // Not remembered this time.
-      }
+      select(await app.browse(path));
     } catch (err) {
       error = err instanceof Error ? err.message : String(err);
       // A remembered place that is gone: start at home instead.
@@ -55,13 +72,47 @@
     }
   }
 
-  $effect(() => {
+  onMount(() => {
     void go(lastPlace());
   });
 
+  async function beginFolder() {
+    name = '';
+    nameError = '';
+    created = '';
+    error = '';
+    naming = true;
+    await tick();
+    nameField?.focus();
+  }
+
+  async function cancelFolder() {
+    naming = false;
+    await tick();
+    newButton?.focus();
+  }
+
+  async function create(event: SubmitEvent) {
+    event.preventDefault();
+    if (!listing || locked || !name.trim()) return;
+    saving = true;
+    nameError = '';
+    try {
+      select(await app.createBrowsedFolder(listing.path, name.trim()));
+      created = `Created ${name.trim()}.`;
+      naming = false;
+    } catch (err) {
+      nameError = err instanceof Error ? err.message : String(err);
+    } finally {
+      saving = false;
+    }
+    await tick();
+    (naming ? nameField : startButton)?.focus();
+  }
+
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (typed.trim()) void go(typed.trim());
+    if (!locked && typed.trim()) void go(typed.trim());
   }
 
   /** The folders from the top of the disk down to here, for the breadcrumbs. */
@@ -72,6 +123,7 @@
   });
 
   const blocked = $derived(listing?.inData ? "This is inside clack's own data directory. Its folders are under data/sessions already." : '');
+  const added = $derived(!!listing && !listing.inData && app.roots.some(root => within(listing!.path, root.path)));
 </script>
 
 {#snippet branchIcon()}
@@ -90,14 +142,14 @@
       class="icon-btn"
       aria-label="Up one folder"
       title="Up one folder"
-      disabled={!listing?.parent || loading}
+      disabled={!listing?.parent || locked}
       onclick={() => listing?.parent && void go(listing.parent)}
     >
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M8 13V3.5M3.5 8 8 3.5 12.5 8" />
       </svg>
     </button>
-    <button type="button" class="icon-btn" aria-label="Home folder" title="Home folder" disabled={loading} onclick={() => void go(listing?.home)}>
+    <button type="button" class="icon-btn" aria-label="Home folder" title="Home folder" disabled={locked} onclick={() => void go(listing?.home)}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
         <path d="M2.5 7.5 8 2.75l5.5 4.75v5.75c0 .4-.35.75-.75.75H9.5v-3.5h-3V14H3.25c-.4 0-.75-.35-.75-.75z" />
       </svg>
@@ -110,26 +162,50 @@
       autocomplete="off"
       spellcheck="false"
       bind:value={typed}
+      disabled={locked}
     />
-    <button class="btn" disabled={loading || !typed.trim() || typed.trim() === listing?.label}>Go</button>
+    <button class="btn" disabled={locked || !typed.trim() || typed.trim() === listing?.label}>Go</button>
   </form>
 
   {#if listing}
-    <nav class="crumbs" aria-label="Where you are">
-      {#each crumbs as crumb, index (crumb.path)}
-        {#if index > 1}<span class="sep" aria-hidden="true">/</span>{/if}
-        {#if index === crumbs.length - 1}
-          <span class="here" aria-current="location">{crumb.name}</span>
-        {:else}
-          <button class="crumb" onclick={() => void go(crumb.path)}>{crumb.name}</button>
-        {/if}
-      {/each}
-    </nav>
+    <div class="location">
+      <nav class="crumbs" aria-label="Where you are">
+        {#each crumbs as crumb, index (crumb.path)}
+          {#if index > 1}<span class="sep" aria-hidden="true">/</span>{/if}
+          {#if index === crumbs.length - 1}
+            <span class="here" aria-current="location">{crumb.name}</span>
+          {:else}
+            <button class="crumb" disabled={locked} onclick={() => void go(crumb.path)}>{crumb.name}</button>
+          {/if}
+        {/each}
+      </nav>
+      {#if !blocked && !naming}
+        <button class="btn new-folder" bind:this={newButton} disabled={locked || typed.trim() !== listing.label} onclick={beginFolder}>
+          <span aria-hidden="true">＋</span> New folder
+        </button>
+      {/if}
+    </div>
+
+    {#if naming}
+      <form class="new-form" onsubmit={create}>
+        <label for="child-name">New folder in <strong>{listing.label}</strong></label>
+        <div class="new-controls">
+          <input id="child-name" bind:this={nameField} bind:value={name} disabled={saving} placeholder="Folder name"
+            autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="255"
+            aria-invalid={!!nameError} aria-describedby={nameError ? 'child-error' : undefined} oninput={() => nameError = ''}
+            onkeydown={(event) => { if (event.key === 'Escape') { event.preventDefault(); void cancelFolder(); } }} />
+          <button type="button" class="btn" disabled={saving} onclick={cancelFolder}>Cancel</button>
+          <button class="btn primary" disabled={locked || !name.trim()}>{saving ? 'Creating…' : 'Create'}</button>
+        </div>
+        {#if nameError}<p class="error" id="child-error" role="alert">{nameError}</p>{/if}
+      </form>
+    {/if}
+    {#if created}<p class="note" role="status">{created}</p>{/if}
 
     <ul class="list" bind:this={list} aria-label={`Folders in ${listing.label}`} aria-busy={loading}>
       {#each listing.entries as entry (entry.name)}
         <li>
-          <button onclick={() => void go(`${listing!.path === '/' ? '' : listing!.path}/${entry.name}`)} disabled={loading}>
+          <button onclick={() => void go(`${listing!.path === '/' ? '' : listing!.path}/${entry.name}`)} disabled={locked}>
             <svg class="folder" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
               <path d="M1.75 4.25c0-.7.55-1.25 1.25-1.25h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25v5.75c0 .7-.55 1.25-1.25 1.25H3c-.7 0-1.25-.55-1.25-1.25z" />
             </svg>
@@ -154,7 +230,7 @@
           {#if listing.repo}
             <span class="badge">{@render branchIcon()} {listing.branch ?? 'git'}</span>
           {/if}
-          {#if listing.added}<span class="badge same">Already in clack</span>{/if}
+          {#if added}<span class="badge same">Already in Clack</span>{/if}
         </span>
       </div>
       {#if blocked}
@@ -166,11 +242,11 @@
         </p>
       {/if}
       <div class="actions">
-        {#if !listing.added}
-          <button class="btn" disabled={busy || loading || !!blocked} onclick={() => onadd(listing!.path)}>Add to sidebar</button>
+        {#if !added}
+          <button class="btn" disabled={locked || naming || !!blocked} onclick={() => onadd(listing!.path)}>Add to sidebar</button>
         {/if}
-        <button class="btn primary" disabled={busy || loading || !!blocked} onclick={() => onstart(listing!.path)}>
-          {busy ? 'Starting…' : listing.added ? 'Start chat here' : 'Add folder and start chat'}
+        <button class="btn primary" bind:this={startButton} disabled={locked || naming || !!blocked} onclick={() => onstart(listing!.path)}>
+          {busy ? 'Starting…' : added ? 'Start chat here' : 'Add folder and start chat'}
         </button>
       </div>
     </div>
@@ -194,7 +270,7 @@
     min-width: 0;
   }
 
-  .bar input {
+  .bar input, .new-controls input {
     flex: 1;
     min-width: 0;
     min-height: 36px;
@@ -204,6 +280,14 @@
     background: var(--bg);
     font: 14px var(--mono);
   }
+
+  .location, .new-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .location { justify-content: space-between; }
+  .crumbs, .new-form label, .note { overflow-wrap: anywhere; }
+  .new-folder { white-space: nowrap; }
+  .new-form { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+  .new-form label { font-size: 13px; }
+  .new-controls input { flex: 1 1 12em; }
 
   .icon-btn {
     display: grid;
@@ -398,7 +482,7 @@
       min-height: 40px;
     }
 
-    .bar input {
+    .bar input, .new-controls input {
       font-size: 16px;
     }
   }

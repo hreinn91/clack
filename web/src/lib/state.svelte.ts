@@ -603,6 +603,10 @@ class AppState {
     return api<BrowseListing>(`/api/browse${path ? `?path=${encodeURIComponent(path)}` : ''}`);
   }
 
+  createBrowsedFolder(parent: string, name: string): Promise<BrowseListing> {
+    return api<BrowseListing>('/api/browse/folders', { parent, name });
+  }
+
   /** Adds a folder outside data/sessions and returns its real path, where a chat can start. Throws, so the picker can say what went wrong. */
   async addRoot(path: string): Promise<string> {
     const { path: real } = await api<{ path: string }>('/api/roots', { path });
