@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { open } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import type { GitChange, GitDiff, GitStatus } from '../../shared/protocol.ts';
 import { folderLabel, gitRepo, insideDir } from './folders.ts';
 
@@ -230,4 +230,32 @@ export async function gitFileDiff(cwd: string, change: { path: unknown; from?: u
     return { ...base, diff: diff.slice(0, cut + 1), truncated: true };
   }
   return { ...base, diff };
+}
+
+/**
+ * The files git knows of in a folder, as paths from that folder: tracked ones
+ * still on disk, and new ones it does not ignore. Undefined when the folder is
+ * in no repository Clack looks at (see gitRepo).
+ */
+export async function gitFiles(cwd: string): Promise<{ files: string[]; prefix: string } | undefined> {
+  const repo = gitRepo(cwd);
+  if (!repo) return undefined;
+  const [listed, deleted] = await Promise.all([
+    git(cwd, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']),
+    git(cwd, ['ls-files', '-z', '--deleted']),
+  ]);
+  const gone = new Set(deleted.split('\0'));
+  const files = [...new Set(listed.split('\0'))].filter((path) => path && !gone.has(path));
+  // Where the folder is in the repository, to match the paths of its changes (which start at the top).
+  const prefix = relative(repo.root, resolve(cwd)).split(sep).join('/');
+  return { files, prefix };
+}
+
+/**
+ * What git ignores in a folder, as paths from there: files, and folders it
+ * ignores as a whole (ending in "/"), which it does not look into.
+ */
+export async function gitIgnored(cwd: string): Promise<string[]> {
+  const out = await git(cwd, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']);
+  return out.split('\0').filter(Boolean);
 }

@@ -54,9 +54,31 @@ export type Route =
   /** A note, by its path; '' for the notes overview. */
   | { name: 'notes'; path: string };
 
+/** A link to a file in a chat's folder (see chatFiles.link), waiting for the chat to open. */
+export type FileLink = { chat: string; path: string; lines?: { from: number; to: number } };
+let linked: FileLink | null = null;
+
+/** The file link the address held, once: the chat opens it, and the address is the chat's own again. */
+function takeFileLink(): FileLink | null {
+  const link = linked;
+  linked = null;
+  return link;
+}
+
 function parseRoute(): Route {
   const match = location.hash.match(/^#\/s\/([0-9a-f-]{36})$/i);
   if (match) return { name: 'session', id: match[1]! };
+  const file = location.hash.match(/^#\/s\/([0-9a-f-]{36})\/files\?(.*)$/i);
+  if (file) {
+    const query = new URLSearchParams(file[2]);
+    const path = query.get('path') ?? '';
+    const [from, to] = (query.get('lines') ?? '').split('-').map(Number);
+    if (path && !path.split('/').includes('..')) {
+      linked = { chat: file[1]!, path, ...(from && from > 0 ? { lines: { from, to: to && to >= from ? to : from } } : {}) };
+    }
+    history.replaceState(null, '', `${location.pathname}${location.search}#/s/${file[1]}`);
+    return { name: 'session', id: file[1]! };
+  }
   // Only one debug view so far, so #/debug lands on it too.
   if (/^#\/debug(\/log)?$/.test(location.hash)) return { name: 'debug', tab: 'log' };
   if (location.hash === '#/data') return { name: 'data' };
@@ -187,6 +209,8 @@ class AppState {
   providers = $state<ProviderModels[]>([]);
   connected = $state(false);
   route = $state<Route>(parseRoute());
+  /** A link to a file the address held: opened in the Files view once its chat is open. */
+  fileLink = $state<FileLink | null>(takeFileLink());
 
   // The open session, kept in sync by snapshots and events from the server.
   meta = $state<SessionMeta | null>(null);
@@ -901,6 +925,7 @@ class AppState {
 
   #onRouteChange(): void {
     this.route = parseRoute();
+    this.fileLink = takeFileLink();
     // Another chat has other changes.
     this.closeChanges();
     this.meta = null;

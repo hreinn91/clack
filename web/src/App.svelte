@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import Chat from './components/Chat.svelte';
   import ChangesPane from './components/ChangesPane.svelte';
+  import FilesPane from './components/FilesPane.svelte';
+  import { chatFiles } from './lib/chatFiles.svelte';
   import ChatDialogs from './components/ChatDialogs.svelte';
   import Data from './components/Data.svelte';
   import Debug from './components/Debug.svelte';
@@ -49,6 +51,37 @@
     if (!watchingChanges) return;
     gitCheckedAt;
     void app.refreshChanges();
+  });
+
+  /** The changes review or the Files view covers the chat (and the sidebar beside it). */
+  const covered = $derived(app.changesOpen || chatFiles.open);
+
+  // A link to a file: the Files view opens on it once its chat has opened.
+  $effect(() => {
+    const link = app.fileLink;
+    if (!link || app.meta?.sessionId !== link.chat || app.sessionId !== link.chat) return;
+    app.fileLink = null;
+    chatFiles.show(link.path, link.lines ? { lines: link.lines } : undefined);
+  });
+
+  // The Files view belongs to one chat: going to another, or to a page, closes it.
+  $effect(() => {
+    if (chatFiles.open && (app.route.name !== 'session' || app.sessionId !== chatFiles.chat)) chatFiles.close();
+  });
+
+  // While it is open, the list (and the open file) are read again when the agent may have changed
+  // them: after git looked at the folder again, and when a turn ends.
+  const filesWatch = $derived(chatFiles.open ? `${app.meta?.gitChanges?.checkedAt ?? ''}:${app.running}` : '');
+  let filesSeen = '';
+  $effect(() => {
+    const watch = filesWatch;
+    if (!watch || !filesSeen || watch === filesSeen) {
+      filesSeen = watch;
+      return;
+    }
+    filesSeen = watch;
+    const timer = setTimeout(() => void chatFiles.refresh(), 500);
+    return () => clearTimeout(timer);
   });
 
   function showChats() {
@@ -121,6 +154,7 @@
     if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && key === 'd') {
       event.preventDefault();
       if (app.changesOpen) app.changesListHidden = !app.changesListHidden;
+      else if (chatFiles.open) chatFiles.listHidden = !chatFiles.listHidden;
       else if (panelShown) showChats();
       else app.toggleSidebar();
     } else if (key === 'k' && !event.shiftKey && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
@@ -159,7 +193,7 @@
     <!-- On a wide screen the rail and sidebar are columns of the shell; on a phone they slide in together. -->
     <div class="drawer" class:open={drawerOpen}>
       <Rail />
-      <div class="panel" class:away={app.changesOpen} inert={app.changesOpen}>
+      <div class="panel" class:away={covered} inert={covered}>
         {#if panelShown && !phone}<ArtifactPanel />{:else}<Sidebar />{/if}
       </div>
     </div>
@@ -167,7 +201,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
     <div
       class="grip"
-      class:away={app.changesOpen}
+      class:away={covered}
       role="separator"
       aria-orientation="vertical"
       aria-label="Resize sidebar"
@@ -186,7 +220,7 @@
     {#if drawerOpen}
       <button class="backdrop" aria-label="Close menu" onclick={() => (drawerOpen = false)}></button>
     {/if}
-    <main class:away={app.changesOpen} inert={app.changesOpen}>
+    <main class:away={covered} inert={covered}>
       {#if app.route.name === 'session'}
         <Chat onmenu={() => (drawerOpen = true)} />
       {:else if app.route.name === 'debug'}
@@ -214,6 +248,7 @@
       {/if}
     </main>
     {#if app.changesOpen}<ChangesPane />{/if}
+    {#if chatFiles.open}<FilesPane />{/if}
     <!-- On a phone the artifacts cover the screen; the menu button and the panel's × bring the chat back. -->
     {#if panelShown && phone}<div class="sheet"><ArtifactPanel /></div>{/if}
   </div>

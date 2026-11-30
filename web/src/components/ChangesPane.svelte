@@ -6,6 +6,7 @@
   import { buildChangeTree, type ChangeFolder } from '../lib/gitChanges';
   import ChangedFileRow from './ChangedFileRow.svelte';
   import FileDiff from './FileDiff.svelte';
+  import PaneSwitch from './PaneSwitch.svelte';
 
   const status = $derived(app.changesStatus);
   let reading = $state(!!app.selectedChange);
@@ -113,6 +114,7 @@
         <span class="minus">−{status.deleted}</span>
       </span>
     {/if}
+    <PaneSwitch current="changes" />
     <button class="refresh" title="Refresh changes" aria-label="Refresh changes" disabled={app.changesLoading} onclick={() => app.refreshChanges()}>
       <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16.5 3.5v3h-3"/></svg>
     </button>
@@ -191,7 +193,7 @@
   .back, .refresh { flex: none; }
   .back:hover, .refresh:hover, .files-button:hover, .folder:hover { background: var(--hover); }
   .totals { margin-left: auto; display: flex; gap: 6px; font: 600 12px var(--mono); }
-  .chat-title + .refresh { margin-left: auto; }
+  .chat-title + :global(.switch), .chat-title + .refresh { margin-left: auto; }
   .chat-title {
     border-left: 1px solid var(--border);
     padding-left: 14px;

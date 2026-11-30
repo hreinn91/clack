@@ -8,6 +8,7 @@ import QRCode from 'qrcode';
 import type { FastifyReply } from 'fastify';
 import type {
   Capabilities,
+  ChatFileList,
   ContextDetail,
   DeviceInfo,
   FileListing,
@@ -32,7 +33,7 @@ import { clearCookie, login, loginWithCode, logout, refreshCookie, sameOrigin, u
 import { config, tokenFile } from './config.ts';
 import { deviceById, devicesBus, flushDevices, listDevices, removeDevice, renameDevice } from './devices.ts';
 import type { Device } from './devices.ts';
-import { FileError, listDir, openChatImage, openImage, previewFile } from './files.ts';
+import { FileError, listChatFiles, listDir, openChatImage, openImage, previewChatFile, previewFile } from './files.ts';
 import { MAX_UPLOAD_BYTES, saveUpload } from './uploads.ts';
 import { avatarVersion, MAX_AVATAR_BYTES, openAvatar, removeAvatar, saveAvatar } from './avatar.ts';
 import { backend, backends, isProvider, startingProvider } from './agents/registry.ts';
@@ -515,6 +516,21 @@ app.get('/api/sessions/:id/image', async (req, reply) => {
   }
   return sendImage(reply, await openChatImage(cwd, (req.query as { path?: unknown }).path));
 });
+
+// The Files view: every file in a chat's folder, and one of them to read. Nothing outside the folder.
+async function chatCwd(id: string): Promise<string> {
+  try {
+    return (await openSession(id)).cwd;
+  } catch {
+    throw new FileError(404, 'That chat does not exist.');
+  }
+}
+
+app.get('/api/sessions/:id/files', async (req): Promise<ChatFileList> =>
+  listChatFiles(await chatCwd((req.params as { id: string }).id), { ignored: (req.query as { ignored?: unknown }).ignored === '1' }));
+
+app.get('/api/sessions/:id/files/read', async (req): Promise<FilePreview> =>
+  previewChatFile(await chatCwd((req.params as { id: string }).id), (req.query as { path?: unknown }).path));
 
 // The person's own picture, shown instead of their initials. It arrives as raw bytes, already cropped and shrunk.
 app.get('/api/me/avatar', async (_req, reply) => {

@@ -3,8 +3,8 @@
 [← README](../README.md) · [All docs](../README.md#documentation)
 
 Where chats work, how to organise them, the model and effort, the Steps and Raw views,
-attachments, and what a chat shows while the agent works: its context, background work,
-plans and changes.
+attachments, what a chat shows while the agent works (its context, background work,
+plans and changes), and reading the files in a chat's folder.
 
 ## Where chats work
 
@@ -268,6 +268,56 @@ choose **Whole file** for more context. New files show every line as added. For 
 in conflict, the diff highlights Git’s conflict markers. Binary files and files over
 1 MB show a notice. **Back to chat** returns to the conversation with your draft
 and reading position preserved.
+
+## Files
+
+**Files** at the top of a chat (beside **Changes**, in a Git repository) opens the files in the chat's folder,
+in the same kind of view as the changes review: the folder as a tree on the left, the
+open file on the right. Nothing in it can change a file.
+
+![The Files view: the folder's tree on the left with a changed file marked M, and the file on the right with two lines picked, beside Mention and Link](images/screenshot-files.png)
+
+- **Reading.** Code is shown with line numbers and the theme's code colours, as in the
+  diff view. Markdown opens rendered, with **Source** for the text; its pictures load
+  from the folder, and a link to another file in the folder opens that file. Pictures
+  are shown as pictures. The copy button copies the whole text. Files over 1 MB show
+  their first megabyte.
+- **Finding a file.** Type in the search field at the top (**Find a file**, or the
+  field above the tree on a phone): letters in order find a file, as in the quick
+  switcher, so `chpane` finds `ChangesPane.svelte`. Enter opens the best match.
+- **Changes.** Files with uncommitted changes are marked in the tree with the same
+  letters as in the changes review (**M**, **A**, **U**…), and a folded folder with
+  changes in it has a dot. Such a file has **File** and **Changes** tabs: **Changes**
+  is its diff, as in the review. **Files** and **Changes** at the top switch between
+  this view and the review.
+- **Lines.** Click a line's number to pick it, and shift-click another to pick the
+  lines between. The copy button then copies just those lines.
+- **Mention.** **Mention** puts a reference to the file into your message, such as
+  `` `server/src/git.ts` ``, or `` `server/src/git.ts:20-29` `` with lines picked, and
+  takes you back to the chat with the cursor after it. Both agents read references
+  like this, so you can ask about the file or those lines straight away.
+- **Link.** **Link** copies a link to the file, or to the picked lines. Opening it (on
+  any device signed in to this Clack) opens the chat, then the file, with the lines
+  picked and in view.
+- **From the chat.** A tool call that read or changed a file (Read, Edit, Write, or a
+  Codex patch) has **Open in Files**, which opens that file here: at the line a Read
+  started at, or with the lines an edit wrote picked.
+- **What is listed.** In a Git repository, the files Git lists: those it ignores (such
+  as `node_modules` or `.env`, if `.gitignore` says so) are left out. Tick **Show files
+  git ignores** under the folder's name to list those too, in italics; dependency,
+  build and cache folders (`node_modules`, `dist`, `.venv` and the like) stay out even
+  then. The tick is remembered in the browser. Outside a Git repository, everything is
+  listed except those folders. Up to 10,000 files are listed.
+- **Staying current.** The list and the open file are read again when a reply ends
+  and, in a Git repository, shortly after the agent's tool calls, keeping your place in
+  the file. The refresh button reads them again at once.
+
+With no file chosen, the folder's README opens. On a phone the tree comes first; tap a
+file to read it and **‹ Files** to go back. **Back to chat** (or Esc) returns to the
+conversation.
+
+The view only reads inside the chat's folder: a path that leads out of it, also
+through a symbolic link, is refused.
 
 ## Attaching files
 

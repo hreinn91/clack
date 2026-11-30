@@ -468,6 +468,25 @@ export type FileListing = {
   truncated: boolean;
 };
 
+/** Every file in a chat's folder, for the Files view. */
+export type ChatFileList = {
+  /** From the chat's folder, with forward slashes, sorted. */
+  files: string[];
+  /** More files than the server lists. */
+  truncated: boolean;
+  /**
+   * Set when the folder is in a git repository: the files git ignores are
+   * left out, and this is where the folder is in the repository ('' at its
+   * top), to match files with their changes, whose paths start at the top.
+   */
+  repoPrefix?: string;
+  /**
+   * Asked for with `?ignored=1`, in a git repository: the files git ignores
+   * (not in dependency, build or cache folders), apart from the others.
+   */
+  ignored?: string[];
+};
+
 export type FilePreview = {
   path: string;
   size: number;

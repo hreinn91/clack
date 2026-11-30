@@ -191,6 +191,12 @@
           Questions the agent has show up as cards in the chat.
         </li>
         <li>
+          <strong>Files.</strong> <strong>Files</strong> at the top of a chat shows the files in its folder: a tree, the file
+          with coloured code, Markdown rendered, and for a changed file its diff a tab away. Type in the search field to find a
+          file. Click line numbers to pick lines (shift-click for more), then <strong>Mention</strong> them in your message or
+          copy a <strong>Link</strong> to them.
+        </li>
+        <li>
           <strong>Steps or Raw.</strong> The menu after the effort menu shows replies as a checklist of steps, with each step's
           tool calls folded under it and the answer in full, or raw, everything as it happened.
         </li>

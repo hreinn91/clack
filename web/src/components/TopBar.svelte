@@ -1,18 +1,20 @@
 <script lang="ts">
   import { app } from '../lib/state.svelte';
   import { artifacts } from '../lib/artifacts.svelte';
+  import { chatFiles } from '../lib/chatFiles.svelte';
 
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   // The field narrows whatever the sidebar is showing.
-  const hint = $derived(app.changesOpen ? 'Filter changed files' : app.route.name === 'data' ? 'Filter files' : app.route.name === 'notes' ? 'Filter notes' : app.route.name === 'artifacts' ? 'Filter artifacts' : 'Search chats and folders');
+  const hint = $derived(app.changesOpen ? 'Filter changed files' : chatFiles.open ? 'Find a file' : app.route.name === 'data' ? 'Filter files' : app.route.name === 'notes' ? 'Filter notes' : app.route.name === 'artifacts' ? 'Filter artifacts' : 'Search chats and folders');
 
   /** The open chat's artifacts, which can take the sidebar's place. */
   const chatArtifacts = $derived(app.route.name === 'session' ? artifacts.forChat(app.sessionId) : []);
   const panelShown = $derived(artifacts.panelOpen && app.route.name === 'session');
-  const hidden = $derived(app.changesOpen ? app.changesListHidden : app.sidebarHidden || panelShown);
+  const hidden = $derived(app.changesOpen ? app.changesListHidden : chatFiles.open ? chatFiles.listHidden : app.sidebarHidden || panelShown);
 
   function toggleSidebar() {
     if (app.changesOpen) app.changesListHidden = !hidden;
+    else if (chatFiles.open) chatFiles.listHidden = !hidden;
     else if (panelShown) {
       // Showing the chats puts the artifacts away.
       artifacts.closePanel();
@@ -24,6 +26,9 @@
     if (app.changesOpen) {
       app.changesFilter = text;
       app.changesListHidden = false;
+    } else if (chatFiles.open) {
+      chatFiles.filter = text;
+      chatFiles.listHidden = false;
     } else {
       app.search = text;
     }
@@ -32,7 +37,11 @@
   function onkeydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       if (app.changesOpen) app.changesFilter = '';
+      else if (chatFiles.open) chatFiles.filter = '';
       else app.search = '';
+    } else if (event.key === 'Enter' && chatFiles.open && chatFiles.matches[0]) {
+      // The best match opens, as in the quick switcher.
+      chatFiles.selected = chatFiles.matches[0].path;
     }
   }
 </script>
@@ -52,7 +61,7 @@
         {#if !hidden}<path d="M3 5.5h4.5v9H3z" fill="currentColor" stroke="none" opacity="0.55" />{/if}
       </svg>
     </button>
-    {#if chatArtifacts.length && !app.changesOpen}
+    {#if chatArtifacts.length && !app.changesOpen && !chatFiles.open}
       <!-- The chat's artifacts, in the sidebar's place: one or the other. -->
       <button
         class="artifacts"
@@ -87,7 +96,7 @@
       <path d="M13.2 13.2 17 17" />
     </svg>
     <input type="search" placeholder={hint} aria-label={hint}
-      bind:value={() => app.changesOpen ? app.changesFilter : app.search, filter} {onkeydown} />
+      bind:value={() => app.changesOpen ? app.changesFilter : chatFiles.open ? chatFiles.filter : app.search, filter} {onkeydown} />
     <button class="jump" title="Go to a chat or start one" aria-label="Open the quick switcher" onclick={() => (app.paletteOpen = true)}>
       {mac ? '⌘K' : 'Ctrl K'}
     </button>
