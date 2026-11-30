@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
+  import { copyText } from '../lib/clipboard';
 
   // Copies text, and says so: the button turns green and its icon becomes a
   // tick that draws itself, or it shakes red when the copy did not work.
@@ -20,26 +21,9 @@
   let reset: ReturnType<typeof setTimeout>;
   onDestroy(() => clearTimeout(reset));
 
-  async function copy(event: MouseEvent) {
-    const button = event.currentTarget as HTMLButtonElement;
+  async function copy() {
     try {
-      const value = typeof text === 'function' ? await text() : text;
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(value);
-      } else {
-        // Plain HTTP on the LAN has no Clipboard API.
-        const field = document.createElement('textarea');
-        field.value = value;
-        field.style.cssText = 'position:fixed;left:-9999px;top:0';
-        document.body.append(field);
-        try {
-          field.select();
-          if (!document.execCommand('copy')) throw new Error('Copy unavailable');
-        } finally {
-          field.remove();
-          button.focus({ preventScroll: true });
-        }
-      }
+      await copyText(typeof text === 'function' ? await text() : text);
       result = 'ok';
     } catch {
       result = 'failed';

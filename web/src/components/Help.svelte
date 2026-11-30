@@ -206,6 +206,10 @@
           and uses no tokens.
         </li>
         <li>
+          <strong>Copying code.</strong> Point at a code block to show its copy button in the corner; on a phone, tap the block
+          first.
+        </li>
+        <li>
           <strong>Diagrams.</strong> Ask for a diagram or a chart and it is drawn in the reply (from a
           <code>mermaid</code> code block). Click it to zoom; point at it to see its code or download it as PNG or SVG.
           On a phone, press and hold the zoomed diagram to copy or save it.

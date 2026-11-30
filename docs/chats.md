@@ -201,6 +201,14 @@ tick them off as it goes. Skills and the agent's instructions are not changed. T
 extra calls cost a few tokens per turn and are never shown as calls (in Raw either),
 only as the checklist. Codex runs the tool without asking, since it changes nothing.
 
+## Copying code
+
+Every code block in a reply has a copy button in its top right corner. It shows when the
+pointer is over the block; on a phone, tap the block to show it, then tap the button. A
+tick says it was copied. The code is copied as plain text, without the colours. The same
+button is on code blocks in [notes](notes.md) and in markdown [artifacts](artifacts.md).
+Diagrams have their own buttons instead (see [Diagrams](diagrams.md)).
+
 ## Context, background work, plans and changes
 
 **Context** beside the title at the top of a chat shows how full that chat's context

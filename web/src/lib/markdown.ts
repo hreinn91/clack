@@ -14,7 +14,41 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 });
 
 export function renderMarkdown(source: string): string {
-  return DOMPurify.sanitize(marked.parse(source, { async: false }));
+  // Sanitized into a fragment, so the copy buttons go in without the HTML being parsed a second time.
+  const fragment = DOMPurify.sanitize(marked.parse(source, { async: false }), { RETURN_DOM_FRAGMENT: true });
+  addCopyButtons(fragment);
+  const holder = document.createElement('template');
+  holder.content.append(fragment);
+  return holder.innerHTML;
+}
+
+const COPY_ICON =
+  '<svg class="code-copy-idle" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">' +
+  '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-1h-8v8h1" stroke-linejoin="round"/></svg>' +
+  '<svg class="code-copy-done" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M3.5 8.5l3 3 6-7"/></svg>';
+
+/**
+ * Puts each code block in a box with a copy button in its corner, shown on
+ * hover, or on a tap on a touch screen (see codeCopy.ts). The button is added
+ * after sanitizing: it is the app's own markup, not the reply's. A ```mermaid
+ * block is left alone, as it becomes a diagram with buttons of its own.
+ */
+function addCopyButtons(root: DocumentFragment): void {
+  for (const pre of root.querySelectorAll('pre')) {
+    if (!pre.querySelector(':scope > code') || pre.querySelector(':scope > code.language-mermaid')) continue;
+    const box = document.createElement('div');
+    box.className = 'code-block';
+    pre.replaceWith(box);
+    box.append(pre);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'code-copy';
+    button.title = 'Copy code';
+    button.setAttribute('aria-label', 'Copy code');
+    button.innerHTML = COPY_ICON;
+    box.append(button);
+  }
 }
 
 /**

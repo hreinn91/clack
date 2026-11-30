@@ -26,7 +26,9 @@ them outside Clack too.
   on an empty item, Tab and Shift+Tab indent list items, and Cmd+B and Cmd+I make the
   selection bold or italic. In the preview, code is coloured in the theme's code
   colours, and task boxes can be ticked, which ticks them in the text.
-- **Copy and export.** The copy button copies the note's markdown. The **⋯** menu
+- **Copy and export.** The copy button copies the note's markdown, and each code block
+  in the preview has a copy button of its own (see
+  [Copying code](chats.md#copying-code)). The **⋯** menu
   (on the note and on its row in the sidebar) has **Export as Markdown** for the note's
   `.md` file and, for a note with notes inside it, **Export with sub-notes (.zip)**,
   which keeps the tree as folders. The download button beside the **Notes** heading

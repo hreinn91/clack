@@ -356,3 +356,110 @@ button {
 .syntax .hljs-strong {
   font-weight: 700;
 }
+
+/*
+ * A code block in rendered markdown, with its copy button in the top right
+ * corner (markdown.ts adds it, codeCopy.ts makes it work). The button shows on
+ * hover with a mouse, on a tap on a touch screen, and when reached by keyboard.
+ */
+.code-block {
+  position: relative;
+  margin: 1em 0;
+}
+
+.code-block > pre {
+  margin: 0;
+}
+
+.code-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--surface) 86%, var(--text));
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+  opacity: 0;
+  /* Hidden, it can't be hit by a tap meant for the code under it. */
+  pointer-events: none;
+  transition:
+    opacity 0.15s,
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s,
+    transform 0.1s;
+}
+
+.code-block.shown .code-copy,
+.code-copy:focus-visible,
+.code-copy.ok,
+.code-copy.failed {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .code-block:hover .code-copy {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .code-copy:hover {
+    background: color-mix(in srgb, var(--surface) 76%, var(--text));
+  }
+}
+
+.code-copy:active {
+  transform: scale(0.9);
+}
+
+.code-copy svg {
+  grid-area: 1 / 1;
+}
+
+.code-copy .code-copy-done,
+.code-copy.ok .code-copy-idle {
+  display: none;
+}
+
+.code-copy.ok .code-copy-done {
+  display: block;
+}
+
+.code-copy.ok {
+  border-color: var(--presence);
+  background: color-mix(in srgb, var(--presence) 22%, var(--surface));
+  color: var(--presence);
+}
+
+.code-copy.failed {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+  animation: code-copy-shake 0.35s;
+}
+
+@keyframes code-copy-shake {
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .code-copy {
+    transition: none;
+  }
+
+  .code-copy.failed {
+    animation: none;
+  }
+}
