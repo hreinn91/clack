@@ -28,6 +28,9 @@ data/
     <chat id>/            a copy of every diagram drawn in the chat's replies (see Diagrams)
   artifacts/
     <chat id>/<artifact>/  what an agent made in a chat, every version (see Artifacts)
+  theme/
+    saved-<id>.json       a saved theme: its colours, fonts, size and background picture
+    images/               the background pictures uploaded on the Theme page
   stats/
     index.json            figures read from the agents' transcripts, for Stats (numbers only)
     turns.jsonl           how long each reply in Clack's chats took, and how it ended

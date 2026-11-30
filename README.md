@@ -18,7 +18,7 @@ from your browser, phone or desktop app while the agents run on your server.
 - Zoom into Mermaid diagrams in replies and save them as PNG or SVG. [Diagrams](docs/diagrams.md)
 - Check usage limits, see whether a chat's prompt cache is still warm, inspect available tools and review the activity log. [Usage and tools](docs/usage-and-tools.md)
 - See how you use the agents over time: tokens, cost, models, projects, tools and your busiest hours. [Stats](docs/stats.md)
-- Browse files, open a server terminal and choose your theme. [Interface](docs/interface.md)
+- Browse files, open a server terminal, and pick or save a theme, with a background picture if you like. [Interface](docs/interface.md)
 - Connect to an existing server or start one from a native window. [Desktop app](docs/desktop.md)
 - Sign in your phone by scanning a QR code, and see and sign out every signed-in device. [Devices](docs/devices.md)
 
@@ -149,7 +149,7 @@ lives where, the settings, what the image holds, and using your SSH keys in it.
 
 | Page | What is in it |
 | --- | --- |
-| [The interface](docs/interface.md) | The window and sidebar, the Data page with its file tree and terminals, and the themes |
+| [The interface](docs/interface.md) | The window and sidebar, the Data page with its file tree and terminals, and the themes (saved themes, background pictures) |
 | [Chats and folders](docs/chats.md) | Where chats work, managing chats and folders, model and effort, the Steps and Raw views, context, background work, plans, reviewing changes, reading the folder's files, attachments |
 | [Claude and Codex](docs/agents.md) | Signing in, how the two agents work side by side, switching a chat between them |
 | [Artifacts](docs/artifacts.md) | What agents make for you beside the chat: kinds, versions, the Artifacts page, and how pages are sealed off |

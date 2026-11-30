@@ -113,9 +113,35 @@ See [Security](security.md) before using terminals on a network you share.
 
 **Theme** in the rail changes how Clack looks. The choice is remembered per browser.
 
-- **Presets:** 48 of them, many the colour schemes people share on r/unixporn, each with
+- **Save a theme.** Choose a preset, adjust its colours or fonts, then give your look a
+  name and click **Save theme**. The copy appears under **Saved themes** on every signed-in
+  device. Selecting it restores its colours, terminal palette, fonts, text size and background.
+  Saving the automatic preset captures the light or dark version currently on screen.
+- **Change or delete a saved theme.** With a saved theme on, any change (colours, fonts,
+  size, the picture) brings up **Save changes to …**, which saves them into that theme
+  under its own name; saving under another name makes a new one. Point at a saved theme's
+  card for the bin button that deletes it, after asking, for every device. A browser
+  using it at that moment keeps it until another theme is chosen there.
+- **Background picture.** Upload a PNG, JPEG or WebP of up to 8 MB. It is shown behind
+  every page (chats, Notes, Stats and the rest of the rail's pages) under a layer of the
+  theme's own background colour, so text stays readable; **Faint**, **Soft** (the usual)
+  and **Clear** choose how much of the picture shows through. Check **Also show in the
+  sidebar** to spread one picture across the sidebar and the page, as one scene rather
+  than two copies. The preview shows how it falls. **Remove picture** switches the current look back to plain colours. The
+  picture is part of the look of this browser, and of a theme when it is saved. Theme
+  files live in `data/theme/` and their pictures in `data/theme/images/`. Deleting a
+  theme leaves its picture there (a browser may still be showing it); remove pictures
+  you no longer need on the [Data page](#data-page).
+- **Presets:** 58 of them, many the colour schemes people share on r/unixporn, each with
   matching terminal colours. **All / Dark / Light** above the list narrows it.
   - Aubergine (automatic light or dark, or either one fixed)
+  - For the seasons: Spring Meadow (fresh green and buttercup), Summer Seaside (sand
+    and sea teal), Maple Harvest (burnt orange and cream) and Autumn Ember (its dark
+    counterpart, ember orange on brown), Halloween Lantern (pumpkin orange on plum),
+    Bonfire Night (smoky blue and copper), and two Christmases: Christmas Morning
+    (evergreen, cranberry and warm gold, light) and Christmas Eve (pine, cranberry and
+    gold, dark).
+  - Glacier Postcard and Violet Porcelain offer light blue and lilac.
   - Cherry Blossom pairs petal pink with mulberry and leaf green. Pink Moon Jelly mixes
     orchid and candy pink with a violet terminal.
   - Matcha Picnic has a pistachio sidebar, cream paper and marmalade buttons. Lime Zine

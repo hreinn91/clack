@@ -17,6 +17,10 @@ const TYPES = [
   { ext: 'webp', type: 'image/webp', magic: (b: Buffer) => b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' },
 ] as const;
 
+export function rasterFormat(bytes: Buffer) {
+  return TYPES.find(type => type.magic(bytes));
+}
+
 const fileFor = (ext: string) => join(config.dataDir, `avatar.${ext}`);
 
 /** The saved picture, if there is one: its file, type and when it was saved. */
@@ -36,7 +40,7 @@ export async function avatarVersion(): Promise<number | undefined> {
 /** Keeps a new picture in place of the old one. Only PNG, JPEG and WebP are taken, by what the bytes are, not what they are called. */
 export async function saveAvatar(data: Buffer): Promise<number> {
   if (data.length > MAX_AVATAR_BYTES) throw new FileError(413, 'That picture is too large.');
-  const kind = TYPES.find((type) => type.magic(data));
+  const kind = rasterFormat(data);
   if (!kind) throw new FileError(415, 'Use a PNG, JPEG or WebP picture.');
   await removeAvatar();
   await writeFile(fileFor(kind.ext), data, { mode: 0o600 });

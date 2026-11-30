@@ -296,7 +296,13 @@
     min-height: 0;
     overflow: hidden;
     border-top-left-radius: 8px;
-    background: linear-gradient(180deg, var(--side), var(--side-deep));
+    background-color: var(--side);
+    background-image: var(--sidebar-photo, none), linear-gradient(180deg, var(--side), var(--side-deep));
+    background-size: cover;
+    background-position: center;
+    /* Fixed, like the page's: the two show one picture between them. (One value for every layer:
+       the picture's tint, the picture, and the sidebar's own shading.) */
+    background-attachment: var(--photo-attach, scroll);
   }
 
   /* Sliding shut clips the sidebar rather than squeezing its text. */
@@ -311,7 +317,12 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
+    background-color: var(--bg);
+    /* A background picture from the Theme page, behind every page. */
+    background-image: var(--page-photo, none);
+    background-size: cover;
+    background-position: center;
+    background-attachment: var(--photo-attach, scroll);
   }
 
   .grip {

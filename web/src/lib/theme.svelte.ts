@@ -2,43 +2,9 @@
 // optionally with some of them changed, plus the font and text size. The
 // choice is remembered by the browser it was made in.
 
-/** The colours a theme is made of. Everything else on screen is worked out from these. */
-export type Colors = {
-  /** Rail and top bar. */
-  chrome: string;
-  /** Sidebar. */
-  side: string;
-  /** Text on the rail, top bar and sidebar. */
-  chromeText: string;
-  /** The selected row in the sidebar, and the text on it. */
-  active: string;
-  activeText: string;
-  /** The page behind messages. */
-  bg: string;
-  /** Cards, menus and the message box. */
-  surface: string;
-  text: string;
-  muted: string;
-  border: string;
-  /** Buttons that send or confirm, and other small highlights. */
-  accent: string;
-  link: string;
-  /** Inline code in messages. */
-  code: string;
-  danger: string;
-  /** "Working", "added" and other good news. */
-  ok: string;
-  termBg: string;
-  termFg: string;
-};
-
-export type Preset = Colors & {
-  id: string;
-  name: string;
-  dark: boolean;
-  /** The terminal's sixteen colours: black, red, green, yellow, blue, magenta, cyan, white, then their bright versions. */
-  ansi: string[];
-};
+import { colorKeys, isBackground, isHex, parseTheme } from '../../../shared/themes.mts';
+import type { Background, Colors, NamedTheme, Preset, Strength } from '../../../shared/themes.mts';
+export type { Colors, Preset } from '../../../shared/themes.mts';
 
 const TOMORROW = ['#1d1f21', '#cc6666', '#b5bd68', '#f0c674', '#81a2be', '#b294bb', '#8abeb7', '#c5c8c6', '#666666', '#d54e53', '#b9ca4a', '#e7c547', '#7aa6da', '#c397d8', '#70c0b1', '#eaeaea'];
 const SOLARIZED = ['#073642', '#dc322f', '#859900', '#b58900', '#268bd2', '#d33682', '#2aa198', '#eee8d5', '#586e75', '#cb4b16', '#859900', '#b58900', '#268bd2', '#6c71c4', '#2aa198', '#fdf6e3'];
@@ -89,6 +55,236 @@ export const PRESETS: Preset[] = [
     termBg: '#282c34',
     termFg: '#ffffff',
     ansi: TOMORROW,
+  },
+  {
+    id: 'maple-harvest',
+    name: 'Maple Harvest',
+    dark: false,
+    chrome: '#743418',
+    side: '#90431f',
+    chromeText: '#fff3df',
+    active: '#ffd195',
+    activeText: '#50250f',
+    bg: '#fff5e6',
+    surface: '#fffaf2',
+    text: '#3f271b',
+    muted: '#745848',
+    border: '#e1c9ad',
+    accent: '#ad4517',
+    link: '#854017',
+    code: '#8a3b4d',
+    danger: '#aa3046',
+    ok: '#3d6943',
+    termBg: '#32251e',
+    termFg: '#f9dfc1',
+    ansi: ['#29221b', '#d87669', '#98b47b', '#eeb56b', '#91acca', '#c897b4', '#87b7a1', '#e5ceba', '#796457', '#ff9b83', '#b5d394', '#ffd28e', '#abc6de', '#e6acca', '#aad9be', '#fff1da'],
+  },
+  {
+    id: 'halloween',
+    name: 'Halloween Lantern',
+    dark: true,
+    chrome: '#191125',
+    side: '#291b32',
+    chromeText: '#f7dfff',
+    active: '#ff9b47',
+    activeText: '#2f1820',
+    bg: '#211927',
+    surface: '#302337',
+    text: '#f5e8fb',
+    muted: '#c4abc9',
+    border: '#55425a',
+    accent: '#ffa64a',
+    link: '#c6a8ff',
+    code: '#c0e795',
+    danger: '#ff849d',
+    ok: '#aedc81',
+    termBg: '#19131f',
+    termFg: '#f4dffd',
+    ansi: ['#231929', '#e47489', '#a7d876', '#f89f46', '#a89ce9', '#c192e1', '#83c7b3', '#ebd9eb', '#76647d', '#ff95ab', '#c4f593', '#ffc572', '#c9b9ff', '#e1b1f7', '#a1e3d0', '#fff2fa'],
+  },
+  {
+    id: 'christmas-morning',
+    name: 'Christmas Morning',
+    dark: false,
+    chrome: '#193f34',
+    side: '#235343',
+    chromeText: '#fff6da',
+    active: '#f6d399',
+    activeText: '#3f301c',
+    bg: '#fcf8ec',
+    surface: '#fffdf7',
+    text: '#2a392f',
+    muted: '#566655',
+    border: '#d8dcca',
+    accent: '#a33242',
+    link: '#246548',
+    code: '#963443',
+    danger: '#af2434',
+    ok: '#3c7151',
+    termBg: '#192f27',
+    termFg: '#e7f1de',
+    ansi: ['#23372b', '#d67979', '#8fbb86', '#e1c080', '#95abcf', '#c89db9', '#84b6ad', '#ddddcb', '#6e8072', '#f09c92', '#aad09c', '#f3d69b', '#afc5e2', '#e5b4cb', '#9fd3c8', '#fef5dc'],
+  },
+  {
+    id: 'glacier-postcard',
+    name: 'Glacier Postcard',
+    dark: false,
+    chrome: '#bbdae6',
+    side: '#d8edf3',
+    chromeText: '#173847',
+    active: '#25607a',
+    activeText: '#ffffff',
+    bg: '#f3fafc',
+    surface: '#fcfeff',
+    text: '#203641',
+    muted: '#4c6570',
+    border: '#c7dae1',
+    accent: '#21617f',
+    link: '#195878',
+    code: '#75427c',
+    danger: '#ac3a4b',
+    ok: '#2b6d59',
+    termBg: '#193544',
+    termFg: '#def4fa',
+    ansi: ['#1c3541', '#d28888', '#83bba2', '#e3c587', '#87bad2', '#aca2de', '#83cece', '#d5eaf0', '#647f8a', '#f6a6a0', '#a8d9bc', '#fbe0a4', '#a8d9f0', '#cbc3f8', '#a7e8e2', '#f2fcff'],
+  },
+  {
+    id: 'violet-porcelain',
+    name: 'Violet Porcelain',
+    dark: false,
+    chrome: '#d6c8e7',
+    side: '#e6ddf0',
+    chromeText: '#402f50',
+    active: '#63477c',
+    activeText: '#ffffff',
+    bg: '#fbf8fd',
+    surface: '#fffeff',
+    text: '#33293b',
+    muted: '#6c5976',
+    border: '#ddd2e2',
+    accent: '#724d8e',
+    link: '#534b9c',
+    code: '#8f416b',
+    danger: '#ad3b54',
+    ok: '#357058',
+    termBg: '#32283b',
+    termFg: '#f1e5f8',
+    ansi: ['#332938', '#d8899c', '#a2bb91', '#e1c08d', '#a6ace0', '#c7a0d5', '#93c3bd', '#e3d5ec', '#7e6c86', '#f5a1b2', '#bdd9ac', '#f7dca7', '#c3c8f6', '#e5bceb', '#b2ded6', '#fcf1ff'],
+  },
+  {
+    id: 'bonfire-night',
+    name: 'Bonfire Night',
+    dark: true,
+    chrome: '#111f32',
+    side: '#1a2c41',
+    chromeText: '#e4f0ff',
+    active: '#f1ad67',
+    activeText: '#2d211b',
+    bg: '#182435',
+    surface: '#203148',
+    text: '#e4ecf7',
+    muted: '#a9bbd0',
+    border: '#384a61',
+    accent: '#ffbc80',
+    link: '#97c9f0',
+    code: '#f1c98a',
+    danger: '#ff9295',
+    ok: '#99d2ad',
+    termBg: '#111b28',
+    termFg: '#e4eff7',
+    ansi: ['#1c2632', '#d78378', '#89bb9f', '#e1b786', '#83abd0', '#b69dbf', '#83b6b8', '#d6e1ed', '#6f8191', '#fda294', '#a2d9b6', '#ffd39c', '#a3c8ed', '#d5b6db', '#9dd8d6', '#f6f4ed'],
+  },
+  {
+    id: 'spring-meadow',
+    name: 'Spring Meadow',
+    dark: false,
+    chrome: '#355d31',
+    side: '#41703b',
+    chromeText: '#f7fbe9',
+    active: '#f3dc6b',
+    activeText: '#3a3410',
+    bg: '#f8fbef',
+    surface: '#fdfef8',
+    text: '#2c3a27',
+    muted: '#56674e',
+    border: '#d6e2c4',
+    accent: '#467a2b',
+    link: '#2a6a5e',
+    code: '#8a4b7a',
+    danger: '#ab3442',
+    ok: '#36743b',
+    termBg: '#1f2d1d',
+    termFg: '#eef6e0',
+    ansi: ['#24331f', '#d0787a', '#8fbf6f', '#e2c86a', '#8aaed4', '#c49ad0', '#7fbfae', '#e3ebd6', '#62735a', '#f0989a', '#acdb8c', '#f5de8a', '#a8c8ee', '#dcb4e8', '#9ddbc9', '#fbfff2'],
+  },
+  {
+    id: 'summer-seaside',
+    name: 'Summer Seaside',
+    dark: false,
+    chrome: '#0f5566',
+    side: '#136677',
+    chromeText: '#f2fbfb',
+    active: '#ffd88a',
+    activeText: '#3c2a0c',
+    bg: '#fbf6ea',
+    surface: '#fffdf7',
+    text: '#1f3a40',
+    muted: '#4b6569',
+    border: '#e3d8bf',
+    accent: '#0c727b',
+    link: '#0b627f',
+    code: '#9b4536',
+    danger: '#ad3636',
+    ok: '#2a7349',
+    termBg: '#0f2f38',
+    termFg: '#e6f6f6',
+    ansi: ['#173840', '#e07a6a', '#7fc0a0', '#f0c674', '#7fb3d5', '#c49ad0', '#6fc9c9', '#e8efe8', '#5a7a80', '#ff9a88', '#9fdcbc', '#ffda90', '#9fd0f0', '#dcb4e8', '#8fe3e3', '#fbffff'],
+  },
+  {
+    id: 'autumn-ember',
+    name: 'Autumn Ember',
+    dark: true,
+    chrome: '#1c120d',
+    side: '#2a1a12',
+    chromeText: '#f6e3d3',
+    active: '#e8833a',
+    activeText: '#2a140a',
+    bg: '#22160f',
+    surface: '#2e1f16',
+    text: '#f3e6da',
+    muted: '#c4a894',
+    border: '#4a3426',
+    accent: '#f0954a',
+    link: '#f2b46d',
+    code: '#e9c46a',
+    danger: '#ff8a7a',
+    ok: '#a9cf7f',
+    termBg: '#1a100b',
+    termFg: '#f3e2d2',
+    ansi: ['#2a1c14', '#e07a5f', '#a3c27a', '#f2b05e', '#8fb3c9', '#d09bb0', '#8fc1b0', '#ead9c8', '#7b6352', '#ff9f86', '#bedd95', '#ffcb80', '#acd0e6', '#ecb6cb', '#a9dcca', '#fff3e6'],
+  },
+  {
+    id: 'christmas-eve',
+    name: 'Christmas Eve',
+    dark: true,
+    chrome: '#0d2219',
+    side: '#123026',
+    chromeText: '#f3ead2',
+    active: '#d9b45a',
+    activeText: '#2a2110',
+    bg: '#11271f',
+    surface: '#183429',
+    text: '#f1ece0',
+    muted: '#b7c2b2',
+    border: '#2f4d40',
+    accent: '#f07a89',
+    link: '#e8c46c',
+    code: '#f0a5ae',
+    danger: '#ff8890',
+    ok: '#9fd49a',
+    termBg: '#0b1c15',
+    termFg: '#eef3e6',
+    ansi: ['#173027', '#e06c75', '#98c98b', '#e5c07b', '#8fb4d8', '#d39bc4', '#86c5b6', '#e6e9dd', '#5f7a6c', '#ff8a93', '#b4e3a6', '#f6d796', '#acd0f1', '#ecb6dc', '#a4e0d0', '#fbfdf4'],
   },
   {
     id: 'cherry-blossom',
@@ -1339,7 +1535,7 @@ function variables(c: Colors, dark: boolean, ansi: string[] = []): Record<string
   };
 }
 
-type Saved = { preset?: string; custom?: Partial<Colors>; font?: string; codeFont?: string; size?: string };
+type Saved = { preset?: string; custom?: Partial<Colors>; font?: string; codeFont?: string; size?: string; named?: NamedTheme; background?: Background | null };
 
 function load(): Saved {
   try {
@@ -1351,9 +1547,15 @@ function load(): Saved {
   return {};
 }
 
+/** How much of the theme's own colour is laid over a background picture, so text stays readable on it. */
+// Defined before the theme below: it is drawn as soon as the module loads, saved picture and all.
+const VEIL: Record<Strength, number> = { faint: 0.88, soft: 0.8, clear: 0.62 };
+
 class ThemeState {
   /** A preset's id, or AUTO. */
   preset = $state(AUTO);
+  named = $state.raw<NamedTheme | null>(null);
+  background = $state.raw<Background | null>(null);
   /** Colours changed by hand, on top of the preset. */
   custom = $state<Partial<Colors>>({});
   font = $state('lato');
@@ -1365,7 +1567,15 @@ class ThemeState {
   constructor() {
     const saved = load();
     if (saved.preset === AUTO || PRESETS.some((p) => p.id === saved.preset)) this.preset = saved.preset!;
-    if (saved.custom && typeof saved.custom === 'object') this.custom = saved.custom;
+    if (saved.named && saved.preset === saved.named.id) {
+      this.named = parseTheme(saved.named, saved.named.id);
+      if (this.named) this.preset = this.named.id;
+    }
+    if (isBackground(saved.background)) this.background = saved.background;
+    for (const key of colorKeys) {
+      const color = saved.custom?.[key];
+      if (isHex(color)) this.custom[key] = color;
+    }
     if (FONTS.some((f) => f.value === saved.font)) this.font = saved.font!;
     if (CODE_FONTS.some((f) => f.value === saved.codeFont)) this.codeFont = saved.codeFont!;
     if (SIZES.some((s) => s.value === saved.size)) this.size = saved.size!;
@@ -1381,7 +1591,7 @@ class ThemeState {
   /** The preset in force: for AUTO, whichever Aubergine suits the device right now. */
   get base(): Preset {
     const id = this.preset === AUTO ? (this.#systemDark ? 'aubergine-dark' : 'aubergine') : this.preset;
-    return PRESETS.find((p) => p.id === id) ?? PRESETS[0]!;
+    return this.named ?? PRESETS.find((p) => p.id === id) ?? PRESETS[0]!;
   }
 
   /** The colours on screen: the preset's, with the hand-picked ones over them. */
@@ -1391,6 +1601,15 @@ class ThemeState {
 
   get customized(): boolean {
     return Object.keys(this.custom).length > 0;
+  }
+
+  /** A saved theme is on, and something differs from how it was saved: colours, fonts, size or the picture. */
+  get unsaved(): boolean {
+    const saved = this.named;
+    if (!saved) return false;
+    if (this.customized || this.font !== saved.font || this.codeFont !== saved.codeFont || this.size !== saved.size) return true;
+    const key = (bg: Background | null) => (bg ? `${bg.image}:${bg.sidebar}:${bg.strength ?? 'soft'}` : '');
+    return key(this.background) !== key(saved.background);
   }
 
   /** The same colours in the shape the terminal emulator takes them. */
@@ -1424,10 +1643,27 @@ class ThemeState {
   }
 
   /** Switches preset. Colours changed by hand belonged to the old one, so they go. */
-  choose(preset: string): void {
-    this.preset = preset;
+  choose(preset: string | NamedTheme): void {
+    this.named = typeof preset === 'string' ? null : preset;
+    this.preset = typeof preset === 'string' ? preset : preset.id;
+    this.background = this.named?.background ?? null;
+    if (this.named) {
+      this.font = this.named.font;
+      this.codeFont = this.named.codeFont;
+      this.size = this.named.size;
+    }
     this.custom = {};
     this.#apply();
+  }
+
+  setBackground(background: Background | null): void {
+    this.background = background;
+    this.#apply();
+  }
+
+  snapshot(name: string): Omit<NamedTheme, 'id'> {
+    return { ...this.colors, name, dark: this.base.dark, ansi: [...this.base.ansi],
+      font: this.font, codeFont: this.codeFont, size: this.size, background: this.background };
   }
 
   setColor(key: keyof Colors, value: string): void {
@@ -1466,7 +1702,7 @@ class ThemeState {
   #apply(): void {
     const style = document.documentElement.style;
     const dark = this.base.dark;
-    for (const [name, value] of Object.entries(variables(this.colors, dark, this.base.ansi))) style.setProperty(name, value);
+    for (const [name, value] of Object.entries(themeVariables(this.colors, dark, this.base.ansi, this.background))) style.setProperty(name, value);
     style.setProperty('color-scheme', dark ? 'dark' : 'light');
     style.setProperty('--font', FONTS.find((f) => f.value === this.font)?.css ?? FONTS[0]!.css);
     style.setProperty('--mono', CODE_FONTS.find((f) => f.value === this.codeFont)?.css ?? CODE_FONTS[0]!.css);
@@ -1474,7 +1710,7 @@ class ThemeState {
     // The browser's own frame (a phone's status bar, an installed app's title bar) takes the rail's colour.
     for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) meta.content = this.colors.chrome;
     try {
-      const saved: Saved = { preset: this.preset, custom: $state.snapshot(this.custom), font: this.font, codeFont: this.codeFont, size: this.size };
+      const saved: Saved = { preset: this.preset, named: this.named ?? undefined, background: this.background, custom: $state.snapshot(this.custom), font: this.font, codeFont: this.codeFont, size: this.size };
       localStorage.setItem(KEY, JSON.stringify(saved));
     } catch {
       // Not remembered this time; the look still changes.
@@ -1485,6 +1721,28 @@ class ThemeState {
 export const theme = new ThemeState();
 
 /** The CSS variables for a preset, for drawing a small picture of it. */
-export function previewVariables(preset: Preset): Record<string, string> {
-  return variables(preset, preset.dark, preset.ansi);
+export function previewVariables(preset: Preset, background: Background | null = null): Record<string, string> {
+  return themeVariables(preset, preset.dark, preset.ansi, background);
+}
+
+/**
+ * The background picture, behind every page (and the sidebar, when asked),
+ * under a layer of the theme's own colour so text stays readable on it. With
+ * the sidebar too, both take their part of one picture the size of the window
+ * (a fixed background), so it runs on across them instead of showing twice.
+ */
+function themeVariables(colors: Colors, dark: boolean, ansi: string[], background: Background | null) {
+  const veil = (tint: string) => alpha(tint, VEIL[background?.strength ?? 'soft']);
+  const url = background ? `url("/api/files/image?path=theme/images/${background.image}")` : 'none';
+  const photo = (tint: string) => `linear-gradient(${veil(tint)}, ${veil(tint)}), ${url}`;
+  return {
+    ...variables(colors, dark, ansi),
+    '--page-photo': background ? photo(colors.bg) : 'none',
+    '--sidebar-photo': background?.sidebar ? photo(colors.side) : 'none',
+    '--photo-attach': background?.sidebar ? 'fixed' : 'scroll',
+    // For the small pictures of a theme, where one picture spans their sidebar and page.
+    '--photo-url': url,
+    '--page-veil': background ? veil(colors.bg) : 'transparent',
+    '--side-veil': background?.sidebar ? veil(colors.side) : 'transparent',
+  };
 }

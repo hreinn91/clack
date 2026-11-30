@@ -34,6 +34,8 @@ import { config, tokenFile } from './config.ts';
 import { deviceById, devicesBus, flushDevices, listDevices, removeDevice, renameDevice } from './devices.ts';
 import type { Device } from './devices.ts';
 import { FileError, listChatFiles, listDir, openChatImage, openImage, previewChatFile, previewFile } from './files.ts';
+import { MAX_BACKGROUND_BYTES } from '../../shared/themes.mts';
+import { deleteTheme, listThemes, saveBackground, saveTheme, updateTheme } from './themes.ts';
 import { MAX_UPLOAD_BYTES, saveUpload } from './uploads.ts';
 import { avatarVersion, MAX_AVATAR_BYTES, openAvatar, removeAvatar, saveAvatar } from './avatar.ts';
 import { backend, backends, isProvider, startingProvider } from './agents/registry.ts';
@@ -567,6 +569,15 @@ app.delete('/api/me/avatar', async () => {
 // A file attached to a chat arrives as its raw bytes and is saved in the data directory.
 app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_UPLOAD_BYTES }, (_req, body, done) => {
   done(null, body);
+});
+
+app.get('/api/themes', () => listThemes());
+app.post('/api/themes', { bodyLimit: 16 * 1024 }, async (req, reply) => reply.code(201).send(await saveTheme(req.body)));
+app.post('/api/themes/images', { bodyLimit: MAX_BACKGROUND_BYTES }, async (req) => saveBackground(req.body));
+app.put('/api/themes/:id', { bodyLimit: 16 * 1024 }, async (req) => updateTheme((req.params as { id: string }).id, req.body));
+app.delete('/api/themes/:id', async (req) => {
+  await deleteTheme((req.params as { id: string }).id);
+  return { ok: true };
 });
 
 app.post('/api/sessions/:id/files', { bodyLimit: MAX_UPLOAD_BYTES }, async (req, reply): Promise<Upload | undefined> => {

@@ -17,9 +17,15 @@ const server = spawn(process.execPath, ['src/index.ts'], {
   stdio: 'ignore',
 });
 
-after(() => {
-  server.kill();
-  rmSync(data, { recursive: true, force: true });
+after(async () => {
+  // The server writes its logs until it has stopped: only then is its folder removed.
+  if (server.exitCode === null && server.signalCode === null) {
+    await new Promise((done) => {
+      server.once('exit', done);
+      server.kill();
+    });
+  }
+  rmSync(data, { recursive: true, force: true, maxRetries: 3 });
 });
 
 /** Sends `target` exactly as given as the request line's target, which fetch() would tidy up first. */
