@@ -332,7 +332,10 @@ box or pasting a copied picture does the same. Each file is shown above the mess
 until you send it, and can be taken off again with its ×.
 
 Attachments are saved under `data/uploads/<chat-id>/`, with a limit of 25 MB per file.
-The message includes the file's path for the agent to read. Duplicate names get a number
-added, and removing an attachment from a draft leaves the saved file on disk.
+The message includes the file's path for the agent to read. That works wherever the chat
+works, also in a folder far from Clack's: the chat's own attachments are the one place
+outside its folder its agent may read (only read). Codex is also handed attached pictures
+with the message itself. Duplicate names get a number added, and removing an attachment
+from a draft leaves the saved file on disk.
 In the conversation, attached pictures are shown as pictures and other
 files by name; clicking one opens it on the [data page](interface.md#data-page).

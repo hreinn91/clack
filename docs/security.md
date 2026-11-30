@@ -18,6 +18,10 @@ Anyone who can sign in can make Claude Code run commands on the server computer 
   server checks the file tools itself before that happens and refuses any path outside
   the chat's folder. Claude Code's own files for that folder (its memory, saved tool
   output) stay reachable, as they are in the other modes.
+- One exception, in every mode: the chat's own attachments (`data/uploads/<chat-id>/`)
+  can be read, without asking, wherever the chat works. Only read: editing or writing
+  there is refused like anywhere else outside the folder, and another chat's
+  attachments are refused too.
 
 For Codex, the folder limit is Codex's own sandbox (Seatbelt on macOS, bubblewrap on
 Linux): a turn may write only in the chat's folder, and the network is off unless Codex

@@ -15,6 +15,7 @@ import type {
   Stamp,
 } from '../../../../shared/protocol.ts';
 import { insideDir } from '../../folders.ts';
+import { isAttachment } from '../../uploads.ts';
 import { planId, STEPS_TOOL, stepsFromInput } from '../types.ts';
 import type { AgentRun, RunHost } from '../types.ts';
 import { appServer } from './appserver.ts';
@@ -63,15 +64,16 @@ function modeSettings(mode: PermissionMode): { approvalPolicy: AskForApproval; a
  * Pictures among a message's attached files, which Codex is sent as pictures
  * too. The files stay listed in the text as well (see Upload in the protocol).
  */
-function attachedPictures(text: string, cwd: string): string[] {
+/** The pictures attached to a message: in the chat's folder, or kept with the chat's attachments (wherever it works). */
+export function attachedPictures(text: string, cwd: string, chatId: string): string[] {
   const list = text.split('\n\nAttached files:\n')[1];
   if (!list) return [];
   return list
     .split('\n')
     .map((line) => line.replace(/^- /, '').trim())
     .filter((path) => path && IMAGE.has(extname(path).toLowerCase()))
-    .map((path) => resolve(cwd, path))
-    .filter((path) => insideDir(path, cwd));
+    .filter((path) => insideDir(resolve(cwd, path), cwd) || isAttachment(path, cwd, chatId))
+    .map((path) => resolve(cwd, path));
 }
 
 /**
@@ -170,7 +172,7 @@ export class CodexRun implements AgentRun {
     const threadId = await this.ensureThread();
     const settings = modeSettings(host.mode);
     const input: UserInput[] = [{ type: 'text', text, text_elements: [] }];
-    for (const path of attachedPictures(text, host.cwd)) input.push({ type: 'localImage', path });
+    for (const path of attachedPictures(text, host.cwd, host.chatId)) input.push({ type: 'localImage', path });
     const model = await this.model();
     this.interrupting = false;
     const started = await appServer.request<{ turn: Turn }>('turn/start', {

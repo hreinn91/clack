@@ -28,6 +28,7 @@ import type {
   Stamp,
 } from '../../../../shared/protocol.ts';
 import { config } from '../../config.ts';
+import { isAttachment } from '../../uploads.ts';
 import { folderLabel, insideDir, isFolder } from '../../folders.ts';
 import type { AgentRun, RunHost } from '../types.ts';
 import { rememberTools } from './capabilities.ts';
@@ -37,6 +38,8 @@ import { agentReport, assistantItems, blocksOf, modelOf, readEfforts, toolResult
 import { refreshUsageWith } from './usage.ts';
 
 const MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
+/** Tools that only read a file: the ones allowed on the chat's attachments outside its folder. */
+const READS = new Set(['Read', 'NotebookRead']);
 
 function isPermissionMode(value: unknown): value is PermissionMode {
   return MODES.includes(value as PermissionMode);
@@ -453,13 +456,22 @@ export class ClaudeRun implements AgentRun {
    * folder, if any. Claude Code only asks about paths beyond its working
    * directory, so refusing these keeps file access inside the folder.
    */
-  private pathOutsideFolder(input: Record<string, unknown>, blockedPath: string | undefined): string | undefined {
+  private pathOutsideFolder(input: Record<string, unknown>, blockedPath: string | undefined, toolName?: string): string | undefined {
     const cwd = this.host.cwd;
     for (const value of [blockedPath, input.file_path, input.notebook_path, input.path]) {
       if (typeof value !== 'string' || !value) continue;
+      // The chat's own attachments can be read (only read) wherever the chat works.
+      if (READS.has(toolName ?? '') && isAttachment(value, cwd, this.host.chatId)) continue;
       if (value.startsWith('~') || !insideDir(resolve(cwd, value), cwd)) return value;
     }
     return undefined;
+  }
+
+  /** Reading something the person attached to this chat: allowed without asking, in every mode. */
+  private readsAttachment(toolName: string, input: Record<string, unknown>): boolean {
+    if (!READS.has(toolName)) return false;
+    const path = input.file_path ?? input.notebook_path;
+    return isAttachment(path, this.host.cwd, this.host.chatId);
   }
 
   /** Takes the mode Claude Code reports, saying so when it would not run in auto mode. */
@@ -492,7 +504,7 @@ export class ClaudeRun implements AgentRun {
   private autoFence: HookCallback = async (input) => {
     if (this.host.mode !== 'auto' || input.hook_event_name !== 'PreToolUse') return { continue: true };
     const args = (input.tool_input ?? {}) as Record<string, unknown>;
-    const outside = this.pathOutsideFolder(args, undefined);
+    const outside = this.pathOutsideFolder(args, undefined, input.tool_name);
     const cwd = this.host.cwd;
     if (!outside || (!outside.startsWith('~') && insideDir(resolve(cwd, outside), this.ownClaudeDir))) {
       return { continue: true };
@@ -509,7 +521,11 @@ export class ClaudeRun implements AgentRun {
 
   private canUseTool: CanUseTool = (toolName, input, opts) =>
     new Promise<PermissionResult>((resolve) => {
-      const outside = this.pathOutsideFolder(input, opts.blockedPath);
+      if (this.readsAttachment(toolName, input)) {
+        resolve({ behavior: 'allow', updatedInput: input });
+        return;
+      }
+      const outside = this.pathOutsideFolder(input, opts.blockedPath, toolName);
       if (outside) {
         this.host.log('permission', `Refused automatically: ${toolName} wanted ${outside}, outside the chat's folder`, true);
         resolve({
