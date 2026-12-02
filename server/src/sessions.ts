@@ -28,7 +28,7 @@ import type {
 import { buildHandover, stripHandover, withHandover } from './agents/handover.ts';
 import { backend, backends } from './agents/registry.ts';
 import type { AgentRun, RunHost, StoredSession, ToolItem } from './agents/types.ts';
-import { allRecords, chatOf, forgetChat, isEarlierSegment, noteChat, recordOf, saveSegments, segmentsOf } from './chats.ts';
+import { allRecords, chatOf, forgetChat, isEarlierSegment, noteChat, recordOf, saveSegments, segmentsOf, startChat } from './chats.ts';
 import type { Segment } from './chats.ts';
 import { markStarts, planId } from './agents/types.ts';
 import { addReport } from './agents/cache.ts';
@@ -39,7 +39,7 @@ import { ensureFolder, existingFolder, folderLabel, gitBranch, insideDir, inside
 import { gitFileDiff, gitStatus } from './git.ts';
 import { log } from './log.ts';
 import { defaultPrefs, forgetSession, movedFolder, prefsFor, saveMovedFolder, savePrefs, saveSessionPrefs } from './prefs.ts';
-import { forgetDraft } from './drafts.ts';
+import { draftsBus, forgetDraft, listDrafts } from './drafts.ts';
 import { markFinished, markSeen, unreadSince } from './unread.ts';
 import { recordTurn } from './stats/turns.ts';
 import { forgetDiagrams, keepDiagrams } from './diagrams.ts';
@@ -97,6 +97,8 @@ export class LiveSession implements RunHost {
   title: string | undefined;
   /** How full the context window was when the last turn ended. */
   context: ContextUsage | undefined;
+  /** Renamed before its first message was sent. */
+  namedEarly = false;
   /** The prompt cache, as of the last request. */
   cache: CacheInfo | undefined;
   lastActivity = Date.now();
@@ -316,6 +318,8 @@ export class LiveSession implements RunHost {
   /** Gives the chat a title of the person's choosing, in every provider's record of it. */
   async rename(title: string): Promise<void> {
     for (const segment of this.segments) await backend(segment.provider).rename(segment.sessionId, title);
+    // Named before its first message: the agent's conversation gets the name once it is saved.
+    if (!this.segments.length) this.namedEarly = true;
     this.title = title;
     noteChat(this.sessionId, { title });
     this.emitMeta();
@@ -442,7 +446,9 @@ export class LiveSession implements RunHost {
     this.segments.push({ provider: this.run.provider, sessionId: id, startedAt: Date.now(), ...(this.model ? { model: this.model } : {}) });
     saveSegments(this.sessionId, this.segments, { cwd: this.cwd, ...(this.title ? { title: this.title } : {}) });
     // A conversation started after a switch would be titled by its first message, the handover: it gets the chat's title.
-    if (this.segments.length > 1 && this.title) void backend(this.run.provider).rename(id, this.title).catch(() => undefined);
+    // So does a chat's first conversation when the chat was named before its first message.
+    if ((this.segments.length > 1 || this.namedEarly) && this.title) void backend(this.run.provider).rename(id, this.title).catch(() => undefined);
+    this.namedEarly = false;
   }
 
   setActiveModel(model: string | undefined): void {
@@ -674,8 +680,28 @@ export function createSession(cwd: string, provider?: Provider): LiveSession {
   const prefs = defaultPrefs(provider);
   const session = new LiveSession({ chatId, cwd, prefs, segments: [] });
   live.set(chatId, session);
+  // Written down at once: a chat left before its first message is still there to come back to.
+  startChat(chatId, { cwd, provider: session.provider });
   return session;
 }
+
+/** How long a new chat that nothing was ever typed in is kept: after that, its record goes. */
+const UNTYPED_KEPT_MS = 60 * 60_000;
+
+/** A new chat with nothing sent yet: listed while something is typed in it. */
+function isUnstarted(chatId: string): boolean {
+  const record = recordOf(chatId);
+  return !!record && !record.segments.length;
+}
+
+// Typing in a new chat, or clearing what was typed there, puts it on the list or takes it off.
+const drafted = new Set(Object.keys(listDrafts()));
+draftsBus.on('changed', (chatId: string, draft: unknown) => {
+  const had = drafted.has(chatId);
+  if (draft) drafted.add(chatId);
+  else drafted.delete(chatId);
+  if (had !== !!draft && isUnstarted(chatId)) bus.emit('sessions_changed');
+});
 
 /** Returns the session if it is already in memory, otherwise loads its transcript from disk. */
 export function openSession(sessionId: string): Promise<LiveSession> {
@@ -704,6 +730,23 @@ async function plainSegments(chatId: string): Promise<Segment[] | undefined> {
 }
 
 async function loadFromDisk(chatId: string): Promise<LiveSession> {
+  // A new chat whose first message is not sent yet: nothing to read back, only where it works.
+  const unstarted = recordOf(chatId);
+  if (unstarted && !unstarted.segments.length) {
+    if (!unstarted.cwd || !insideRoots(unstarted.cwd)) throw new Error('Session not found');
+    const provider = unstarted.provider ?? 'claude';
+    const session = new LiveSession({
+      chatId,
+      cwd: currentCwd(chatId, unstarted.cwd),
+      prefs: prefsFor(chatId) ?? defaultPrefs(provider),
+      segments: [],
+      title: unstarted.title,
+    });
+    // A name it was given before the restart still goes to its conversation once that is saved.
+    session.namedEarly = !!unstarted.title;
+    live.set(chatId, session);
+    return session;
+  }
   const segments = segmentsOf(chatId) ?? (await plainSegments(chatId));
   if (!segments?.length) throw new Error('Session not found');
   const last = segments.at(-1)!;
@@ -910,7 +953,30 @@ export async function listSummaries(): Promise<SessionSummary[]> {
   for (const [chatId, record] of allRecords()) {
     if (seen.has(chatId) || !record.cwd || !insideRoots(record.cwd)) continue;
     const last = record.segments.at(-1);
-    if (!last) continue;
+    if (!last) {
+      // A new chat whose first message is not sent yet: on the list while something is typed in it.
+      const open = live.get(chatId);
+      const draft = listDrafts()[chatId];
+      if (!draft && !open?.items.length) {
+        // Made and left without a word: its record goes after a while, unless someone is in it.
+        if (!open && Date.now() - (record.createdAt ?? 0) > UNTYPED_KEPT_MS) forgetChat(chatId);
+        continue;
+      }
+      seen.add(chatId);
+      const cwd = open?.cwd ?? currentCwd(chatId, record.cwd);
+      summaries.push({
+        sessionId: chatId,
+        provider: open?.provider ?? record.provider ?? 'claude',
+        title: open?.title ?? record.title ?? 'New chat',
+        folder: folderLabel(cwd),
+        missing: !isFolder(cwd),
+        lastModified: Math.max(draft?.at ?? 0, open?.lastActivity ?? 0, record.createdAt ?? 0),
+        running: open?.state === 'running',
+        archived: false,
+        ...activityOf(chatId, open),
+      });
+      continue;
+    }
     seen.add(chatId);
     const open = live.get(chatId);
     const cwd = open?.cwd ?? record.cwd;

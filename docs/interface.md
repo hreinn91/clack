@@ -33,7 +33,10 @@ The window has four parts:
   own unsent message (and attached files) shows instead; come back and yours is still
   there, after a reload or a server restart too. Drafts are kept on the server, in
   `data/drafts.json`, so a message started on the laptop is waiting on the phone, and
-  clearing or sending it there clears it everywhere. Beside the send button, where the
+  clearing or sending it there clears it everywhere. A new chat whose first message is
+  not sent yet stays too: once something is typed in it, it is in the sidebar as **New
+  chat** (or the name you give it) to come back to, also after a restart. A new chat
+  left without a word typed is not kept. Beside the send button, where the
   chat works is written like a shell prompt: the folder (deep ones shortened to their last two parts) and, when the folder
   is in a git repository, `on` and the branch, with a `*` when something is not
   committed. Clack detects repositories under `data/sessions` and in added project folders. Click it to [change the folder](chats.md#managing-chats).

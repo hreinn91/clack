@@ -20,7 +20,8 @@ data/
     clack-2026-11-14.jsonl  the activity log, one file per day
   preferences.json        the model and effort chosen for each chat
   roots.json              the folders outside data/sessions that were added
-  chats.json              chats that ran on Codex or switched agent: which conversations each is made of
+  chats.json              chats that ran on Codex or switched agent: which conversations each is made of;
+                          and new chats whose first message is not sent yet: where they work
   avatar.webp             your picture, if you uploaded one (or avatar.png / avatar.jpg)
   drafts.json             what was typed in each chat's message box and not sent yet
   unread.json             chats with a finished reply nobody has opened yet

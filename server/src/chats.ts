@@ -23,7 +23,14 @@ export type Segment = {
  * keeps those too, but a chat must still open and be listed when the
  * provider's own list misses its latest part.
  */
-export type ChatRecord = { segments: Segment[]; cwd?: string; title?: string };
+export type ChatRecord = {
+  segments: Segment[];
+  cwd?: string;
+  title?: string;
+  /** For a chat whose first message is not sent yet (no segments): the agent it will start on, and when it was made. */
+  provider?: Provider;
+  createdAt?: number;
+};
 
 const file = join(config.dataDir, 'chats.json');
 
@@ -85,6 +92,16 @@ export function saveSegments(chatId: string, segments: Segment[], about: { cwd: 
     chats[chatId] = { segments, cwd: about.cwd, ...(about.title ? { title: about.title } : {}) };
     for (const s of segments) owners.set(`${s.provider}:${s.sessionId}`, chatId);
   }
+  write();
+}
+
+/**
+ * A chat just made, before its first message: kept, so it is still there to
+ * come back to (with what was typed in it) after leaving it, or a restart.
+ * Sending the first message gives it its segments.
+ */
+export function startChat(chatId: string, about: { cwd: string; provider: Provider }): void {
+  chats[chatId] = { segments: [], cwd: about.cwd, provider: about.provider, createdAt: Date.now() };
   write();
 }
 
