@@ -191,6 +191,10 @@
           Questions the agent has show up as cards in the chat.
         </li>
         <li>
+          <strong>@ mentions.</strong> Type <code>@</code> in the message box to pick a file or folder from the chat's folder;
+          Claude gets the file's contents with your message.
+        </li>
+        <li>
           <strong>Files.</strong> <strong>Files</strong> at the top of a chat shows the files in its folder: a tree, the file
           with coloured code, Markdown rendered, and for a changed file its diff a tab away. Type in the search field to find a
           file. Click line numbers to pick lines (shift-click for more), then <strong>Mention</strong> them in your message or

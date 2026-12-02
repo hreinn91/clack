@@ -11,6 +11,7 @@
   import ProviderMark from './ProviderMark.svelte';
   import UsageMeter from './UsageMeter.svelte';
   import CacheMeter from './CacheMeter.svelte';
+  import MentionMenu from './MentionMenu.svelte';
 
   // The same four modes on both agents, which carry them out in their own way.
   const MODES: Record<Provider, { value: PermissionMode; label: string; description: string }[]> = {
@@ -266,7 +267,12 @@
     return true;
   }
 
+  /** The list of files to mention, while an @ is being typed. */
+  let mentions = $state<MentionMenu>();
+
   function onkeydown(event: KeyboardEvent) {
+    // While the list is open, the arrows, Enter, Tab and Esc are for it.
+    if (mentions?.key(event)) return;
     if (recall(event)) return;
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && !touch) {
       event.preventDefault();
@@ -358,6 +364,11 @@
         <a href="#/help">How to sign in</a>{app.providers.some((p) => p.available) ? ', or pick the other agent in the model menu.' : '.'}
       </p>
     {/if}
+    <MentionMenu bind:this={mentions} {area} chatId={app.sessionId}
+      onpick={(next) => {
+        text = next;
+        typedAt = Date.now();
+      }} />
     <textarea
       bind:this={area}
       bind:value={text}
@@ -447,6 +458,7 @@
   }
 
   .box {
+    position: relative;
     display: grid;
     gap: 2px;
     padding: 8px 8px 6px 12px;

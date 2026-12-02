@@ -2,6 +2,8 @@
   import type { Item } from '../../../shared/protocol';
   import { isImagePath, isOutside, splitAttachments } from '../lib/format';
   import { app } from '../lib/state.svelte';
+  import { chatFiles } from '../lib/chatFiles.svelte';
+  import { splitMentions } from '../lib/mentions';
   import Markdown from './Markdown.svelte';
   import ToolCard from './ToolCard.svelte';
   import ArtifactCard from './ArtifactCard.svelte';
@@ -37,7 +39,18 @@
 
 {#if item.kind === 'user'}
   {@const typed = splitAttachments(item.text)}
-  {#if typed.text}<div class="typed">{typed.text}</div>{/if}
+  {#if typed.text}
+    <!-- Mentions (@path) are links to the file in the Files view; a folder opens the view filtered to it. -->
+    <div class="typed">{#each splitMentions(typed.text) as part, i (i)}{#if 'mention' in part}<button
+            class="mention"
+            title={part.mention.endsWith('/') ? `Show the files in ${part.mention}` : `Open ${part.mention} in Files`}
+            onclick={() => {
+              if (part.mention.endsWith('/')) {
+                chatFiles.show();
+                chatFiles.filter = part.mention;
+              } else chatFiles.show(part.mention);
+            }}>@{part.mention}</button>{:else}{part.text}{/if}{/each}</div>
+  {/if}
   {#if typed.paths.length}
     <ul class="files" aria-label="Attached files">
       {#each typed.paths as path (path)}
@@ -77,6 +90,23 @@
   .typed {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+
+  /* A file or folder mentioned with @: opens it in the Files view. */
+  .mention {
+    display: inline;
+    padding: 0 4px;
+    border: 0;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--link);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .mention:hover {
+    text-decoration: underline;
   }
 
   .files {

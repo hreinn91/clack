@@ -324,6 +324,25 @@ conversation.
 The view only reads inside the chat's folder: a path that leads out of it, also
 through a symbolic link, is refused.
 
+## Mentioning files with @
+
+Type **@** in the message box to point at a file or folder in the chat's folder. A list
+opens above the box: what is at the top of the folder at first, then, as you type, the
+best matches, with the letters in order as in the quick switcher (`@chp` finds
+`ChangesPane.svelte`; what you type at the start of a name, like `@app`, puts that file
+first). **↑ ↓** choose, **Enter** or **Tab** puts it in the message, **Esc** closes the
+list; on a phone, tap one. Picking a folder writes `@src/` and lists what is in it, to go
+on into it; to mention the folder itself, type a space. A path with spaces is written
+in quotes, `@"docs/my notes.md"`. The list follows `.gitignore` like the
+[Files view](#files), so `node_modules` and the like stay out.
+
+When the message is sent, **Claude** reads each mentioned file and gets its contents
+with your message, as in Claude Code's own terminal; a mentioned folder is listed. A
+very long file is cut short. **Codex** gets the paths, and reads the files as it needs
+them. In the conversation, the mentions in your messages are links: a file opens in
+the Files view, a folder shows its files there. An `@name` that is not a path (no `/`
+or `.` in it) is left as it is, and so is an email address.
+
 ## Attaching files
 
 The **+** at the left of the message box attaches files to the next message: pictures,
