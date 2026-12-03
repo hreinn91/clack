@@ -8,6 +8,7 @@
   import TreeDir from './TreeDir.svelte';
 
   // On the Data page the sidebar shows the data directory instead of the chats, and on Notes the notes.
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   const onData = $derived(app.route.name === 'data');
   const onNotes = $derived(app.route.name === 'notes');
   const onArtifacts = $derived(app.route.name === 'artifacts');
@@ -67,14 +68,28 @@
     {/if}
   </header>
 
-  <!-- On a phone the top bar is hidden, so the search field lives here instead. -->
-  <input
-    class="find"
-    type="search"
-    placeholder={hint}
-    aria-label={hint}
-    bind:value={app.search}
-  />
+  <!-- Narrows whatever the sidebar lists: chats and folders, notes, artifacts, or the data directory's files. -->
+  <div class="find">
+    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+      <circle cx="9" cy="9" r="5.5" />
+      <path d="M13.2 13.2 17 17" />
+    </svg>
+    <input
+      type="search"
+      placeholder={hint}
+      aria-label={hint}
+      bind:value={app.search}
+      onkeydown={(event) => {
+        if (event.key === 'Escape' && app.search) {
+          event.stopPropagation();
+          app.search = '';
+        }
+      }}
+    />
+    <button class="jump" title="Go to a chat or start one" aria-label="Open the quick switcher" onclick={() => (app.paletteOpen = true)}>
+      {mac ? '⌘K' : 'Ctrl K'}
+    </button>
+  </div>
 
   <div class="scroll">
     {#if onArtifacts}
@@ -241,20 +256,57 @@
   }
 
   .find {
-    display: none;
+    display: flex;
+    align-items: center;
+    gap: 7px;
     margin: 0 12px 8px;
-    height: 34px;
-    padding: 0 10px;
-    border: 0;
+    height: 32px;
+    padding: 0 4px 0 10px;
     border-radius: 6px;
     background: var(--chrome-field);
-    color: var(--chrome-strong);
-    font-size: 16px;
+    color: var(--chrome-text);
   }
 
-  .find::placeholder {
+  .find:focus-within {
+    box-shadow: 0 0 0 2px var(--chrome-tile);
+  }
+
+  .find svg {
+    flex: none;
+  }
+
+  .find input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--chrome-strong);
+    font-size: 14px;
+    outline: none;
+  }
+
+  .find input::placeholder {
     color: var(--chrome-text);
     opacity: 1;
+  }
+
+  /* The quick switcher (also on the keyboard): every chat and folder, by name. */
+  .jump {
+    flex: none;
+    padding: 2px 6px;
+    border: 1px solid color-mix(in srgb, var(--chrome-text) 35%, transparent);
+    border-radius: 4px;
+    background: none;
+    color: var(--chrome-text);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .jump:hover {
+    color: var(--chrome-strong);
+    border-color: var(--chrome-text);
   }
 
   .scroll {
@@ -273,8 +325,13 @@
   }
 
   @media (max-width: 820px) {
-    .find {
-      display: block;
+    /* Large enough on a phone that focusing it does not zoom the page; the switcher's key is no use there. */
+    .find input {
+      font-size: 16px;
+    }
+
+    .jump {
+      display: none;
     }
   }
 </style>

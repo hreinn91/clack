@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SidebarToggle from './SidebarToggle.svelte';
   import { untrack } from 'svelte';
   import type { Capabilities, Provider } from '../../../shared/protocol';
   import { ago, providerMaker, providerName } from '../lib/format';
@@ -183,6 +184,7 @@
       <path d="M3 5.5h14M3 10h14M3 14.5h14" />
     </svg>
   </button>
+  <SidebarToggle />
   <h1>Tools and skills</h1>
 </header>
 

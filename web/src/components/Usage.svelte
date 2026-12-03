@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SidebarToggle from './SidebarToggle.svelte';
   import { onMount } from 'svelte';
   import type { PlanUsage, Provider } from '../../../shared/protocol';
   import { ago, providerMaker, providerName, tokens, until, when } from '../lib/format';
@@ -102,6 +103,7 @@
       <path d="M3 5.5h14M3 10h14M3 14.5h14" />
     </svg>
   </button>
+  <SidebarToggle />
   <h1>Usage</h1>
   <span class="spacer"></span>
   <button class="btn" disabled={app.usageLoading} onclick={() => app.loadUsage(true)}>

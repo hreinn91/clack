@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SidebarToggle from './SidebarToggle.svelte';
   import type { ArtifactType } from '../../../shared/protocol';
   import { artifacts, TYPE_LABEL } from '../lib/artifacts.svelte';
   import { ago } from '../lib/format';
@@ -55,6 +56,7 @@
       <path d="M3 5.5h14M3 10h14M3 14.5h14" />
     </svg>
   </button>
+  <SidebarToggle />
   {#if artifact}
     <nav class="trail" aria-label="Where this artifact is">
       <a href="#/artifacts">Artifacts</a>

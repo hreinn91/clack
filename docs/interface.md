@@ -6,10 +6,13 @@ The window, the Data page with its file tree and terminals, and the themes.
 
 ## The window
 
-The window has four parts:
+The window has these parts:
 
-- **Top bar:** back and forward, and a search field that narrows the chats and folders
-  in the sidebar as you type. Escape clears it.
+- **Page header:** at the top of every page, after the sidebar button, the page's own
+  title and controls.
+  There is no bar above it: back and forward are the browser's, and in the desktop app
+  Cmd+[ and Cmd+] (Alt+Left and Alt+Right on Windows and Linux) or **View → Back /
+  Forward**.
 - **Rail** on the far left: **Home** returns to the most recent chat, **Notes** opens
   your [notes](notes.md) at the one you had open last, **Artifacts** lists what the agents made ([Artifacts](artifacts.md)), **Usage** shows
   your plan's [limits](usage-and-tools.md#usage), **Tools** lists the [MCP servers, skills and
@@ -23,7 +26,10 @@ The window has four parts:
   other picture the browser can open, cropped to the middle square and shrunk to 256
   pixels before it is sent. It then stands in for your initials everywhere, including next
   to your messages. **Change picture…** and **Remove picture** are there once you have one.
-- **Sidebar:** **Active** lists the chats whose agent is working, waiting for you, or
+- **Sidebar:** at its top, a search field that narrows what the sidebar lists (chats
+  and folders, or on those pages the notes, artifacts or data files) as you type; Escape
+  clears it, and the **⌘K** button in it opens the quick switcher.
+  **Active** lists the chats whose agent is working, waiting for you, or
   done with a reply you have not read yet (see [The Active list](chats.md#the-active-list)).
   **Chats** below it shows the folders under `data/sessions` as a tree, with each
   folder's chats listed under it. The dot before a chat pulses while its agent is
@@ -55,7 +61,7 @@ The sidebar can be resized and put away to leave the conversation more room:
 
 - Drag its right edge to make it narrower or wider. Double-click the edge to go back to
   the usual width.
-- Hide or show it with the button at the left of the top bar, or with Cmd+Shift+D
+- Hide or show it with the sidebar button at the start of the page's header, or with Cmd+Shift+D
   (Ctrl+Shift+D on Windows and Linux). Dragging the edge all the way to the left hides
   it too, and dragging the edge back out shows it again.
 - The edge also takes keyboard focus: the left and right arrow keys resize, Enter hides
@@ -63,8 +69,8 @@ The sidebar can be resized and put away to leave the conversation more room:
 
 The width and whether the sidebar is hidden are remembered per browser.
 
-On a phone the rail and sidebar slide in from the left with the menu button, and the
-search field moves into the sidebar.
+On a phone the rail and sidebar slide in from the left with the menu button at the start
+of the page's header, search field and all.
 
 Out of the box the colours follow the device's light or dark setting; see
 [Themes](#themes) for the rest. The fonts are bundled with the app, so the UI loads

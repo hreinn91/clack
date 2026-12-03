@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SidebarToggle from './SidebarToggle.svelte';
   import { tick } from 'svelte';
   import ChatPlan from './ChatPlan.svelte';
   import type { Item, PlanItem, Provider } from '../../../shared/protocol';
@@ -235,6 +236,7 @@
       <path d="M3 5.5h14M3 10h14M3 14.5h14" />
     </svg>
   </button>
+  <SidebarToggle />
   {#if folder}<Avatar kind="folder" label={folderName} size={24} />{/if}
   {#if renaming}
     <input

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SidebarToggle from './SidebarToggle.svelte';
   import { onMount } from 'svelte';
   import { MAX_BACKGROUND_BYTES, type Background, type NamedTheme, type Strength } from '../../../shared/themes.mts';
   import Modal from './Modal.svelte';
@@ -185,6 +186,7 @@
       <path d="M3 5.5h14M3 10h14M3 14.5h14" />
     </svg>
   </button>
+  <SidebarToggle />
   <h1>Theme</h1>
 </header>
 

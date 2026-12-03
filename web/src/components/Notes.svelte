@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SidebarToggle from './SidebarToggle.svelte';
   import { untrack } from 'svelte';
   import { ago, fullDate } from '../lib/format';
   import { countUnder, flatten, noteHref, notes, parentOf } from '../lib/notes.svelte';
@@ -136,6 +137,7 @@
       <path d="M3 5.5h14M3 10h14M3 14.5h14" />
     </svg>
   </button>
+  <SidebarToggle />
   {#if path}
     <nav class="trail" aria-label="Where this note is">
       <a href="#/notes">Notes</a>

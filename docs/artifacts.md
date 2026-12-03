@@ -47,9 +47,8 @@ look or their source.
 
 ## In a chat
 
-When a chat has artifacts, an **Artifacts** button appears beside the sidebar button at
-the top left, with how many there are, and an **Artifacts** chip in the chat's header,
-between Context and Background. Either opens the artifacts **in the sidebar's place** on
+When a chat has artifacts, an **Artifacts** chip appears in the chat's header, between
+Context and Background, with how many there are. It opens the artifacts **in the sidebar's place** on
 the left, wider than the sidebar so there is room to see them, with the chat beside them.
 The chats and the artifacts take turns: opening the artifacts puts the chats away, and
 showing the chats (the sidebar button, or Cmd/Ctrl+Shift+D) closes the artifacts. Drag

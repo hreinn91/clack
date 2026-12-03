@@ -157,6 +157,14 @@
 <main class="files" class:reading class:collapsed={chatFiles.listHidden} aria-label="Files"
   style:--files-width={`${app.sidebarWidth}px`} onkeydown={handleKey}>
   <header class="bar">
+    <button class="list-toggle" aria-label={chatFiles.listHidden ? 'Show the list' : 'Hide the list'} aria-pressed={!chatFiles.listHidden}
+      title={`${chatFiles.listHidden ? 'Show' : 'Hide'} the list (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘⇧D' : 'Ctrl+Shift+D'})`} onclick={() => (chatFiles.listHidden = !chatFiles.listHidden)}>
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+        <rect x="2.5" y="3.5" width="15" height="13" rx="2.5" />
+        <path d="M7.5 3.5v13" />
+        {#if !chatFiles.listHidden}<path d="M3 5.5h4.5v9H3z" fill="currentColor" stroke="none" opacity="0.55" />{/if}
+      </svg>
+    </button>
     <button class="back" bind:this={back} onclick={close}>
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3m5-5L3 8l5 5" /></svg>
       Back to chat
@@ -239,7 +247,7 @@
 <style>
   .files {
     grid-column: 2 / -1;
-    grid-row: 2;
+    grid-row: 1;
     z-index: 1;
     min-height: 0;
     min-width: 0;
@@ -573,7 +581,6 @@
     font-size: 13px;
   }
 
-  .filter,
   .files-button,
   .list-note {
     display: none;
@@ -628,20 +635,51 @@
       margin: 5px 8px 0;
     }
 
-    .filter {
-      display: block;
-      margin: 12px 12px 0;
-      padding: 8px 10px;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      background: var(--bg);
-      color: var(--text);
-      font-size: 16px;
-    }
-
     .folder,
     .file {
       min-height: 40px;
+    }
+  }
+
+  /* Narrows the list (on a phone, above the list it is shown instead of). */
+  .filter {
+    display: block;
+    margin: 10px 12px 2px;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13.5px;
+  }
+
+  /* Shows or hides the list beside the file; on a phone the list and the file take turns instead. */
+  .list-toggle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    margin-right: -6px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .list-toggle:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  @media (max-width: 820px) {
+    .list-toggle {
+      display: none;
+    }
+
+    .filter {
+      font-size: 16px;
     }
   }
 </style>

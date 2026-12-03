@@ -19,7 +19,6 @@
   import Stats from './components/Stats.svelte';
   import Artifacts from './components/Artifacts.svelte';
   import Help from './components/Help.svelte';
-  import TopBar from './components/TopBar.svelte';
   import Tools from './components/Tools.svelte';
   import Usage from './components/Usage.svelte';
   import { app, SIDEBAR } from './lib/state.svelte';
@@ -189,7 +188,6 @@
     class:narrow={app.sidebarHidden && !(panelShown && !phone)}
     style:--side-width={`${panelShown && !phone ? artifacts.panelWidth(windowWidth) : app.sidebarHidden ? 0 : app.sidebarWidth}px`}
   >
-    <TopBar />
     <!-- On a wide screen the rail and sidebar are columns of the shell; on a phone they slide in together. -->
     <div class="drawer" class:open={drawerOpen}>
       <Rail />
@@ -271,7 +269,7 @@
   .shell {
     display: grid;
     grid-template-columns: 70px var(--side-width) minmax(0, 1fr);
-    grid-template-rows: 40px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     height: 100dvh;
     background: linear-gradient(160deg, var(--chrome), var(--chrome-deep) 70%);
     transition: grid-template-columns 0.16s ease;
@@ -290,7 +288,7 @@
 
   .panel {
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 1;
     display: grid;
     min-width: 0;
     min-height: 0;
@@ -312,7 +310,7 @@
 
   main {
     grid-column: 3;
-    grid-row: 2;
+    grid-row: 1;
     min-width: 0;
     min-height: 0;
     display: flex;
@@ -327,7 +325,7 @@
 
   .grip {
     grid-column: 3;
-    grid-row: 2;
+    grid-row: 1;
     justify-self: start;
     position: relative;
     z-index: 5;
@@ -396,7 +394,6 @@
       grid-template-rows: minmax(0, 1fr);
     }
 
-    .shell > :global(.top),
     .grip {
       display: none;
     }

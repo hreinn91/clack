@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SidebarToggle from './SidebarToggle.svelte';
   import type { Provider } from '../../../shared/protocol';
   import { providerMaker, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
@@ -56,9 +57,10 @@
     { keys: [mod, 'E'], what: 'In a note: switch between writing and the preview' },
     { keys: [mod, 'S'], what: 'In a note: save now (notes also save themselves as you type)' },
     { keys: [mod, 'B'], what: `In a note: make the selection bold (${mod} I makes it italic)` },
-    { keys: ['Esc'], what: 'Close a menu, card or dialog; in the search field, clear it' },
+    { keys: ['Esc'], what: "Close a menu, card or dialog; in the sidebar's search field, clear it" },
     { keys: ['↑', '↓', 'Enter'], what: 'Move through and pick in menus, the folder finder and the quick switcher' },
     { keys: ['←', '→'], what: 'With the sidebar edge focused: make the sidebar narrower or wider (Enter hides it)' },
+    { keys: mac ? [mod, '[', mod, ']'] : ['Alt', '←', 'Alt', '→'], what: 'In the desktop app: back and forward (a browser has its own)' },
   ];
 </script>
 
@@ -79,6 +81,7 @@
       <path d="M3 5.5h14M3 10h14M3 14.5h14" />
     </svg>
   </button>
+  <SidebarToggle />
   <h1>Help</h1>
 </header>
 
@@ -206,8 +209,8 @@
         </li>
         <li>
           <strong>Artifacts.</strong> Ask for a page, a small app, a document or a diagram to keep, and the agent makes it as
-          an artifact: it opens on the left in the sidebar's place (the button beside the sidebar button, or
-          <strong>Artifacts</strong> in the chat's header), with every version kept. <a href="#/artifacts">Artifacts</a> in the
+          an artifact: it opens on the left in the sidebar's place (<strong>Artifacts</strong> in the chat's
+          header, between Context and Background), with every version kept. <a href="#/artifacts">Artifacts</a> in the
           rail lists them all.
         </li>
         <li>

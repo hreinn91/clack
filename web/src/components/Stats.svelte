@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SidebarToggle from './SidebarToggle.svelte';
   import type { Provider, StatsRange, StatsReport, StatsScope } from '../../../shared/protocol';
   import { api } from '../lib/api';
   import { ago, modelName } from '../lib/format';
@@ -120,6 +121,7 @@
       <path d="M3 5.5h14M3 10h14M3 14.5h14" />
     </svg>
   </button>
+  <SidebarToggle />
   <h1>Stats</h1>
   <span class="grow"></span>
   {#if report}<span class="age" title={new Date(report.generatedAt).toLocaleString()}>Updated {ago(report.generatedAt) === 'now' ? 'just now' : `${ago(report.generatedAt)} ago`}</span>{/if}

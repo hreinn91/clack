@@ -36,6 +36,8 @@ struct AppState {
     local: server::Local,
     /// When the zoom last changed: a key press that reaches both the menu and the page zooms once.
     zoomed_at: Mutex<Option<std::time::Instant>>,
+    /// When the window last went back or forward: the same, for those keys.
+    stepped_at: Mutex<Option<std::time::Instant>>,
 }
 
 impl AppState {
@@ -213,11 +215,44 @@ fn zoom(app: &AppHandle, step: Zoom) {
     let _ = state.update(|s| s.zoom = next);
 }
 
-/// Cmd (Ctrl elsewhere) with + or =, - and 0 zoom, in every page the window shows,
-/// as in a browser. The page asks the app through a link of the app's own, since a
-/// server's pages cannot call it directly. The keys also work through the View menu.
-const ZOOM_KEYS_SCRIPT: &str = r#"window.addEventListener('keydown', (event) => {
-  const mod = /Mac/.test(navigator.platform) ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+/// Goes back or forward in the window's history, as a browser's buttons do. Clack
+/// itself has no buttons for this: these keys and the View menu are the way.
+fn step_history(app: &AppHandle, back: bool) {
+    let state = app.state::<AppState>();
+    {
+        let mut last = state.stepped_at.lock().unwrap();
+        if last.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(120)) {
+            return;
+        }
+        *last = Some(std::time::Instant::now());
+    }
+    if let Ok(window) = main_window(app) {
+        let _ = window.eval(if back { "history.back()" } else { "history.forward()" });
+    }
+}
+
+/// The app's keys, in every page the window shows, as in a browser. The page asks
+/// the app through a link of the app's own, since a server's pages cannot call it
+/// directly. The keys also work through the View menu.
+///
+/// - Cmd (Ctrl elsewhere) with + or =, - and 0 zoom.
+/// - Cmd+[ and Cmd+] go back and forward on a Mac; Alt+Left and Alt+Right elsewhere,
+///   except while typing in a field or the terminal, where those keys move by word.
+const KEYS_SCRIPT: &str = r#"window.addEventListener('keydown', (event) => {
+  const mac = /Mac/.test(navigator.platform);
+  const goes = mac
+    ? event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && (event.key === '[' || event.key === ']')
+    : event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight');
+  if (goes) {
+    const target = event.target;
+    const typing = target instanceof Element && (target.closest('input, textarea, select, [contenteditable], .xterm') !== null);
+    if (!mac && typing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    location.href = 'clack-desktop://history/' + (event.key === '[' || event.key === 'ArrowLeft' ? 'back' : 'forward');
+    return;
+  }
+  const mod = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (!mod || event.altKey) return;
   const step = event.key === '+' || event.key === '=' ? 'in' : event.key === '-' || event.key === '_' ? 'out' : event.key === '0' ? 'reset' : '';
   if (!step) return;
@@ -292,7 +327,7 @@ fn build_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         // The app zooms by itself (see zoom()), the same way everywhere; the
         // system's own hotkeys exist only on Windows and would zoom twice there.
         .zoom_hotkeys_enabled(false)
-        .initialization_script(ZOOM_KEYS_SCRIPT)
+        .initialization_script(KEYS_SCRIPT)
         // Pages stay inside the server they belong to; links elsewhere open in the browser.
         .on_navigation(move |url| {
             let app = &on_navigation;
@@ -304,6 +339,13 @@ fn build_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                         "in" => zoom(app, Zoom::In),
                         "out" => zoom(app, Zoom::Out),
                         "reset" => zoom(app, Zoom::Reset),
+                        _ => {}
+                    }
+                }
+                if url.host_str() == Some("history") {
+                    match url.path().trim_start_matches('/') {
+                        "back" => step_history(app, true),
+                        "forward" => step_history(app, false),
                         _ => {}
                     }
                 }
@@ -394,8 +436,23 @@ fn zoom_item(app: &AppHandle, id: &str, label: &str, key: &str) -> tauri::Result
     }
 }
 
+/// Back or Forward, showing its key as zoom_item does: Cmd+[ and Cmd+] on a Mac,
+/// Alt+Left and Alt+Right elsewhere (taken by the page's own key handler there).
+fn history_item(app: &AppHandle, id: &str, label: &str, back: bool) -> tauri::Result<tauri::menu::MenuItem<tauri::Wry>> {
+    let builder = MenuItemBuilder::with_id(id, label);
+    if cfg!(target_os = "macos") {
+        builder.accelerator(if back { "Cmd+[" } else { "Cmd+]" }).build(app)
+    } else if cfg!(windows) {
+        MenuItemBuilder::with_id(id, format!("{label}\tAlt+{}", if back { "Left" } else { "Right" })).build(app)
+    } else {
+        builder.build(app)
+    }
+}
+
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
+    let back = history_item(app, "history-back", "Back", true)?;
+    let forward = history_item(app, "history-forward", "Forward", false)?;
     let zoom_in = zoom_item(app, "zoom-in", "Zoom In", "=")?;
     let zoom_out = zoom_item(app, "zoom-out", "Zoom Out", "-")?;
     let actual = zoom_item(app, "zoom-reset", "Actual Size", "0")?;
@@ -403,10 +460,17 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let view = menu.items()?.into_iter().find_map(|item| item.as_submenu().filter(|sub| sub.text().is_ok_and(|t| t == "View")).cloned());
     match view {
         Some(view) => {
-            view.prepend_items(&[&actual, &zoom_in, &zoom_out, &PredefinedMenuItem::separator(app)?])?;
+            view.prepend_items(&[&back, &forward, &PredefinedMenuItem::separator(app)?, &actual, &zoom_in, &zoom_out, &PredefinedMenuItem::separator(app)?])?;
         }
         None => {
-            let view = SubmenuBuilder::new(app, "View").item(&actual).item(&zoom_in).item(&zoom_out).build()?;
+            let view = SubmenuBuilder::new(app, "View")
+                .item(&back)
+                .item(&forward)
+                .separator()
+                .item(&actual)
+                .item(&zoom_in)
+                .item(&zoom_out)
+                .build()?;
             let at = menu.items()?.len().saturating_sub(1);
             menu.insert(&view, at)?;
         }
@@ -458,6 +522,7 @@ pub fn run() {
                 downloaded: Mutex::new(Vec::new()),
                 local: server::Local::default(),
                 zoomed_at: Mutex::new(None),
+                stepped_at: Mutex::new(None),
             });
             let handle = app.handle().clone();
             app.set_menu(build_menu(&handle)?)?;
@@ -468,6 +533,8 @@ pub fn run() {
                     let url = current.map(|u| u.to_string()).unwrap_or_else(|| app.state::<AppState>().settings().server);
                     let _ = app.opener().open_url(url, None::<&str>);
                 }
+                "history-back" => step_history(app, true),
+                "history-forward" => step_history(app, false),
                 "zoom-in" => zoom(app, Zoom::In),
                 "zoom-out" => zoom(app, Zoom::Out),
                 "zoom-reset" => zoom(app, Zoom::Reset),

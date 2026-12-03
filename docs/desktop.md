@@ -36,6 +36,11 @@ and **Reload** (Cmd/Ctrl+R) reloads the page.
 Cmd/Ctrl+0 goes back to actual size, in steps from 50% to 300% as in a browser. The same
 three are in the **View** menu. The zoom is remembered for next time.
 
+**Back and forward.** Clack has no buttons for these (a browser has its own): in the app,
+Cmd+[ and Cmd+] go back and forward on a Mac, Alt+Left and Alt+Right on Windows and
+Linux, and **View → Back / Forward** does the same. Alt+Left and Alt+Right are left alone
+while you type in a field or the terminal, where they move by word.
+
 **Differences from a browser tab:**
 
 - Links in replies open in your browser. Pictures from the server open in a window of

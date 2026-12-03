@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SidebarToggle from './SidebarToggle.svelte';
   import LogView from './LogView.svelte';
 
   let { onmenu }: { onmenu: () => void } = $props();
@@ -10,6 +11,7 @@
       <path d="M3 5.5h14M3 10h14M3 14.5h14" />
     </svg>
   </button>
+  <SidebarToggle />
   <h1>Logs</h1>
   <!-- One view today; more debug views get a tab here. -->
   <nav aria-label="Debug views">

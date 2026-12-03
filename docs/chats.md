@@ -161,8 +161,8 @@ every chat works in a folder in there. Hidden folders (such as `.git`) and
 - **Delete:** removes the conversation for good, after asking. The files in its folder
   stay.
 
-**Quick switcher:** Cmd+K (Ctrl+K on Windows and Linux), or the button in the search
-field, opens a box for jumping around. Type part of a chat's name or folder and press
+**Quick switcher:** Cmd+K (Ctrl+K on Windows and Linux), or the **⌘K** button in the
+sidebar's search field, opens a box for jumping around. Type part of a chat's name or folder and press
 Enter to open it. Typing a folder name also offers to start a new chat there, creating
 the folder if it is new. The pages (Usage, Activity, Data, Theme) are listed too.
 
@@ -288,9 +288,10 @@ open file on the right. Nothing in it can change a file.
   from the folder, and a link to another file in the folder opens that file. Pictures
   are shown as pictures. The copy button copies the whole text. Files over 1 MB show
   their first megabyte.
-- **Finding a file.** Type in the search field at the top (**Find a file**, or the
-  field above the tree on a phone): letters in order find a file, as in the quick
-  switcher, so `chpane` finds `ChangesPane.svelte`. Enter opens the best match.
+- **Finding a file.** Type in **Find a file** above the tree: letters in order find a
+  file, as in the quick switcher, so `chpane` finds `ChangesPane.svelte`. Enter opens
+  the best match. The button at the start of the view's bar hides the tree for more room
+  (Cmd+Shift+D too); the changes review has the same button and its own filter.
 - **Changes.** Files with uncommitted changes are marked in the tree with the same
   letters as in the changes review (**M**, **A**, **U**…), and a folded folder with
   changes in it has a dot. Such a file has **File** and **Changes** tabs: **Changes**

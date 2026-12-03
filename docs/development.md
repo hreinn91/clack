@@ -55,7 +55,7 @@ affects setup, requirements or the feature overview. Put screenshots in `docs/im
 | `server/plugin/` | Clack's own skills (diagrams), handed to Claude Code as a plugin and to Codex as a skills folder |
 | `server/test/` | The server's tests |
 | `shared/protocol.ts` | The message types the server and the web app share |
-| `web/src/App.svelte` | The window: top bar, rail, sidebar and the open page |
+| `web/src/App.svelte` | The window: rail, sidebar and the open page (each page's header starts with `SidebarToggle.svelte`) |
 | `web/src/components/` | The Svelte components; `Chat.svelte` is a chat, `Data.svelte` the Data page, `Notes.svelte` a note |
 | `web/src/lib/state.svelte.ts` | The app's state in the browser, and its connection to the server |
 | `web/src/lib/notes.svelte.ts`, `web/src/lib/drafts.svelte.ts` | Notes and unsent messages in the browser |
