@@ -1,0 +1,379 @@
+<script lang="ts">
+  import { fuzzyMatch, highlight } from '../lib/fuzzy';
+  import { copyText } from '../lib/clipboard';
+  import { app } from '../lib/state.svelte';
+  import { baseName, parentOf, workspace } from '../lib/workspace.svelte';
+  import ActionMenu from './ActionMenu.svelte';
+  import FileSearch from './FileSearch.svelte';
+  import FileTreeDir from './FileTreeDir.svelte';
+
+  // The sidebar in Edit mode: every file in data/sessions and in the folders
+  // added from this computer, hidden ones too, folder by folder. Typing in the
+  // sidebar's search field finds files by name instead; Search looks inside them.
+
+  $effect(() => {
+    if (!workspace.rootsLoaded) void workspace.loadRoots();
+  });
+
+  let refreshing = $state(false);
+
+  async function refresh() {
+    refreshing = true;
+    await workspace.refresh();
+    refreshing = false;
+  }
+
+  // ---- finding a file by name (the sidebar's search field) ----
+  const query = $derived(app.search.trim());
+  let files = $state.raw<string[]>([]);
+  let loadingFiles = $state(false);
+  $effect(() => {
+    if (!query) return;
+    loadingFiles = true;
+    void workspace.allFiles().then((all) => {
+      files = all;
+      loadingFiles = false;
+    });
+  });
+  const found = $derived.by(() => {
+    if (!query) return [];
+    const matches: { path: string; score: number; positions: number[] }[] = [];
+    for (const path of files) {
+      const shown = workspace.shown(path);
+      const match = fuzzyMatch(query, shown);
+      if (!match) continue;
+      // A match in the file's own name counts for more than one in its folders.
+      const cut = shown.lastIndexOf('/') + 1;
+      const inName = match.positions.filter((at) => at >= cut).length;
+      matches.push({ path, score: match.score + inName * 0.5, positions: match.positions });
+    }
+    return matches.sort((a, b) => b.score - a.score).slice(0, 60);
+  });
+
+  function rootActions(path: string, sessions: boolean) {
+    return [
+      { label: 'New file…', run: () => { workspace.toggle(path, true); workspace.naming = { kind: 'file', parent: path }; } },
+      { label: 'New folder…', run: () => { workspace.toggle(path, true); workspace.naming = { kind: 'dir', parent: path }; } },
+      ...(sessions ? [] : [{ label: 'Start a chat here', run: () => void app.newSession(path) }]),
+      { label: 'Copy path', run: () => void copyText(path) },
+    ];
+  }
+</script>
+
+<div class="views" role="tablist" aria-label="Edit mode">
+  <button role="tab" aria-selected={workspace.view === 'tree'} onclick={() => (workspace.view = 'tree')}>
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
+      <path d="M3.5 1.75h5.5l3.5 3.5v9h-9z" /><path d="M9 1.75v3.5h3.5" />
+    </svg>
+    Files
+  </button>
+  <button role="tab" aria-selected={workspace.view === 'search'} title="Look for text in the files (⌘⇧F)" onclick={() => (workspace.view = 'search')}>
+    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+      <circle cx="9" cy="9" r="5.5" /><path d="M13.2 13.2 17 17" />
+    </svg>
+    Search
+  </button>
+  <button class="refresh" aria-label="Look again for changes on disk" title="Look again for changes on disk" disabled={refreshing} onclick={() => void refresh()}>
+    <svg class:spin={refreshing} width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" />
+    </svg>
+  </button>
+</div>
+
+{#if workspace.error}
+  <p class="error" role="alert">
+    {workspace.error}
+    <button aria-label="Dismiss" onclick={() => (workspace.error = '')}>×</button>
+  </p>
+{/if}
+
+{#if query}
+  <ul class="found" aria-label="Files whose names match">
+    {#each found as match (match.path)}
+      {@const shown = workspace.shown(match.path)}
+      {@const cut = shown.lastIndexOf('/') + 1}
+      <li>
+        <button class="hit" class:active={workspace.active === match.path} title={match.path} onclick={() => workspace.open(match.path)} ondblclick={() => workspace.open(match.path, { pin: true })}>
+          <span class="name">{#each highlight(shown.slice(cut), match.positions.filter((at) => at >= cut).map((at) => at - cut)) as run, i (i)}{#if run.hit}<mark>{run.text}</mark>{:else}{run.text}{/if}{/each}</span>
+          <span class="dir">{shown.slice(0, cut - 1)}</span>
+        </button>
+      </li>
+    {/each}
+    {#if loadingFiles && !files.length}
+      <li class="note">Listing the files…</li>
+    {:else if !found.length}
+      <li class="note">No file name matches “{query}”.</li>
+    {/if}
+  </ul>
+{:else if workspace.view === 'search'}
+  <FileSearch />
+{:else}
+  <ul class="roots">
+    {#each workspace.roots as root (root.path)}
+      {@const open = workspace.unfolded[root.path] === true}
+      <li>
+        <div class="row root" class:gone={root.missing}>
+          <button class="main" aria-expanded={open} title={root.path} onclick={() => workspace.toggle(root.path)} disabled={root.missing}>
+            <svg class="chevron" class:open width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M3 1.5 7.5 5 3 8.5z" /></svg>
+            {#if root.sessions}
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3.75 2.5h2.5l1.25 1.25h4.75c.55 0 1 .45 1 1v1" />
+                <path d="M1.75 6.75c0-.55.45-1 1-1h3l1.25 1.25h6.25c.55 0 1 .45 1 1v4.75c0 .55-.45 1-1 1H2.75c-.55 0-1-.45-1-1z" />
+              </svg>
+              <span class="label"><span class="pre">data/</span>sessions</span>
+            {:else}
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 13H3c-.7 0-1.25-.55-1.25-1.25v-7.5C1.75 3.55 2.3 3 3 3h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25V7.5" />
+                <path d="M10.5 13.5l4-4M11.5 9.5h3v3" />
+              </svg>
+              <span class="label">{baseName(root.path)}<span class="pre in">{parentOf(root.label)}</span></span>
+            {/if}
+            {#if workspace.holdsChanges(root.path)}<span class="dot" title="Something in here is changed or new"></span>{/if}
+          </button>
+          {#if !root.missing}
+            <span class="acts"><ActionMenu label={`More for ${root.label}`} actions={rootActions(root.path, root.sessions)} chrome /></span>
+          {/if}
+        </div>
+        {#if open && !root.missing}
+          <FileTreeDir path={root.path} depth={1} />
+        {/if}
+      </li>
+    {/each}
+    {#if workspace.rootsLoaded && !workspace.roots.length}
+      <li class="note">No folders yet.</li>
+    {:else if !workspace.rootsLoaded}
+      <li class="note">Loading…</li>
+    {/if}
+  </ul>
+{/if}
+
+<style>
+  .views {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin: 0 4px 6px;
+  }
+
+  /* Files | Search: plain tabs, the picked one underlined in the theme's highlight. */
+  .views button[role='tab'] {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--chrome-muted);
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 transparent;
+  }
+
+  .views button[aria-selected='true'] {
+    color: var(--chrome-strong);
+    box-shadow: inset 0 -2px 0 var(--chrome-selected-bar);
+  }
+
+  .views button[role='tab']:hover:not([aria-selected='true']) {
+    color: var(--chrome-strong);
+  }
+
+  .refresh {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--chrome-text);
+  }
+
+  .refresh:hover {
+    background: var(--chrome-hover);
+  }
+
+  .spin {
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .error {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0 6px 6px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--danger-soft);
+    color: var(--danger);
+    font-size: 13px;
+  }
+
+  .error button {
+    margin-left: auto;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: 15px;
+    line-height: 1;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    border-radius: 6px;
+  }
+
+  .row:hover,
+  .row:focus-within {
+    background: var(--chrome-hover);
+  }
+
+  .main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    min-width: 0;
+    height: 30px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    font-size: 14.5px;
+    font-weight: 700;
+    text-align: left;
+  }
+
+  .main svg {
+    flex: none;
+  }
+
+  .row.gone .main {
+    opacity: 0.5;
+  }
+
+  .chevron {
+    width: 10px;
+    flex: none;
+    opacity: 0.7;
+    transition: transform 0.1s;
+  }
+
+  .chevron.open {
+    transform: rotate(90deg);
+  }
+
+  .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .pre {
+    font-weight: 500;
+    opacity: 0.7;
+  }
+
+  .pre.in {
+    margin-left: 6px;
+    font-size: 12px;
+  }
+
+  .dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--attention);
+  }
+
+  .acts {
+    display: none;
+    flex: none;
+  }
+
+  .row:hover .acts,
+  .row:focus-within .acts {
+    display: flex;
+  }
+
+  .found {
+    display: grid;
+  }
+
+  .hit {
+    display: grid;
+    width: 100%;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    text-align: left;
+  }
+
+  .hit:hover,
+  .hit.active {
+    background: var(--chrome-hover);
+  }
+
+  .hit .name {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  .hit .dir {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    opacity: 0.7;
+  }
+
+  mark {
+    background: none;
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 2px;
+  }
+
+  .note {
+    padding: 6px 12px;
+    font-size: 13px;
+    opacity: 0.7;
+  }
+
+  @media (max-width: 820px), (pointer: coarse) {
+    .main {
+      height: 38px;
+    }
+
+    .acts {
+      display: flex;
+    }
+  }
+</style>

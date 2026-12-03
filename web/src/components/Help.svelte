@@ -50,6 +50,9 @@
 
   const SHORTCUTS: { keys: string[]; what: string }[] = [
     { keys: [mod, 'K'], what: 'Quick switcher: jump to a chat, start a chat in a folder, or open a page' },
+    { keys: [mod, 'P'], what: 'Open a file by its name, from any folder (Edit mode)' },
+    { keys: [mod, shift, 'F'], what: 'Search in files: look for text in every folder (Edit mode)' },
+    { keys: [mod, 'S'], what: 'In Edit mode: save now (files also save themselves as you type)' },
     { keys: [mod, shift, 'D'], what: 'Show or hide the sidebar' },
     { keys: ['Enter'], what: 'Send the message (on a phone, Enter adds a line and the button sends)' },
     { keys: [shift, 'Enter'], what: 'New line in the message' },
@@ -226,6 +229,12 @@
           <strong>Diagrams.</strong> Ask for a diagram or a chart and it is drawn in the reply (from a
           <code>mermaid</code> code block). Click it to zoom; point at it to see its code or download it as PNG or SVG.
           On a phone, press and hold the zoomed diagram to copy or save it.
+        </li>
+        <li>
+          <strong>Edit mode.</strong> <strong>Edit mode</strong> above the sidebar's tree lists every file in your folders,
+          hidden ones too, to open in tabs and edit; changes save themselves, and files an agent changes are read again.
+          {mac ? '⌘P' : 'Ctrl+P'} opens a file by its name, {mac ? '⌘⇧F' : 'Ctrl+Shift+F'} looks for text in all of them.
+          <strong>Chat mode</strong> brings the chats back.
         </li>
         <li>
           <strong>Attaching files.</strong> Choose <strong>+ → Attach files</strong>, drop files on the message box, or paste a picture

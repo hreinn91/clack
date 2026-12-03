@@ -14,8 +14,11 @@
     place,
     onprev,
     onnext,
+    load,
   }: {
     change: GitChange;
+    /** Where the diff comes from, outside a chat (the editor); by default the open chat's repository. */
+    load?: (change: GitChange, whole: boolean) => Promise<GitDiff>;
     /** "2 of 5", where the file is in the list. */
     place?: string;
     onprev?: () => void;
@@ -34,9 +37,10 @@
   // Refreshes of the same file keep its scroll position. A new file starts at the top.
   let shown = '';
   $effect(() => {
-    const session = app.sessionId;
+    const session = load ? 'editor' : app.sessionId;
     if (!session) return;
     const file = change;
+    const fetchDiff = load ?? ((change: GitChange, whole: boolean) => app.loadGitDiff(session, change, whole));
     const key = JSON.stringify([session, file.area, file.path]);
     const showWhole = whole;
     if (key !== shown) {
@@ -48,9 +52,9 @@
     let current = true;
     loading = true;
     error = '';
-    async function read(id: string) {
+    async function read() {
       try {
-        const answer = await app.loadGitDiff(id, file, showWhole);
+        const answer = await fetchDiff(file, showWhole);
         if (!current) return;
         const parsed = parseDiff(answer.diff);
         await highlight(parsed, file.path);
@@ -64,7 +68,7 @@
         if (current) loading = false;
       }
     }
-    void read(session);
+    void read();
     return () => { current = false; };
   });
 

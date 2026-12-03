@@ -31,8 +31,10 @@ The window has these parts:
   clears it, and the **⌘K** button in it opens the quick switcher.
   **Active** lists the chats whose agent is working, waiting for you, or
   done with a reply you have not read yet (see [The Active list](chats.md#the-active-list)).
-  **Chats** below it shows the folders under `data/sessions` as a tree, with each
-  folder's chats listed under it. The dot before a chat pulses while its agent is
+  Below it, **Chat mode | Edit mode** picks what the tree shows. **Chat mode** shows the
+  folders under `data/sessions` as a tree, with each folder's chats listed under it;
+  **Edit mode** shows every file in them, to open and edit in the main view (see
+  [Edit mode](editor.md)). The dot before a chat pulses while its agent is
   working. See [Managing chats](chats.md#managing-chats). On the Notes page it shows
   your notes and prompt library, and on the Data page the data directory.
 - **Message box:** what you type stays with its chat. Open another chat and that one's

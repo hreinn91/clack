@@ -5,6 +5,9 @@
   import FilesPane from './components/FilesPane.svelte';
   import { chatFiles } from './lib/chatFiles.svelte';
   import ChatDialogs from './components/ChatDialogs.svelte';
+  import Editor from './components/Editor.svelte';
+  import WorkspaceDialogs from './components/WorkspaceDialogs.svelte';
+  import { workspace } from './lib/workspace.svelte';
   import Data from './components/Data.svelte';
   import Debug from './components/Debug.svelte';
   import Devices from './components/Devices.svelte';
@@ -162,6 +165,23 @@
       if (!mac && (event.target as HTMLElement | null)?.closest?.('.xterm')) return;
       event.preventDefault();
       app.paletteOpen = !app.paletteOpen;
+    } else if (key === 'p' && !event.shiftKey && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
+      // Find a file by its name, as in an editor. Ctrl+P is a shell's previous command: a terminal keeps it.
+      if (!mac && (event.target as HTMLElement | null)?.closest?.('.xterm')) return;
+      event.preventDefault();
+      app.paletteOpen = false;
+      workspace.quickOpen = !workspace.quickOpen;
+    } else if (key === 'f' && event.shiftKey && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
+      // Look for text in every file: Edit mode's search, in the sidebar.
+      event.preventDefault();
+      workspace.view = 'search';
+      app.search = '';
+      if (app.route.name !== 'edit') location.hash = '#/edit';
+      if (app.sidebarHidden) app.toggleSidebar(false);
+    } else if (key === 's' && !event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey) && app.route.name === 'edit') {
+      // Saving happens by itself; this saves now, wherever the keyboard is in Edit mode.
+      event.preventDefault();
+      if (workspace.active) void workspace.saveNow(workspace.active);
     }
   }
 
@@ -244,6 +264,8 @@
         <Usage onmenu={() => (drawerOpen = true)} />
       {:else if app.route.name === 'tools'}
         <Tools onmenu={() => (drawerOpen = true)} />
+      {:else if app.route.name === 'edit'}
+        <Editor onmenu={() => (drawerOpen = true)} />
       {:else}
         <NewChat onmenu={() => (drawerOpen = true)} />
       {/if}
@@ -254,6 +276,7 @@
     {#if panelShown && phone}<div class="sheet"><ArtifactPanel /></div>{/if}
   </div>
   <ChatDialogs />
+  <WorkspaceDialogs />
   {#each Object.values(libraries) as library (library.collection)}<NoteDialogs notes={library} />{/each}
   {#if app.paletteOpen}<Palette />{/if}
 {/if}

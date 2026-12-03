@@ -43,6 +43,10 @@ const theme = EditorView.theme({
   '.cm-content': { padding: '2px 0 4px', caretColor: 'var(--text)' },
   '.cm-line': { padding: '0' },
   '.cm-placeholder': { color: 'var(--muted)', opacity: '0.8' },
+});
+
+/** How formatted Markdown looks: in the message box, and in Markdown files in the editor. */
+const markdownStyles = EditorView.theme({
   '.md-h': { fontWeight: '900' },
   '.md-h1': { fontSize: '1.25em' },
   '.md-h2': { fontSize: '1.12em' },
@@ -297,6 +301,7 @@ export function createMarkdownEditor(parent: HTMLElement, options: MarkdownEdito
         history(),
         keymap.of(historyKeymap),
         theme,
+        markdownStyles,
         EditorView.lineWrapping,
         hint.of(placeholder(options.placeholder)),
         editable.of(editableIf(!options.disabled)),
@@ -367,3 +372,11 @@ export function createMarkdownEditor(parent: HTMLElement, options: MarkdownEdito
     destroy: () => view.destroy(),
   };
 }
+
+/**
+ * Markdown formatted as it is typed, the signs hidden except on the line being
+ * edited, for Markdown files in the editor: the same look as the message box.
+ */
+export const markdownLivePreview = [markdown, syntaxHighlighting(highlight), livePreview, markdownStyles];
+/** Enter in a list starts the next item (or ends the list on an empty one). */
+export const continueMarkdownList = newline;

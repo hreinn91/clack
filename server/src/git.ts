@@ -252,6 +252,24 @@ export async function gitFiles(cwd: string): Promise<{ files: string[]; prefix: 
 }
 
 /**
+ * Which of these paths (from the repository's top folder) git ignores. One
+ * call for a whole folder's entries, for the editor's file tree to dim them.
+ */
+export function gitCheckIgnored(root: string, paths: string[]): Promise<Set<string>> {
+  if (!paths.length) return Promise.resolve(new Set());
+  return new Promise((resolvePaths) => {
+    const child = execFile(
+      'git',
+      [...SAFE, '-C', root, 'check-ignore', '--stdin', '-z'],
+      { timeout: 10_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } },
+      // git says 1 when none of them is ignored; any other trouble also leaves nothing dimmed.
+      (_err, stdout) => resolvePaths(new Set(String(stdout ?? '').split('\0').filter(Boolean))),
+    );
+    child.stdin?.end(paths.join('\0') + '\0');
+  });
+}
+
+/**
  * What git ignores in a folder, as paths from there: files, and folders it
  * ignores as a whole (ending in "/"), which it does not look into.
  */

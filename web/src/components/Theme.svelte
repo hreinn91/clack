@@ -560,7 +560,8 @@ for (let i = 0; i &lt; 3; i++) console.log(greet('unixporn'));</pre>
   .p-side i.on {
     width: 100%;
     height: 9px;
-    background: var(--chrome-active);
+    background: var(--chrome-selected);
+    box-shadow: inset 2px 0 0 var(--chrome-selected-bar);
     opacity: 1;
   }
 

@@ -53,7 +53,9 @@ export type Route =
   /** The Artifacts page, on one artifact when one is picked. */
   | { name: 'artifacts'; chatId?: string; id?: string }
   /** A note, by its path; '' for the notes overview. */
-  | { name: 'notes'; collection: NoteCollection; path: string };
+  | { name: 'notes'; collection: NoteCollection; path: string }
+  /** Edit mode: a file in a folder Clack manages, by its absolute path, with a line to show. */
+  | { name: 'edit'; path?: string; line?: number };
 
 /** A link to a file in a chat's folder (see chatFiles.link), waiting for the chat to open. */
 export type FileLink = { chat: string; path: string; lines?: { from: number; to: number } };
@@ -79,6 +81,15 @@ function parseRoute(): Route {
     }
     history.replaceState(null, '', `${location.pathname}${location.search}#/s/${file[1]}`);
     return { name: 'session', id: file[1]! };
+  }
+  const edit = location.hash.match(/^#\/edit(?:\?(.*))?$/);
+  if (edit) {
+    const query = new URLSearchParams(edit[1] ?? '');
+    const path = query.get('path') ?? '';
+    const line = Number(query.get('line'));
+    // An absolute path that does not step up; the server checks it is in a folder Clack manages.
+    const plain = path.startsWith('/') && !path.split('/').some((part) => part === '..' || part === '.');
+    return plain ? { name: 'edit', path, ...(line > 0 ? { line } : {}) } : { name: 'edit' };
   }
   // Only one debug view so far, so #/debug lands on it too.
   if (/^#\/debug(\/log)?$/.test(location.hash)) return { name: 'debug', tab: 'log' };

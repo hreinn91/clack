@@ -199,9 +199,23 @@
     background: var(--chrome-hover);
   }
 
+  /* The open one: a soft tint of the theme's highlight, with a bar of it at the left edge. */
   .row.active {
-    background: var(--chrome-active);
-    color: var(--chrome-active-text);
+    position: relative;
+    background: var(--chrome-selected);
+    color: var(--chrome-strong);
+  }
+
+  .row.active::after {
+    content: '';
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 0;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--chrome-selected-bar);
+    pointer-events: none;
   }
 
   /* Where a dragged note would land. */

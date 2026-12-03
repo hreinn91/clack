@@ -21,7 +21,7 @@ const MAX_ENTRIES = 1000;
 const MAX_PREVIEW_BYTES = 256 * 1024;
 
 // Pictures the browser can show as they are. SVG is left out: it can carry scripts, so it is shown as text.
-const IMAGE_TYPES: Record<string, string> = {
+export const IMAGE_TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -241,7 +241,7 @@ export async function previewChatFile(cwd: string, path: unknown): Promise<FileP
   }
 }
 
-async function imageAt(file: string): Promise<{ stream: ReadStream; type: string; size: number }> {
+export async function imageAt(file: string): Promise<{ stream: ReadStream; type: string; size: number }> {
   const type = IMAGE_TYPES[extname(file).toLowerCase()];
   if (!type) throw new FileError(415, 'Only pictures can be shown this way.');
   const info = await stat(file);

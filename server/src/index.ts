@@ -34,6 +34,22 @@ import { config, tokenFile } from './config.ts';
 import { deviceById, devicesBus, flushDevices, listDevices, removeDevice, renameDevice } from './devices.ts';
 import type { Device } from './devices.ts';
 import { FileError, listChatFiles, listDir, openChatImage, openImage, previewChatFile, previewFile } from './files.ts';
+import {
+  SaveConflict,
+  allFiles,
+  createEntry,
+  deleteEntry,
+  listFolder,
+  readWorkspaceFile,
+  renameEntry,
+  saveWorkspaceFile,
+  searchFiles,
+  statFiles,
+  workspaceDiff,
+  workspaceGit,
+  workspaceImage,
+  workspaceRoots,
+} from './workspace.ts';
 import { MAX_BACKGROUND_BYTES } from '../../shared/themes.mts';
 import { deleteTheme, listThemes, saveBackground, saveTheme, updateTheme } from './themes.ts';
 import { MAX_UPLOAD_BYTES, saveUpload } from './uploads.ts';
@@ -544,6 +560,46 @@ app.get('/api/sessions/:id/files', async (req): Promise<ChatFileList> =>
 
 app.get('/api/sessions/:id/files/read', async (req): Promise<FilePreview> =>
   previewChatFile(await chatCwd((req.params as { id: string }).id), (req.query as { path?: unknown }).path));
+
+// Edit mode: the files in data/sessions and the folders added from this computer, to browse, read and change.
+const workspaceQuery = (req: { query: unknown }) => req.query as Record<string, unknown>;
+
+app.get('/api/workspace/roots', async () => workspaceRoots());
+app.get('/api/workspace/list', async (req) => listFolder(workspaceQuery(req).path));
+app.get('/api/workspace/read', async (req) => readWorkspaceFile(workspaceQuery(req).path));
+app.get('/api/workspace/image', async (req, reply) => sendImage(reply, await workspaceImage(workspaceQuery(req).path)));
+app.get('/api/workspace/stat', async (req) => statFiles(workspaceQuery(req).path));
+app.get('/api/workspace/files', async (req) => allFiles(workspaceQuery(req).path));
+app.get('/api/workspace/search', async (req) => {
+  const query = workspaceQuery(req);
+  return searchFiles(query.path, query.q, { caseSensitive: query.case === '1', regex: query.regex === '1' });
+});
+app.get('/api/workspace/git', async (req) => workspaceGit(workspaceQuery(req).path));
+app.get('/api/workspace/git/diff', async (req) => {
+  const query = workspaceQuery(req);
+  return workspaceDiff(query.repo, { path: query.path, from: query.from, area: query.area }, query.whole === '1');
+});
+app.put('/api/workspace/file', { bodyLimit: 12 * 1024 * 1024 }, async (req, reply) => {
+  const body = (req.body ?? {}) as { path?: unknown; text?: unknown; base?: unknown };
+  try {
+    return await saveWorkspaceFile(body.path, body.text, body.base);
+  } catch (err) {
+    if (err instanceof SaveConflict) return reply.code(409).send({ error: err.message, file: err.file });
+    throw err;
+  }
+});
+app.post('/api/workspace/file', async (req, reply) => {
+  const body = (req.body ?? {}) as { path?: unknown; kind?: unknown };
+  return reply.code(201).send(await createEntry(body.path, body.kind));
+});
+app.patch('/api/workspace/file', async (req) => {
+  const body = (req.body ?? {}) as { path?: unknown; to?: unknown };
+  return renameEntry(body.path, body.to);
+});
+app.delete('/api/workspace/file', async (req) => {
+  await deleteEntry(workspaceQuery(req).path);
+  return { ok: true };
+});
 
 // The person's own picture, shown instead of their initials. It arrives as raw bytes, already cropped and shrunk.
 app.get('/api/me/avatar', async (_req, reply) => {

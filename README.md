@@ -10,6 +10,7 @@ from your browser, phone or desktop app while the agents run on your server.
 - Ask Claude to sketch an approach, then hand the same chat to Codex. [Agents and switching](docs/agents.md)
 - Group chats by project, attach screenshots, mention files with @ and review Git diffs file by file. [Chats and folders](docs/chats.md)
 - Browse and read the files in a chat's folder, with each file's changes a tab away; pick lines to link to them or mention them in your message. [Files](docs/chats.md#files)
+- Switch the sidebar to Edit mode to open and edit any file in your folders, hidden ones too, in tabs that save themselves, with git changes marked, quick open (⌘P) and search in files (⌘⇧F). [Edit mode](docs/editor.md)
 - Follow a live plan from your phone, answer questions and approve the next step. [Plans and progress](docs/chats.md#context-background-work-plans-and-changes)
 - Read each reply as a short checklist of steps with the details folded, or switch to the raw view. [Steps and Raw](docs/chats.md#steps-and-raw)
 - Write messages with Markdown formatted as you type, the signs showing only on the line you are editing; make the message box as tall as you like. [The interface](docs/interface.md)
@@ -151,6 +152,7 @@ lives where, the settings, what the image holds, and using your SSH keys in it.
 | Page | What is in it |
 | --- | --- |
 | [The interface](docs/interface.md) | The window and sidebar, the Data page with its file tree and terminals, and the themes (saved themes, background pictures) |
+| [Edit mode](docs/editor.md) | Every file in your folders: the file tree, tabs, editing and saving, changes made on disk by agents, git changes, quick open and search in files |
 | [Chats and folders](docs/chats.md) | Where chats work, managing chats and folders, model and effort, the Steps and Raw views, context, background work, plans, reviewing changes, reading the folder's files, @ mentions, attachments |
 | [Claude and Codex](docs/agents.md) | Signing in, how the two agents work side by side, switching a chat between them |
 | [Artifacts](docs/artifacts.md) | What agents make for you beside the chat: kinds, versions, the Artifacts page, and how pages are sealed off |

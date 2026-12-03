@@ -1503,6 +1503,9 @@ function variables(c: Colors, dark: boolean, ansi: string[] = []): Record<string
     '--chrome-tile': alpha(c.chromeText, 0.22),
     '--chrome-active': c.active,
     '--chrome-active-text': c.activeText,
+    // A picked row in the sidebar (the open chat, file or note): a soft tint of the highlight, with a bar of it at the left.
+    '--chrome-selected': alpha(c.active, chromeLight ? 0.16 : 0.2),
+    '--chrome-selected-bar': c.active,
     '--presence': c.ok,
     // Something waiting for you (a permission card in a chat): the theme's own yellow, darker on a light sidebar.
     '--attention': chromeLight ? mix(ansi[3] ?? '#d99a1e', '#000000', 0.3) : (ansi[3] ?? '#e8a33d'),

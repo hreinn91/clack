@@ -51,6 +51,10 @@ If people other than you will use the UI, treat it as giving them a shell on the
   it is direct and asks no permission.
 - The folder tree and file previews are held to the data directory. Paths that lead out
   of it, including through symlinks, are refused by the server.
+- [Edit mode](editor.md) reads and changes any file in `data/sessions` and the added
+  folders, hidden ones such as `.env` included, and can create, rename and delete them.
+  It is held to those folders the same way: a path or symlink that leads out of them is
+  refused, and the folders at the top of the tree cannot be renamed or deleted.
 - Over plain HTTP everything typed into a terminal, such as a `sudo` password, can be
   read by others on the same network, like the rest of the traffic.
 - The shell does not get the server's `CLACK_TOKEN` variable, but it can read the token

@@ -530,6 +530,70 @@ export type FilePreview = {
   truncated?: boolean;
 };
 
+// ---- Edit mode: the files in Clack's folders --------------------------------
+// Paths are absolute, in data/sessions or a folder added from this computer.
+
+/** A folder the editor's tree starts from: data/sessions, or a folder added from this computer. */
+export type WorkspaceRoot = {
+  path: string;
+  /** "data/sessions", or the added folder's path with the home folder as ~. */
+  label: string;
+  /** data/sessions itself, where chat folders are made. */
+  sessions: boolean;
+  missing: boolean;
+};
+
+export type WorkspaceEntry = {
+  name: string;
+  kind: 'dir' | 'file';
+  size: number;
+  modified: number;
+  /** A symbolic link (to what `kind` says). */
+  link?: boolean;
+  /** git ignores it. */
+  ignored?: boolean;
+  /** A folder that is the top of a git repository. */
+  repo?: boolean;
+};
+
+export type WorkspaceListing = {
+  path: string;
+  entries: WorkspaceEntry[];
+  /** More entries than the server lists. */
+  truncated: boolean;
+  /** The top of the git repository the folder is in, if any. */
+  repo?: string;
+};
+
+/** A file opened in the editor. */
+export type WorkspaceFile = {
+  path: string;
+  size: number;
+  modified: number;
+  kind: 'text' | 'image' | 'binary';
+  /** For text: the whole file, or its start when `truncated`. */
+  text?: string;
+  /** How the file ends its lines, kept when it is saved. */
+  eol?: 'lf' | 'crlf';
+  /** Why it can only be read: too large, not UTF-8, or not writable. */
+  readOnly?: string;
+  truncated?: boolean;
+};
+
+/** Lines matching a search, file by file. */
+export type WorkspaceSearch = {
+  results: { path: string; matches: { line: number; column: number; length: number; text: string }[] }[];
+  /** It stopped before the end: too many matches, or it took too long. */
+  truncated: boolean;
+};
+
+/** The uncommitted changes in one git repository, for colouring the tree. */
+export type WorkspaceGit = {
+  repo: string;
+  branch?: string;
+  changes: GitChange[];
+};
+
 /**
  * A file attached to a chat. `path` is where it was saved, relative to the
  * chat's folder. Attached files travel to Claude as text at the end of the

@@ -14,7 +14,7 @@
   const onNotes = $derived(app.route.name === 'notes');
   const onArtifacts = $derived(app.route.name === 'artifacts');
   const query = $derived(app.search.trim().toLowerCase());
-  const hint = $derived(onData ? 'Filter files' : onNotes ? 'Filter notes and prompts' : onArtifacts ? 'Filter artifacts' : 'Search chats and folders');
+  const hint = $derived(onData ? 'Filter files' : onNotes ? 'Filter notes and prompts' : onArtifacts ? 'Filter artifacts' : app.route.name === 'edit' ? 'Find a file by its name' : 'Search chats and folders');
   const named = (node: NoteNode): boolean => node.title.toLowerCase().includes(query) || node.children.some(named);
   let expanded = $state<Record<string, boolean>>({ notes: true, prompts: false });
   $effect(() => {

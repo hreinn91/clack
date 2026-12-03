@@ -15,6 +15,9 @@
   --chrome-tile: rgb(255 255 255 / 26%);
   --chrome-active: #fbedff;
   --chrome-active-text: #39063a;
+  /* A picked row in the sidebar: a soft tint of the highlight, with a bar of it at the left edge. */
+  --chrome-selected: rgb(251 237 255 / 20%);
+  --chrome-selected-bar: #fbedff;
   --presence: #2bac76;
 
   /* The conversation itself. */

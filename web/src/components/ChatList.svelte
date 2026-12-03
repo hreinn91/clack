@@ -5,7 +5,9 @@
   import { ago, folderPath, folderPlace, isOutside, modelName, providerName, within } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import ActionMenu from './ActionMenu.svelte';
+  import FileTree from './FileTree.svelte';
   import ProviderMark from './ProviderMark.svelte';
+  import { editHref, workspace } from '../lib/workspace.svelte';
 
   // The sidebar's chats, as a tree of the folders under data/sessions. Each
   // folder lists the chats that work in it, then the folders inside it.
@@ -38,6 +40,32 @@
     return {};
   }
 
+  // The sidebar's two modes: the chats, or (Edit mode) every file in the same folders.
+  const editMode = $derived(app.route.name === 'edit');
+  const LAST_CHAT_KEY = 'clack.lastChat';
+  let lastChat = localStorage.getItem(LAST_CHAT_KEY);
+  $effect(() => {
+    if (app.route.name !== 'session') return;
+    lastChat = app.route.id;
+    try {
+      localStorage.setItem(LAST_CHAT_KEY, lastChat);
+    } catch {
+      // Not remembered this time.
+    }
+  });
+
+  /** Edit mode, on the file open last. */
+  function toEdit() {
+    if (!editMode) location.hash = workspace.active ? editHref(workspace.active) : '#/edit';
+  }
+
+  /** Chat mode, back in the chat open last (or the new-chat page). */
+  function toChats() {
+    if (!editMode) return;
+    const known = lastChat && app.sessions.some((chat) => chat.sessionId === lastChat);
+    location.hash = known ? `#/s/${lastChat}` : '#/new';
+  }
+
   let opened = $state(savedOpen());
   let showArchived = $state(false);
 
@@ -62,7 +90,8 @@
     }
   }
 
-  const query = $derived(app.search.trim().toLowerCase());
+  // In Edit mode the search field finds files by name: the chats are not filtered by it.
+  const query = $derived(app.route.name === 'edit' ? '' : app.search.trim().toLowerCase());
   /** Folders that are the top of a git repository, by path. */
   const repos = $derived(new Map(app.folders.filter((folder) => folder.repo).map((folder) => [folder.name, folder])));
   const openFolder = $derived(app.route.name === 'new' ? app.route.folder : undefined);
@@ -463,9 +492,24 @@
 </section>
 
 <section>
-  <div class="heading">
-    <h2>Chats</h2>
+  <div class="heading modes" role="tablist" aria-label="What the sidebar shows">
+    <button role="tab" aria-selected={!editMode} title="The chats, folder by folder" onclick={toChats}>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" />
+      </svg>
+      <span>Chat mode</span>
+    </button>
+    <button role="tab" aria-selected={editMode} title="Every file in these folders, to open and edit" onclick={toEdit}>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10.5 2.5l3 3-7.5 7.5H3v-3z" /><path d="M9 4l3 3" />
+      </svg>
+      <span>Edit mode</span>
+    </button>
   </div>
+
+  {#if editMode}
+    <FileTree />
+  {:else}
 
   <!-- Every chat folder lives in data/sessions, so the tree starts there. -->
   <ul class="tree">
@@ -598,9 +642,10 @@
       </a>
     {/if}
   {/if}
+  {/if}
 </section>
 
-{#if archived.length}
+{#if archived.length && !editMode}
   <section>
     <button class="heading fold" aria-expanded={showArchived || query !== ''} onclick={() => (showArchived = !showArchived)}>
       <svg class="chevron" class:open={showArchived || query !== ''} width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
@@ -646,6 +691,46 @@
 
   .heading h2 {
     flex: 1;
+  }
+
+  /* Chat mode | Edit mode, where the heading was: two halves of one control, the picked one raised a little. */
+  .modes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px;
+    margin: 2px 6px 10px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--chrome-hover);
+  }
+
+  .modes button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 7px;
+    color: var(--chrome-muted);
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background 0.12s, color 0.12s;
+  }
+
+  .modes button:hover:not([aria-selected='true']) {
+    color: var(--chrome-strong);
+  }
+
+  .modes button[aria-selected='true'] {
+    background: var(--chrome-selected);
+    color: var(--chrome-strong);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 18%), inset 0 0 0 1px color-mix(in srgb, var(--chrome-selected-bar) 30%, transparent);
+  }
+
+  .modes button[aria-selected='true'] svg {
+    color: var(--chrome-selected-bar);
   }
 
   h2 {
@@ -775,10 +860,25 @@
     background: var(--chrome-tile);
   }
 
+  /* The open one: a soft tint of the theme's highlight, with a bar of it at the left edge. */
   .folder.active,
   .chat.active {
-    background: var(--chrome-active);
-    color: var(--chrome-active-text);
+    position: relative;
+    background: var(--chrome-selected);
+    color: var(--chrome-strong);
+  }
+
+  .folder.active::after,
+  .chat.active::after {
+    content: '';
+    position: absolute;
+    top: 6px;
+    bottom: 6px;
+    left: 0;
+    width: 3px;
+    border-radius: 3px;
+    background: var(--chrome-selected-bar);
+    pointer-events: none;
   }
 
   .name,
