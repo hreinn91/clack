@@ -61,15 +61,7 @@
   <!-- Scrolls when the screen is too short for every section, as on a phone held sideways.
        The account button stays outside it, so its menu is never cut off. -->
   <div class="scroller">
-    <span class="logo" aria-hidden="true">
-      <svg viewBox="0 0 64 64" width="26" height="26">
-        <rect x="10" y="18" width="44" height="29" rx="6" fill="none" stroke="currentColor" stroke-width="4.5" />
-        <rect x="19" y="26" width="6" height="6" rx="1.5" fill="currentColor" />
-        <rect x="29" y="26" width="6" height="6" rx="1.5" fill="currentColor" />
-        <rect x="39" y="26" width="6" height="6" rx="1.5" fill="currentColor" />
-        <rect x="22" y="36" width="20" height="4.5" rx="2.2" fill="currentColor" />
-      </svg>
-    </span>
+    <img class="logo" src="/icon.svg" width="36" height="36" alt="Clack" />
 
     <a class="item" class:active={section === 'home'} href={home} aria-current={section === 'home' ? 'page' : undefined}>
       <span class="tile">
@@ -285,14 +277,8 @@
   }
 
   .logo {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
+    display: block;
     margin-bottom: 4px;
-    border-radius: 8px;
-    background: var(--chrome-strong);
-    color: var(--chrome);
   }
 
   .item {
