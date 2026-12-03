@@ -1,6 +1,6 @@
 <script lang="ts">
   import { folderPath, providerName } from '../lib/format';
-  import { flatten, noteHref, notes, parentOf } from '../lib/notes.svelte';
+  import { flatten, libraries, notes, parentOf } from '../lib/notes.svelte';
   import { app } from '../lib/state.svelte';
   import Modal from './Modal.svelte';
 
@@ -9,7 +9,7 @@
   type Entry = { id: string; kind: 'chat' | 'new' | 'page' | 'note'; label: string; hint?: string; run: () => void };
 
   $effect(() => {
-    if (!notes.loaded) void notes.load();
+    for (const library of Object.values(libraries)) if (!library.loaded) void library.load();
   });
 
   let query = $state('');
@@ -18,6 +18,7 @@
 
   const PAGES: { label: string; hash: string }[] = [
     { label: 'Notes', hash: '#/notes' },
+    { label: 'Prompt library', hash: '#/prompts' },
     { label: 'Artifacts', hash: '#/artifacts' },
     { label: 'Usage and limits', hash: '#/usage' },
     { label: 'Stats', hash: '#/stats' },
@@ -53,10 +54,13 @@
     }
 
     if (words.length) {
-      for (const { node } of flatten(notes.tree)) {
-        if (!matches(node.path)) continue;
-        const parent = parentOf(node.path);
-        out.push({ id: `note:${node.path}`, kind: 'note', label: node.title, hint: parent ? `Note in ${parent.split('/').join(' / ')}` : 'Note', run: () => go(noteHref(node.path)) });
+      for (const library of Object.values(libraries)) {
+        for (const { node } of flatten(library.tree)) {
+          if (!matches(node.path)) continue;
+          const parent = parentOf(node.path);
+          out.push({ id: `${library.collection}:${node.path}`, kind: 'note', label: node.title,
+            hint: parent ? `${library.label} / ${parent.split('/').join(' / ')}` : library.label, run: () => go(library.href(node.path)) });
+        }
       }
       for (const folder of app.pickableFolders) {
         if (!matches(folder.name) || folder.name === slug) continue;

@@ -1,4 +1,4 @@
-# Notes
+# Notes and the prompt library
 
 [← README](../README.md) · [All docs](../README.md#documentation)
 
@@ -43,3 +43,20 @@ them outside Clack too.
 A folder in `data/notes` with no `.md` beside it is shown as an empty note, so notes
 dropped into the folder by hand appear too. Files that are not `.md`, hidden files and
 symlinks are left out.
+
+## Prompt library
+
+Open **Notes** in the rail, then **Prompt library** in the sidebar. Use the **+** beside
+the heading to create a prompt, or the **+** on a prompt’s row to nest another one
+under it. Prompts have the same Markdown editor, autosave, move and export controls
+as notes. They’re shared across chats and devices on the same server and stored in
+`data/prompts/`.
+
+In a chat, choose **+ → Insert a prompt**. Search by title or parent, pick a prompt
+to preview it, then choose **Insert prompt**. Its text goes at your cursor, replacing
+any selected text. Click anywhere in the inserted text to edit it before sending.
+Edits in the message apply only to that copy.
+
+For example, save a prompt called **Review / Release notes** with the text
+“Summarize the user-facing changes and flag anything that needs a migration.”
+In one chat you might add “Focus on the desktop app” before sending it.

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { NoteNode } from '../../../shared/protocol';
-  import { notes } from '../lib/notes.svelte';
+  import { libraries, type NotesState } from '../lib/notes.svelte';
   import { app } from '../lib/state.svelte';
   import ChatList from './ChatList.svelte';
   import NoteBranch from './NoteBranch.svelte';
@@ -10,26 +10,26 @@
   // On the Data page the sidebar shows the data directory instead of the chats, and on Notes the notes.
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   const onData = $derived(app.route.name === 'data');
+  const activeLibrary = $derived(app.route.name === 'notes' ? libraries[app.route.collection] : null);
   const onNotes = $derived(app.route.name === 'notes');
   const onArtifacts = $derived(app.route.name === 'artifacts');
   const query = $derived(app.search.trim().toLowerCase());
-  const hint = $derived(onData ? 'Filter files' : onNotes ? 'Filter notes' : onArtifacts ? 'Filter artifacts' : 'Search chats and folders');
+  const hint = $derived(onData ? 'Filter files' : onNotes ? 'Filter notes and prompts' : onArtifacts ? 'Filter artifacts' : 'Search chats and folders');
   const named = (node: NoteNode): boolean => node.title.toLowerCase().includes(query) || node.children.some(named);
-  const noMatch = $derived(onNotes && query !== '' && !notes.tree.some(named));
-
+  let expanded = $state<Record<string, boolean>>({ notes: true, prompts: false });
   $effect(() => {
-    if (onNotes && !notes.loaded) void notes.load();
+    if (activeLibrary) expanded[activeLibrary.collection] = true;
+    if (onNotes) for (const library of Object.values(libraries)) if (!library.loaded) void library.load();
   });
 
-  /** A dragged note held over the Notes heading, to go back to the top. */
-  let topOver = $state(false);
+  let topOver = $state<NotesState | null>(null);
 
-  function dropTop(event: DragEvent) {
+  function dropTop(event: DragEvent, notes: NotesState) {
     event.preventDefault();
     const from = notes.dragging;
     const allowed = notes.canDrop('');
     notes.dragging = null;
-    topOver = false;
+    topOver = null;
     if (from && allowed) void notes.move(from, '');
   }
 
@@ -45,8 +45,8 @@
 <nav class="side" aria-label={onData ? 'Files' : onNotes ? 'Notes' : onArtifacts ? 'Artifacts' : 'Chats'}>
   <header>
     <span class="brand">Clack</span>
-    {#if onNotes}
-      <button class="compose" aria-label="New note" title="New note" onclick={() => void notes.create()}>
+    {#if activeLibrary}
+      <button class="compose" aria-label={`New ${activeLibrary.item}`} title={`New ${activeLibrary.item}`} onclick={() => void activeLibrary?.create()}>
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <path d="M11 2.75H5.5a1.5 1.5 0 0 0-1.5 1.5v11.5a1.5 1.5 0 0 0 1.5 1.5h9a1.5 1.5 0 0 0 1.5-1.5V7.75z" />
           <path d="M11 2.75v5h5M10 10.25v4.5M7.75 12.5h4.5" />
@@ -98,42 +98,55 @@
         <ArtifactTree />
       </section>
     {:else if onNotes}
-      <section>
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class="root"
-          class:over={topOver}
-          ondragover={(event) => {
-            if (!notes.canDrop('')) return;
-            event.preventDefault();
-            topOver = true;
-          }}
-          ondragleave={() => (topOver = false)}
-          ondrop={dropTop}
-        >
-          <h2 title="Kept as markdown files in data/notes">{topOver ? 'Move to the top' : 'Notes'}</h2>
-          {#if notes.tree.length}
-            <button aria-label="Export all notes as a zip" title="Export all notes (.zip)" onclick={() => void notes.download('', true)}>
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M8 2.5v7.5M4.75 7 8 10.25 11.25 7M2.75 12.5v.75c0 .41.34.75.75.75h9c.41 0 .75-.34.75-.75v-.75" />
-              </svg>
+      {#each Object.values(libraries) as library (library.collection)}
+        {@const open = Boolean(query || expanded[library.collection])}
+        <section class="library" aria-label={library.label}>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div class="root" class:over={topOver === library}
+            ondragover={(event) => {
+              if (!library.canDrop('')) return;
+              event.preventDefault();
+              topOver = library;
+            }}
+            ondragleave={() => (topOver = null)}
+            ondrop={(event) => dropTop(event, library)}
+          >
+            <button aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${library.label}`}
+              disabled={Boolean(query)} onclick={() => (expanded[library.collection] = !open)}>
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" class:open aria-hidden="true"><path d="m6 3.5 4.5 4.5L6 12.5" /></svg>
             </button>
-          {/if}
-        </div>
-        {#if !notes.loaded}
-          <p class="empty">Loading…</p>
-        {:else if !notes.tree.length}
-          <div class="empty">
-            <p>No notes yet.</p>
-            <button class="start" onclick={() => void notes.create()}>New note</button>
+            <h2><a href={library.href()} aria-current={app.route.name === 'notes' && app.route.collection === library.collection && !app.route.path ? 'page' : undefined}>
+              {topOver === library ? 'Move to the top' : library.label}
+            </a></h2>
+            <button aria-label={`New top-level ${library.item}`} title={`New ${library.item}`} onclick={() => void library.create()}>
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>
+            </button>
+            {#if library.tree.length}
+              <button aria-label={`Export all ${library.collection} as a zip`} title="Export all (.zip)" onclick={() => void library.download('', true)}>
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M8 2.5v7.5M4.75 7 8 10.25 11.25 7M2.75 12.5v.75c0 .41.34.75.75.75h9c.41 0 .75-.34.75-.75v-.75" />
+                </svg>
+              </button>
+            {/if}
           </div>
-        {:else}
-          <NoteBranch nodes={notes.tree} depth={0} {query} />
-          {#if noMatch}
-            <p class="empty">No note is called that.</p>
+          {#if library.error && activeLibrary !== library}
+            <p class="empty" role="alert">{library.error} <button class="start" onclick={() => (library.error = null)}>Dismiss</button></p>
           {/if}
-        {/if}
-      </section>
+          {#if open}
+            {#if library.loadError}
+              <p class="empty" role="alert">{library.loadError} <button class="start" onclick={() => void library.load()}>Retry</button></p>
+            {:else if !library.loaded}
+              <p class="empty">Loading…</p>
+            {:else if !library.tree.length}
+              <p class="empty">No {library.collection} yet.</p>
+            {:else if query && !library.tree.some(named)}
+              <p class="empty">No matching {library.collection}.</p>
+            {:else}
+              <NoteBranch notes={library} nodes={library.tree} depth={0} {query} />
+            {/if}
+          {/if}
+        </section>
+      {/each}
     {:else if onData}
       <section>
         <div class="root">
@@ -237,9 +250,16 @@
     font-size: 13px;
   }
 
-  .empty p {
-    margin: 0 0 8px;
+  .library + .library {
+    margin-top: 12px;
+    padding-top: 8px;
+    border-top: 1px solid var(--chrome-tile);
   }
+
+  .library h2 { flex: 1; padding-inline: 2px; }
+  .library h2 a { color: inherit; text-decoration: none; }
+  .library h2 a:hover { text-decoration: underline; }
+  .root svg.open { transform: rotate(90deg); }
 
   .start {
     height: 30px;

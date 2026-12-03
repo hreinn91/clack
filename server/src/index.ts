@@ -46,7 +46,7 @@ import { flushDrafts, listDrafts, saveDraft } from './drafts.ts';
 import { statsReport } from './stats/index.ts';
 import { ArtifactError, artifactFile, deleteArtifact, listArtifacts, settleChatArtifacts } from './artifacts.ts';
 import { CLACK_TOOLS, runClackTool, validToolToken } from './agents/clackTools.ts';
-import { createNote, deleteNote, exportNotes, listNotes, moveNote, NoteError, readNote, saveNote } from './notes.ts';
+import { notes, prompts, NoteError } from './notes.ts';
 import { bus, contextDetail, createSession, deleteChat, deleteFolder, forgetRoot, gitDetail, gitDiff, listSummaries, moveChat, openSession, renameChat, restoreFolder, setArchived, shutdownAll, stopTask } from './sessions.ts';
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal } from './terminal.ts';
 import { defaultPrefs } from './prefs.ts';
@@ -595,52 +595,54 @@ app.post('/api/sessions/:id/files', { bodyLimit: MAX_UPLOAD_BYTES }, async (req,
   return saveUpload(sessionId, (req.query as { name?: unknown }).name, req.body);
 });
 
-// ---- notes: markdown files in data/notes, sub-notes in a folder beside each ----
+// Notes and saved prompts share the Markdown editor's operations.
+for (const library of [notes, prompts]) {
+  const base = `/api/${library.collection}`;
+  app.get(base, async (): Promise<NoteNode[]> => library.listNotes());
 
-app.get('/api/notes', async (): Promise<NoteNode[]> => listNotes());
+  app.get(`${base}/content`, async (req): Promise<NoteContent> => library.readNote(pathOf(req)));
 
-app.get('/api/notes/content', async (req): Promise<NoteContent> => readNote(pathOf(req)));
-
-app.put('/api/notes/content', { bodyLimit: 6 * 1024 * 1024 }, async (req, reply) => {
-  const body = (req.body ?? {}) as { path?: unknown; text?: unknown; base?: unknown };
-  try {
-    return await saveNote(body.path, body.text, body.base);
-  } catch (err) {
-    // Changed somewhere else: the newer text goes back, for the editor to show.
-    if (err instanceof NoteError && err.status === 409) {
-      return reply.code(409).send({ error: err.message, note: await readNote(body.path) });
+  app.put(`${base}/content`, { bodyLimit: 6 * 1024 * 1024 }, async (req, reply) => {
+    const body = (req.body ?? {}) as { path?: unknown; text?: unknown; base?: unknown };
+    try {
+      return await library.saveNote(body.path, body.text, body.base);
+    } catch (err) {
+      // Changed somewhere else: the newer text goes back, for the editor to show.
+      if (err instanceof NoteError && err.status === 409) {
+        return reply.code(409).send({ error: err.message, note: await library.readNote(body.path) });
+      }
+      throw err;
     }
-    throw err;
-  }
-});
+  });
 
-app.post('/api/notes', async (req) => {
-  const body = (req.body ?? {}) as { parent?: unknown; title?: unknown };
-  return { path: await createNote(body.parent ?? '', body.title) };
-});
+  app.post(base, async (req) => {
+    const body = (req.body ?? {}) as { parent?: unknown; title?: unknown };
+    return { path: await library.createNote(body.parent ?? '', body.title) };
+  });
 
-app.patch('/api/notes', async (req) => {
-  const body = (req.body ?? {}) as { path?: unknown; title?: unknown; parent?: unknown };
-  return { path: await moveNote(body.path, body.title, body.parent) };
-});
+  app.patch(base, async (req) => {
+    const body = (req.body ?? {}) as { path?: unknown; title?: unknown; parent?: unknown };
+    return { path: await library.moveNote(body.path, body.title, body.parent) };
+  });
 
-app.delete('/api/notes', async (req) => {
-  await deleteNote(pathOf(req));
-  return { ok: true };
-});
+  app.delete(base, async (req) => {
+    await library.deleteNote(pathOf(req));
+    return { ok: true };
+  });
 
-// A note as a .md file, or it and its sub-notes (or every note, with no path) as a .zip.
-app.get('/api/notes/export', async (req, reply) => {
-  const query = req.query as { path?: unknown; format?: unknown };
-  const file = await exportNotes(query.path ?? '', query.format === 'zip');
-  const ascii = file.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
-  return reply
-    .header('content-type', file.type)
-    .header('content-disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(file.name)}`)
-    .header('cache-control', 'no-store')
-    .header('x-content-type-options', 'nosniff')
-    .send(file.data);
-});
+  // A note as a .md file, or it and its sub-notes (or every note, with no path) as a .zip.
+  app.get(`${base}/export`, async (req, reply) => {
+    const query = req.query as { path?: unknown; format?: unknown };
+    const file = await library.exportNotes(query.path ?? '', query.format === 'zip');
+    const ascii = file.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+    return reply
+      .header('content-type', file.type)
+      .header('content-disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(file.name)}`)
+      .header('cache-control', 'no-store')
+      .header('x-content-type-options', 'nosniff')
+      .send(file.data);
+  });
+}
 
 app.get('/api/terminals', async (): Promise<TerminalInfo[]> => listTerminals());
 

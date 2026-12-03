@@ -34,7 +34,7 @@ The window has these parts:
   **Chats** below it shows the folders under `data/sessions` as a tree, with each
   folder's chats listed under it. The dot before a chat pulses while its agent is
   working. See [Managing chats](chats.md#managing-chats). On the Notes page it shows
-  the notes instead, and on the Data page the data directory.
+  your notes and prompt library, and on the Data page the data directory.
 - **Message box:** what you type stays with its chat. Open another chat and that one's
   own unsent message (and attached files) shows instead; come back and yours is still
   there, after a reload or a server restart too. Drafts are kept on the server, in

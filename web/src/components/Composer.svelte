@@ -5,6 +5,9 @@
   import { drafts } from '../lib/drafts.svelte';
   import { app } from '../lib/state.svelte';
   import type { ChatView } from '../lib/state.svelte';
+  import { MAX_MESSAGE_CHARS } from '../../../shared/messageLimits.mts';
+  import ActionMenu from './ActionMenu.svelte';
+  import PromptPicker from './PromptPicker.svelte';
   import FolderPrompt from './FolderPrompt.svelte';
   import Picker from './Picker.svelte';
   import CodeText from './CodeText.svelte';
@@ -183,6 +186,30 @@
   let dropping = $state(false);
   let picker = $state<HTMLInputElement>();
 
+  let pickingFor = $state<string | null>(null);
+  function insertPrompt(body: string): string | undefined {
+    if (!field || !ready || !pickingFor || pickingFor !== app.sessionId) return 'Reopen this chat to insert the prompt.';
+    const { start, end } = field.selection();
+    const before = text.slice(0, start);
+    const after = text.slice(end);
+    // Keep an inserted block apart from adjoining words, including when adding several prompts.
+    const lead = before && !/\s$/.test(before) && !/^\s/.test(body) ? '\n\n' : '';
+    const tail = after && !/^\s/.test(after) && !/\s$/.test(body) ? '\n\n' : '';
+    const insert = lead + body + tail;
+    if (withAttachments(before + insert + after, attached.map((file) => file.path)).length > MAX_MESSAGE_CHARS) {
+      return 'This prompt would make the message too long. Shorten the draft or choose a shorter prompt.';
+    }
+    pickingFor = null;
+    field.insert(insert);
+    typedAt = Date.now();
+    recalled = null;
+  }
+
+  function closePromptPicker() {
+    pickingFor = null;
+    field?.focus();
+  }
+
   const canSend = $derived(ready && !app.running && uploading === 0 && (text.trim() !== '' || attached.length > 0));
 
 
@@ -254,6 +281,7 @@
     untrack(() => {
       // The drafts arrived after the chat opened: shown, unless typing has already begun.
       if (id === shownFor && (text !== '' || attached.length)) return;
+      if (id !== shownFor) pickingFor = null;
       shownFor = id;
       const draft = id ? drafts.get(id) : undefined;
       text = draft?.text ?? '';
@@ -604,11 +632,16 @@
     </div>
     <div class="row">
       <div class="pickers">
-        <button class="add" aria-label="Attach files" title={`Attach files: pictures, documents, anything ${providerName(app.provider)} should look at`} disabled={!ready} onclick={() => picker?.click()}>
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-            <path d="M8 3v10M3 8h10" />
-          </svg>
-        </button>
+        <ActionMenu label="Add to message" disabled={!ready} actions={[
+          { label: 'Attach files', run: () => picker?.click() },
+          { label: 'Insert a prompt', run: () => (pickingFor = app.sessionId) },
+        ]}>
+          {#snippet icon()}
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+              <path d="M8 3v10M3 8h10" />
+            </svg>
+          {/snippet}
+        </ActionMenu>
         <input
           type="file"
           multiple
@@ -666,6 +699,11 @@
     </div>
   </div>
 </div>
+
+
+{#if pickingFor && pickingFor === app.sessionId}
+  <PromptPicker onclose={closePromptPicker} oninsert={insertPrompt} />
+{/if}
 
 <style>
   .unavailable {
@@ -820,29 +858,6 @@
   .attached button:hover {
     background: var(--border);
     color: var(--text);
-  }
-
-  .add {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background: var(--sunken);
-    color: var(--muted);
-  }
-
-  .add:hover:not(:disabled) {
-    background: var(--border);
-    color: var(--text);
-  }
-
-  .add:disabled {
-    opacity: 0.55;
-    cursor: default;
   }
 
   .sep {

@@ -1,19 +1,19 @@
 <script lang="ts">
   import type { NoteNode } from '../../../shared/protocol';
-  import { noteHref, notes } from '../lib/notes.svelte';
+  import type { NotesState } from '../lib/notes.svelte';
   import { app } from '../lib/state.svelte';
   import ActionMenu from './ActionMenu.svelte';
   import NoteBranch from './NoteBranch.svelte';
 
   // One level of the notes tree in the sidebar. A note with sub-notes folds
   // open to another of these.
-  let { nodes, depth, query }: { nodes: NoteNode[]; depth: number; query: string } = $props();
+  let { notes, nodes, depth, query }: { notes: NotesState; nodes: NoteNode[]; depth: number; query: string } = $props();
 
   const matches = (node: NoteNode): boolean => node.title.toLowerCase().includes(query) || node.children.some(matches);
   // Searching keeps a note when it or a note under it matches, and shows the way down to it.
   const shown = $derived(query ? nodes.filter(matches) : nodes);
   const indent = $derived(`${depth * 14}px`);
-  const current = $derived(app.route.name === 'notes' ? app.route.path : null);
+  const current = $derived(app.route.name === 'notes' && app.route.collection === notes.collection ? app.route.path : null);
 
   /** The note a dragged one would be dropped under. */
   let over = $state<string | null>(null);
@@ -21,11 +21,11 @@
 
   function actions(node: NoteNode) {
     return [
-      { label: 'New sub-note', run: () => void notes.create(node.path) },
+      { label: `New sub-${notes.item}`, run: () => void notes.create(node.path) },
       { label: 'Rename', run: () => (notes.renaming = node.path) },
       { label: 'Move to…', run: () => (notes.moving = node) },
       { label: 'Export as Markdown', run: () => void notes.download(node.path, false) },
-      ...(node.children.length ? [{ label: 'Export with sub-notes (.zip)', run: () => void notes.download(node.path, true) }] : []),
+      ...(node.children.length ? [{ label: `Export with sub-${notes.collection} (.zip)`, run: () => void notes.download(node.path, true) }] : []),
       { label: 'Delete…', run: () => (notes.deleting = node), danger: true },
     ];
   }
@@ -102,7 +102,7 @@
         {#if node.children.length}
           <button
             class="fold"
-            aria-label={open ? `Hide the notes under ${node.title}` : `Show the notes under ${node.title}`}
+            aria-label={open ? `Hide the ${notes.collection} under ${node.title}` : `Show the ${notes.collection} under ${node.title}`}
             aria-expanded={open}
             onclick={() => notes.toggleFold(node.path)}
           >
@@ -135,7 +135,7 @@
         {:else}
           <a
             class="main"
-            href={noteHref(node.path)}
+            href={notes.href(node.path)}
             title={node.title}
             aria-current={current === node.path ? 'page' : undefined}
             draggable="true"
@@ -151,7 +151,7 @@
             {#if node.children.length && !open}<span class="count">{node.children.length}</span>{/if}
           </a>
           <span class="acts">
-            <button aria-label={`New note under ${node.title}`} title="New sub-note" onclick={() => void notes.create(node.path)}>
+            <button aria-label={`New ${notes.item} under ${node.title}`} title={`New sub-${notes.item}`} onclick={() => void notes.create(node.path)}>
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
                 <path d="M8 3v10M3 8h10" />
               </svg>
@@ -161,7 +161,7 @@
         {/if}
       </div>
       {#if open && node.children.length}
-        <NoteBranch nodes={node.children} depth={depth + 1} {query} />
+        <NoteBranch {notes} nodes={node.children} depth={depth + 1} {query} />
       {/if}
     </li>
   {/each}

@@ -2,8 +2,7 @@
   import SidebarToggle from './SidebarToggle.svelte';
   import { untrack } from 'svelte';
   import { ago, fullDate } from '../lib/format';
-  import { countUnder, flatten, noteHref, notes, parentOf } from '../lib/notes.svelte';
-  import { app } from '../lib/state.svelte';
+  import { countUnder, flatten, type NotesState, parentOf } from '../lib/notes.svelte';
   import ActionMenu from './ActionMenu.svelte';
   import CopyButton from './CopyButton.svelte';
   import NoteEditor from './NoteEditor.svelte';
@@ -11,12 +10,11 @@
 
   // The Notes page: one note to write in and read, or, with none picked, the
   // notes edited most recently.
-  let { onmenu }: { onmenu: () => void } = $props();
+  let { notes, path, onmenu }: { notes: NotesState; path: string; onmenu: () => void } = $props();
 
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   const mod = mac ? '⌘' : 'Ctrl+';
 
-  const path = $derived(app.route.name === 'notes' ? app.route.path : '');
   const node = $derived(path ? notes.find(path) : undefined);
   /** The notes above this one, for the trail at the top. */
   const trail = $derived(
@@ -102,7 +100,7 @@
   const actions = $derived(
     node
       ? [
-          { label: 'New sub-note', run: () => void notes.create(node.path) },
+          { label: `New sub-${notes.item}`, run: () => void notes.create(node.path) },
           {
             label: 'Rename',
             run: () => {
@@ -112,7 +110,7 @@
           },
           { label: 'Move to…', run: () => (notes.moving = node) },
           { label: 'Export as Markdown', run: () => void notes.download(node.path, false) },
-          ...(node.children.length ? [{ label: 'Export with sub-notes (.zip)', run: () => void notes.download(node.path, true) }] : []),
+          ...(node.children.length ? [{ label: `Export with sub-${notes.collection} (.zip)`, run: () => void notes.download(node.path, true) }] : []),
           { label: 'Delete…', run: () => (notes.deleting = node), danger: true },
         ]
       : [],
@@ -139,11 +137,11 @@
   </button>
   <SidebarToggle />
   {#if path}
-    <nav class="trail" aria-label="Where this note is">
-      <a href="#/notes">Notes</a>
+    <nav class="trail" aria-label={`Where this ${notes.item} is`}>
+      <a href={notes.href()}>{notes.label}</a>
       {#each trail as step (step.path)}
         <span class="sep" aria-hidden="true">/</span>
-        <a href={noteHref(step.path)}>{step.title}</a>
+        <a href={notes.href(step.path)}>{step.title}</a>
       {/each}
       <span class="sep" aria-hidden="true">/</span>
       <h1>{notes.note?.title ?? path.slice(path.lastIndexOf('/') + 1)}</h1>
@@ -152,7 +150,7 @@
       <span class="status {status.kind}" title={notes.note.modified ? `Saved ${fullDate(notes.note.modified)}` : undefined} role="status">
         <span class="dot"></span><span class="said">{status.text}</span>
       </span>
-      <div class="modes" role="group" aria-label="Show the note as">
+      <div class="modes" role="group" aria-label={`Show the ${notes.item} as`}>
         <button class:on={notes.mode === 'edit'} aria-pressed={notes.mode === 'edit'} title={`Write (${mod}E)`} onclick={() => notes.mode !== 'edit' && toggleMode()}>
           Edit
         </button>
@@ -160,16 +158,16 @@
           Preview
         </button>
       </div>
-      <CopyButton text={() => notes.text} label="Copy the note as markdown" />
-      <ActionMenu label="More for this note" {actions} />
+      <CopyButton text={() => notes.text} label={`Copy the ${notes.item} as Markdown`} />
+      <ActionMenu label={`More for this ${notes.item}`} {actions} />
     {/if}
   {:else}
-    <h1>Notes</h1>
+    <h1>{notes.label}</h1>
     <span class="grow"></span>
     {#if notes.tree.length}
       <button class="btn ghost" onclick={() => void notes.download('', true)}>Export all (.zip)</button>
     {/if}
-    <button class="btn primary" onclick={() => void notes.create()}>New note</button>
+    <button class="btn primary" onclick={() => void notes.create()}>New {notes.item}</button>
   {/if}
 </header>
 
@@ -181,7 +179,7 @@
 {/if}
 {#if notes.conflict}
   <div class="banner warn" role="alert">
-    <span><strong>This note was changed somewhere else</strong> (another browser, or an editor on the server) while you were writing here.</span>
+    <span><strong>This {notes.item} was changed somewhere else</strong> (another browser, or an editor on the server) while you were writing here.</span>
     <span class="choices">
       <button class="btn" onclick={() => notes.takeTheirs()}>Use the other version</button>
       <button class="btn primary" onclick={() => notes.keepMine()}>Keep mine</button>
@@ -198,9 +196,9 @@
   {#if path}
     {#if notes.missing}
       <div class="sheet empty">
-        <h2>This note does not exist any more</h2>
+        <h2>This {notes.item} does not exist any more</h2>
         <p>It may have been deleted or renamed in another browser.</p>
-        <a class="btn" href="#/notes">Back to notes</a>
+        <a class="btn" href={notes.href()}>Back to {notes.label}</a>
       </div>
     {:else if notes.note}
       <article class="sheet">
@@ -218,7 +216,7 @@
         <p class="meta">
           {#if notes.note.modified}<span title={fullDate(notes.note.modified)}>Edited {ago(notes.note.modified) === 'now' ? 'just now' : `${ago(notes.note.modified)} ago`}</span> ·{/if}
           {words === 1 ? '1 word' : `${words.toLocaleString()} words`}
-          {#if node?.children.length}· {countUnder(node) === 1 ? '1 sub-note' : `${countUnder(node)} sub-notes`}{/if}
+          {#if node?.children.length}· {countUnder(node) === 1 ? `1 sub-${notes.item}` : `${countUnder(node)} sub-${notes.collection}`}{/if}
         </p>
         {#if notes.mode === 'edit'}
           <NoteEditor
@@ -231,13 +229,13 @@
           <NotePreview text={notes.text} ontoggle={(text) => notes.edit(text)} />
         {/if}
 
-        <section class="subs" aria-label="Sub-notes">
+        <section class="subs" aria-label={`Sub-${notes.collection}`}>
           {#if node?.children.length}
-            <h2>Sub-notes</h2>
+            <h2>Sub-{notes.collection}</h2>
             <ul>
               {#each node.children as child (child.path)}
                 <li>
-                  <a href={noteHref(child.path)}>
+                  <a href={notes.href(child.path)}>
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
                       <path d="M4 1.75h5l3.25 3.25v8.25c0 .55-.45 1-1 1H4c-.55 0-1-.45-1-1v-10.5c0-.55.45-1 1-1z" />
                       <path d="M5.5 8h5M5.5 10.5h3.5" />
@@ -254,13 +252,15 @@
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
               <path d="M8 3v10M3 8h10" />
             </svg>
-            Add a sub-note
+            Add a sub-{notes.item}
           </button>
         </section>
       </article>
     {:else if notes.loading}
       <div class="sheet"><span class="spinner"></span></div>
     {/if}
+  {:else if notes.loadError}
+    <div class="sheet empty"><p role="alert">{notes.loadError}</p><button class="btn" onclick={() => void notes.load()}>Retry</button></div>
   {:else if !notes.loaded}
     <div class="sheet"><span class="spinner"></span></div>
   {:else if !notes.tree.length}
@@ -271,12 +271,17 @@
           <path d="M28 6v9h9M17 24h14M17 30h14M17 36h8" />
         </svg>
       </span>
-      <h2>Write things down</h2>
+      <h2>{notes.collection === 'prompts' ? 'Save a prompt for your next chat' : 'Write things down'}</h2>
       <p>
-        Notes are markdown files, kept on the server in <code>data/notes</code>. Put notes inside notes to keep them in
-        order, and export one as <code>.md</code> or a whole branch as <code>.zip</code> whenever you want them elsewhere.
+        {#if notes.collection === 'prompts'}
+          Write instructions you use often and group related prompts together. In any chat, choose <strong>+</strong> then
+          <strong>Insert a prompt</strong> to edit a copy in your message.
+        {:else}
+          Notes are markdown files, kept on the server in <code>data/notes</code>. Put notes inside notes to keep them in
+          order, and export one as <code>.md</code> or a whole branch as <code>.zip</code> whenever you want them elsewhere.
+        {/if}
       </p>
-      <button class="btn primary" onclick={() => void notes.create()}>New note</button>
+      <button class="btn primary" onclick={() => void notes.create()}>New {notes.item}</button>
     </div>
   {:else}
     <div class="sheet">
@@ -284,7 +289,7 @@
       <ul class="recent">
         {#each recent as item (item.path)}
           <li>
-            <a href={noteHref(item.path)}>
+            <a href={notes.href(item.path)}>
               <span class="name">{item.title}</span>
               {#if parentOf(item.path)}<span class="where">{parentOf(item.path).split('/').join(' / ')}</span>{/if}
               {#if item.modified}<time title={fullDate(item.modified)}>{ago(item.modified)}</time>{/if}
@@ -293,7 +298,7 @@
         {/each}
       </ul>
       <p class="tips">
-        Drag notes in the sidebar to put one inside another. In a note, {mod}E switches between writing and the preview,
+        Drag {notes.collection} in the sidebar to put one inside another. In a {notes.item}, {mod}E switches between writing and the preview,
         and changes are saved as you type.
       </p>
     </div>

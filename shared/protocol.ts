@@ -345,9 +345,9 @@ export type ServerMessage =
   /** An artifact was made, changed or deleted. */
   | { t: 'artifacts_changed'; chatId: string; artifactId: string }
   /** Notes were added, renamed, moved or deleted: the tree should be fetched again. */
-  | { t: 'notes_changed' }
+  | { t: 'notes_changed'; collection?: NoteCollection }
   /** A note was saved (here or in another browser): one showing it may read it again. */
-  | { t: 'note_saved'; path: string; modified: number }
+  | { t: 'note_saved'; collection?: NoteCollection; path: string; modified: number }
   /** A terminal was opened or went away: the list should be fetched again. */
   | { t: 'terminals_changed' }
   /** Fresh figures for the plan's limits. */
@@ -474,6 +474,8 @@ export type BrowseListing = {
   /** Inside clack's own data directory, which cannot be added. */
   inData: boolean;
 };
+
+export type NoteCollection = 'notes' | 'prompts';
 
 /** A note in the notes tree. `path` is its place from data/notes, without ".md" ("Project/Plan"). */
 export type NoteNode = {

@@ -228,8 +228,8 @@
           On a phone, press and hold the zoomed diagram to copy or save it.
         </li>
         <li>
-          <strong>Attaching files.</strong> Use the <strong>+</strong> button, drop files on the message box, or paste a picture
-          into it. They are saved in the chat's folder.
+          <strong>Attaching files.</strong> Choose <strong>+ → Attach files</strong>, drop files on the message box, or paste a picture
+          into it. Attachments are saved under <code>data/uploads</code>.
         </li>
         <li>
           <strong>A taller message box.</strong> The message box grows with what you type. Drag its top edge to make it taller
@@ -246,6 +246,10 @@
           <code>data/notes</code>. Put a note inside another with <strong>+</strong> on its row or by dragging it there;
           copy one with the copy button, and export a note as <code>.md</code> or a whole branch (or everything) as
           <code>.zip</code> from the <strong>⋯</strong> menu.
+        </li>
+        <li>
+          <strong>Saved prompts.</strong> In Notes, open the <a href="#/prompts">Prompt library</a> to write and organise prompts.
+          In a chat, choose <strong>+ → Insert a prompt</strong> to preview one and edit a copy in your message.
         </li>
         <li>
           <strong>Renaming.</strong> Click a chat's title. Archive, move and delete are in the <strong>⋯</strong> menu.

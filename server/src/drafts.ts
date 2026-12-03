@@ -1,3 +1,4 @@
+import { MAX_MESSAGE_CHARS } from '../../shared/messageLimits.mts';
 import { EventEmitter } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { rename, writeFile } from 'node:fs/promises';
@@ -11,7 +12,6 @@ import { config } from './config.ts';
 /** Emits 'changed' (sessionId, draft or null, client) when a draft is saved or cleared. */
 export const draftsBus = new EventEmitter();
 
-const MAX_CHARS = 200_000;
 const MAX_FILES = 50;
 /** More drafts than this, and the oldest go. */
 const MAX_DRAFTS = 1000;
@@ -86,7 +86,7 @@ export function saveDraft(sessionId: string, body: unknown, client: unknown): Me
   if (!CHAT_ID.test(sessionId)) throw new Error('That is not a chat.');
   const { text, attached } = (body ?? {}) as { text?: unknown; attached?: unknown };
   if (typeof text !== 'string') throw new Error('A draft is text.');
-  if (text.length > MAX_CHARS) throw new Error('That draft is too long.');
+  if (text.length > MAX_MESSAGE_CHARS) throw new Error('That draft is too long.');
   if (!Array.isArray(attached) || attached.length > MAX_FILES || !attached.every(isUpload)) throw new Error('Those attachments are not files.');
   const from = typeof client === 'string' ? client.slice(0, 64) : '';
   if (!text.trim() && !attached.length) {

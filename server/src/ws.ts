@@ -1,3 +1,4 @@
+import { MAX_MESSAGE_CHARS } from '../../shared/messageLimits.mts';
 import type { FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import type { ClientMessage, MessageDraft, ServerMessage, TerminalClientMessage, TerminalServerMessage } from '../../shared/protocol.ts';
@@ -7,12 +8,11 @@ import { bus, isEffort, isPermissionMode, openSession } from './sessions.ts';
 import type { LiveSession, Listener } from './sessions.ts';
 import { getTerminal, terminalBus } from './terminal.ts';
 import { usageBus } from './agents/bus.ts';
-import { notesBus } from './notes.ts';
+import { notes, prompts } from './notes.ts';
 import { draftsBus } from './drafts.ts';
 import { artifactsBus } from './artifacts.ts';
 import { isProvider } from './agents/registry.ts';
 
-const MAX_PROMPT_CHARS = 200_000;
 
 export function registerWs(app: FastifyInstance): void {
   const alive = new Map<WebSocket, boolean>();
@@ -39,12 +39,14 @@ export function registerWs(app: FastifyInstance): void {
     const data = JSON.stringify(msg);
     for (const socket of alive.keys()) if (socket.readyState === socket.OPEN) socket.send(data);
   };
-  notesBus.on('changed', () => broadcast({ t: 'notes_changed' }));
+  for (const { collection, events } of [notes, prompts]) {
+    events.on('changed', () => broadcast({ t: 'notes_changed', collection }));
+    events.on('saved', (path: string, modified: number) => broadcast({ t: 'note_saved', collection, path, modified }));
+  }
   artifactsBus.on('changed', (chatId: string, artifactId: string) => broadcast({ t: 'artifacts_changed', chatId, artifactId }));
   draftsBus.on('changed', (sessionId: string, draft: MessageDraft | null, client: string) =>
     broadcast({ t: 'message_draft', sessionId, draft, client }),
   );
-  notesBus.on('saved', (path: string, modified: number) => broadcast({ t: 'note_saved', path, modified }));
 
   terminalBus.on('changed', () => {
     const data = JSON.stringify({ t: 'terminals_changed' } satisfies ServerMessage);
@@ -114,7 +116,7 @@ export function registerWs(app: FastifyInstance): void {
         case 'prompt': {
           const text = typeof msg.text === 'string' ? msg.text.trim() : '';
           if (!text) return;
-          if (text.length > MAX_PROMPT_CHARS) throw new Error('That message is too long.');
+          if (text.length > MAX_MESSAGE_CHARS) throw new Error('That message is too long.');
           target(msg.sessionId).prompt(text);
           break;
         }

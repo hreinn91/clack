@@ -1,21 +1,12 @@
-import type { NoteContent, NoteNode } from '../../../shared/protocol';
+import type { NoteCollection, NoteContent, NoteNode } from '../../../shared/protocol';
 import { api, ApiError } from './api';
 import { within } from './format';
 
-// Notes are markdown files on the server, in data/notes. A note is named by
-// its path from there ("Project/Plan"); its sub-notes are under that path.
+// Notes and prompts are Markdown files, named by paths within their own tree.
 // The open note saves itself a moment after each change.
 
-const UNFOLDED_KEY = 'clack.notesUnfolded';
-const MODE_KEY = 'clack.noteMode';
-const LAST_KEY = 'clack.lastNote';
 /** How long after the last keystroke a note is saved. */
 const SAVE_DELAY = 600;
-
-/** The page's address for a note; '' for the notes overview. */
-export function noteHref(path: string): string {
-  return path ? `#/notes/${path.split('/').map(encodeURIComponent).join('/')}` : '#/notes';
-}
 
 /** The note a note is under; '' for one at the top. */
 export function parentOf(path: string): string {
@@ -58,17 +49,26 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-class NotesState {
+export class NotesState {
+  readonly collection: NoteCollection;
+  readonly item: 'note' | 'prompt';
+  readonly label: string;
+  readonly base: string;
+  readonly unfoldedKey: string;
+  readonly modeKey: string;
+  readonly lastKey: string;
+
   tree = $state<NoteNode[]>([]);
   loaded = $state(false);
+  loadError = $state('');
   /** Something that went wrong with the tree: creating, renaming, moving, deleting or exporting. */
   error = $state<string | null>(null);
   /** Which notes show their sub-notes in the sidebar, by path. Kept in this browser. */
-  unfolded = $state<Record<string, boolean>>(stored(UNFOLDED_KEY, {}));
+  unfolded = $state<Record<string, boolean>>({});
   /** Writing, or reading the note as it will look. Kept in this browser. */
-  mode = $state<'edit' | 'preview'>(stored<string>(MODE_KEY, 'edit') === 'preview' ? 'preview' : 'edit');
+  mode = $state<'edit' | 'preview'>('edit');
   /** The note opened last, for the rail to go back to. */
-  last = $state<string>(stored(LAST_KEY, ''));
+  last = $state<string>('');
 
   // ---- the open note ----
   /** The note the page is showing, or null on the overview. */
@@ -103,9 +103,27 @@ class NotesState {
   #openSeq = 0;
   #loadSeq = 0;
 
-  constructor() {
+  constructor(collection: NoteCollection) {
+    this.collection = collection;
+    this.item = collection === 'notes' ? 'note' : 'prompt';
+    this.label = collection === 'notes' ? 'Notes' : 'Prompt library';
+    this.base = `/api/${collection}`;
+    this.unfoldedKey = `clack.${collection}Unfolded`;
+    this.modeKey = `clack.${this.item}Mode`;
+    this.lastKey = collection === 'notes' ? 'clack.lastNote' : 'clack.lastPrompt';
+    this.unfolded = stored(this.unfoldedKey, {});
+    this.mode = stored<string>(this.modeKey, 'edit') === 'preview' ? 'preview' : 'edit';
+    this.last = stored(this.lastKey, '');
     // Closing the tab or reloading with a change not yet saved: it goes out anyway.
     window.addEventListener('pagehide', () => this.#saveNow());
+  }
+
+  href(path = ''): string {
+    return path ? `#/${this.collection}/${path.split('/').map(encodeURIComponent).join('/')}` : `#/${this.collection}`;
+  }
+
+  read(path: string): Promise<NoteContent> {
+    return api<NoteContent>(`${this.base}/content?path=${encodeURIComponent(path)}`);
   }
 
   find(path: string, nodes = this.tree): NoteNode | undefined {
@@ -118,8 +136,9 @@ class NotesState {
 
   async load(): Promise<void> {
     const seq = ++this.#loadSeq;
+    this.loadError = '';
     try {
-      const tree = await api<NoteNode[]>('/api/notes');
+      const tree = await api<NoteNode[]>(this.base);
       if (seq !== this.#loadSeq) return;
       this.tree = tree;
       this.loaded = true;
@@ -129,19 +148,19 @@ class NotesState {
         this.missing = true;
       }
     } catch (err) {
-      if (seq === this.#loadSeq) this.error = message(err);
+      if (seq === this.#loadSeq) this.loadError = message(err);
     }
   }
 
   setMode(mode: 'edit' | 'preview'): void {
     this.mode = mode;
-    store(MODE_KEY, mode);
+    store(this.modeKey, mode);
   }
 
   toggleFold(path: string, open = !this.unfolded[path]): void {
     if (open) this.unfolded[path] = true;
     else delete this.unfolded[path];
-    store(UNFOLDED_KEY, this.unfolded);
+    store(this.unfoldedKey, this.unfolded);
   }
 
   /** Unfolds every note above this one, so it can be seen in the sidebar. */
@@ -153,7 +172,7 @@ class NotesState {
         changed = true;
       }
     }
-    if (changed) store(UNFOLDED_KEY, this.unfolded);
+    if (changed) store(this.unfoldedKey, this.unfolded);
   }
 
   /** Opens a note on the page, after saving the one being left. null for the overview. */
@@ -167,13 +186,16 @@ class NotesState {
     this.missing = false;
     this.conflict = null;
     this.saveError = null;
-    if (!path) return;
+    if (!path) {
+      this.loading = false;
+      return;
+    }
     this.last = path;
-    store(LAST_KEY, path);
+    store(this.lastKey, path);
     this.reveal(path);
     this.loading = true;
     try {
-      const note = await api<NoteContent>(`/api/notes/content?path=${encodeURIComponent(path)}`);
+      const note = await this.read(path);
       if (seq !== this.#openSeq) return;
       this.note = note;
       this.text = note.text;
@@ -183,7 +205,7 @@ class NotesState {
         this.missing = true;
         if (this.last === path) {
           this.last = '';
-          store(LAST_KEY, '');
+          store(this.lastKey, '');
         }
       } else {
         this.saveError = message(err);
@@ -211,7 +233,7 @@ class NotesState {
     this.saving = true;
     this.#saving = (async () => {
       try {
-        const res = await fetch('/api/notes/content', {
+        const res = await fetch(`${this.base}/content`, {
           method: 'PUT',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ path: note.path, text, base: note.modified }),
@@ -221,7 +243,7 @@ class NotesState {
           if (this.note?.path === note.path) this.conflict = body.note;
           return;
         }
-        if (!res.ok || typeof body?.modified !== 'number') throw new ApiError(res.status, body?.error ?? 'The note could not be saved.');
+        if (!res.ok || typeof body?.modified !== 'number') throw new ApiError(res.status, body?.error ?? `The ${this.item} could not be saved.`);
         if (this.note?.path === note.path) this.note = { ...this.note, text, modified: body.modified };
         const node = this.find(note.path);
         if (node) node.modified = body.modified;
@@ -249,7 +271,7 @@ class NotesState {
   #saveNow(): void {
     const note = this.note;
     if (!note || !this.dirty || this.conflict) return;
-    void fetch('/api/notes/content', {
+    void fetch(`${this.base}/content`, {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ path: note.path, text: this.text, base: note.modified }),
@@ -266,7 +288,7 @@ class NotesState {
     }
     let newer: NoteContent;
     try {
-      newer = await api<NoteContent>(`/api/notes/content?path=${encodeURIComponent(path)}`);
+      newer = await this.read(path);
     } catch {
       return;
     }
@@ -302,11 +324,11 @@ class NotesState {
   async create(parent = '', title = 'Untitled'): Promise<void> {
     this.error = null;
     try {
-      const { path } = await api<{ path: string }>('/api/notes', { parent, title });
+      const { path } = await api<{ path: string }>(this.base, { parent, title });
       if (parent) this.toggleFold(parent, true);
       await this.load();
       this.focusTitle = path;
-      location.hash = noteHref(path);
+      location.hash = this.href(path);
     } catch (err) {
       this.error = message(err);
     }
@@ -341,7 +363,7 @@ class NotesState {
     try {
       // The open note may be the one moving, or under it: what it has waiting is saved where it is now.
       if (this.path && within(this.path, path)) await this.flush();
-      const { path: to } = await api<{ path: string }>('/api/notes', { path, ...change }, 'PATCH');
+      const { path: to } = await api<{ path: string }>(this.base, { path, ...change }, 'PATCH');
       if (to !== path) this.#moved(path, to);
       await this.load();
     } catch (err) {
@@ -357,16 +379,17 @@ class NotesState {
     const unfolded: Record<string, boolean> = {};
     for (const path of Object.keys(this.unfolded)) unfolded[follow(path)] = true;
     this.unfolded = unfolded;
-    store(UNFOLDED_KEY, unfolded);
+    store(this.unfoldedKey, unfolded);
     if (this.last && within(this.last, from)) {
       this.last = follow(this.last);
-      store(LAST_KEY, this.last);
+      store(this.lastKey, this.last);
     }
     if (this.path && within(this.path, from)) {
+      const wasOpen = location.hash === this.href(this.path);
       this.path = follow(this.path);
       if (this.note) this.note = { ...this.note, path: this.path, title: this.path.slice(this.path.lastIndexOf('/') + 1) };
       // The page's address follows too, without a step in the history; open() sees it is the same note.
-      location.replace(noteHref(this.path));
+      if (wasOpen) location.replace(this.href(this.path));
     }
   }
 
@@ -379,11 +402,11 @@ class NotesState {
       this.note = null;
     }
     try {
-      await api(`/api/notes?path=${encodeURIComponent(path)}`, undefined, 'DELETE');
-      if (showing) location.hash = noteHref(parentOf(path));
+      await api(`${this.base}?path=${encodeURIComponent(path)}`, undefined, 'DELETE');
+      if (showing && this.path && location.hash === this.href(this.path)) location.hash = this.href(parentOf(path));
       if (this.last && within(this.last, path)) {
         this.last = '';
-        store(LAST_KEY, '');
+        store(this.lastKey, '');
       }
       await this.load();
     } catch (err) {
@@ -404,16 +427,16 @@ class NotesState {
     this.error = null;
     if (this.path && within(this.path, path || this.path)) await this.flush();
     try {
-      const res = await fetch(`/api/notes/export?path=${encodeURIComponent(path)}&format=${zip ? 'zip' : 'md'}`);
+      const res = await fetch(`${this.base}/export?path=${encodeURIComponent(path)}&format=${zip ? 'zip' : 'md'}`);
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new ApiError(res.status, body?.error ?? 'The note could not be exported.');
+        throw new ApiError(res.status, body?.error ?? `The ${this.item} could not be exported.`);
       }
       const name = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get('content-disposition') ?? '')?.[1];
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = name ? decodeURIComponent(name) : zip ? 'notes.zip' : 'note.md';
+      link.download = name ? decodeURIComponent(name) : zip ? `${this.collection}.zip` : `${this.item}.md`;
       document.body.append(link);
       link.click();
       link.remove();
@@ -424,4 +447,6 @@ class NotesState {
   }
 }
 
-export const notes = new NotesState();
+export const notes = new NotesState('notes');
+export const prompts = new NotesState('prompts');
+export const libraries = { notes, prompts };

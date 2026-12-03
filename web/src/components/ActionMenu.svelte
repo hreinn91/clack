@@ -1,8 +1,17 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
+
   // A "more" button that opens a short list of things to do.
   type Action = { label: string; run: () => void; danger?: boolean };
 
-  let { label, actions, chrome = false }: { label: string; actions: Action[]; /** Drawn for the sidebar rather than the page. */ chrome?: boolean } = $props();
+  let { label, actions, chrome = false, icon, disabled = false }: {
+    label: string;
+    actions: Action[];
+    icon?: Snippet;
+    disabled?: boolean;
+    /** Drawn for the sidebar. */
+    chrome?: boolean;
+  } = $props();
 
   let open = $state(false);
   let trigger = $state<HTMLElement>();
@@ -54,10 +63,14 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <span class="wrap" class:chrome class:open {onkeydown}>
-  <button class="trigger" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} bind:this={trigger} onclick={toggle}>
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      <circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" />
-    </svg>
+  <button class="trigger" class:custom={!!icon} {disabled} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} bind:this={trigger} onclick={toggle}>
+    {#if icon}
+      {@render icon()}
+    {:else}
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+        <circle cx="3" cy="8" r="1.4" /><circle cx="8" cy="8" r="1.4" /><circle cx="13" cy="8" r="1.4" />
+      </svg>
+    {/if}
   </button>
   {#if open}
     <div class="menu" role="menu" style={place} bind:this={menu}>
@@ -69,6 +82,7 @@
             event.preventDefault();
             event.stopPropagation();
             open = false;
+            trigger?.focus();
             action.run();
           }}
         >
@@ -102,6 +116,14 @@
     background: var(--hover);
     color: var(--text);
   }
+
+  .trigger.custom {
+    border-radius: 50%;
+    background: var(--sunken);
+  }
+
+  .trigger.custom:hover:not(:disabled), .open .trigger.custom { background: var(--border); }
+  .trigger:disabled { opacity: 0.55; cursor: default; }
 
   .chrome .trigger {
     width: 22px;

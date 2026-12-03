@@ -8,6 +8,8 @@ export interface TextField {
   value(): string;
   /** Where the selection starts and ends (the same place when it is just the cursor). */
   selection(): { start: number; end: number };
+  /** Replace the selected range as a single, undoable edit. */
+  insert(text: string): void;
   focused(): boolean;
   focus(): void;
   /** Puts the cursor (or a selection) there, and the keyboard in the box. */
@@ -19,6 +21,13 @@ export function textareaField(area: HTMLTextAreaElement): TextField {
     element: area,
     value: () => area.value,
     selection: () => ({ start: area.selectionStart, end: area.selectionEnd }),
+    insert(text) {
+      area.focus();
+      if (!document.execCommand?.('insertText', false, text)) {
+        area.setRangeText(text, area.selectionStart, area.selectionEnd, 'end');
+        area.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    },
     focused: () => document.activeElement === area,
     focus: () => area.focus(),
     select(start, end = start) {

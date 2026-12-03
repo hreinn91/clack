@@ -1,9 +1,14 @@
 <script lang="ts">
-  import { noteHref, notes } from '../lib/notes.svelte';
+  import { libraries } from '../lib/notes.svelte';
   import { app } from '../lib/state.svelte';
   import { providerName } from '../lib/format';
   import Avatar from './Avatar.svelte';
   import ProviderMark from './ProviderMark.svelte';
+
+  let lastLibrary = $state(libraries.notes);
+  $effect(() => {
+    if (app.route.name === 'notes') lastLibrary = libraries[app.route.collection];
+  });
 
   let menuOpen = $state(false);
   let picker = $state<HTMLInputElement>();
@@ -74,7 +79,7 @@
     </a>
 
     <!-- Back to the note open last, as Home goes back to the latest chat. -->
-    <a class="item" class:active={section === 'notes'} href={noteHref(notes.last)} aria-current={section === 'notes' ? 'page' : undefined}>
+    <a class="item" class:active={section === 'notes'} href={lastLibrary.href(lastLibrary.last)} aria-current={section === 'notes' ? 'page' : undefined}>
       <span class="tile">
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <path d="M5 2.75h7.5l3 3V16a1.25 1.25 0 0 1-1.25 1.25H5A1.25 1.25 0 0 1 3.75 16V4A1.25 1.25 0 0 1 5 2.75z" />

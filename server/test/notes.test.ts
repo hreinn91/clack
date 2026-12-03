@@ -9,7 +9,7 @@ import { after, test } from 'node:test';
 const data = mkdtempSync(join(tmpdir(), 'clack-notes-'));
 process.env.CLACK_DATA_DIR = data;
 process.env.CLACK_TOKEN ??= 'test-token';
-const notes = await import('../src/notes.ts');
+const { notes, prompts } = await import('../src/notes.ts');
 const dir = join(data, 'notes');
 after(() => rmSync(data, { recursive: true, force: true }));
 
@@ -94,4 +94,18 @@ test('export: one note as .md, a note with its sub-notes or everything as .zip',
   const branchFile = join(data, 'branch.zip');
   writeFileSync(branchFile, branch.data);
   assert.deepEqual(execFileSync('unzip', ['-Z1', branchFile], { encoding: 'utf8' }).trim().split('\n').sort(), ['Inbox.md', 'Inbox/Later/Idea.md']);
+});
+
+test('identically named notes and prompts have independent trees, contents and exports', async () => {
+  const path = await notes.createNote('', 'Library test');
+  await notes.saveNote(path, 'Personal notes.', undefined);
+  assert.equal(await prompts.createNote('', path), path);
+  await prompts.createNote(path, 'Review');
+  await prompts.saveNote(path, 'Review the draft.', undefined);
+  assert.equal((await notes.readNote(path)).text, 'Personal notes.');
+  assert.equal((await prompts.listNotes())[0]?.children[0]?.path, 'Library test/Review');
+  assert.equal((await prompts.exportNotes('', true)).name, 'prompts.zip');
+  await prompts.deleteNote(path);
+  assert.deepEqual(await prompts.listNotes(), []);
+  assert.equal((await notes.readNote(path)).text, 'Personal notes.');
 });

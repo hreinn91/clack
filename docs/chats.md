@@ -35,6 +35,7 @@ data/
   stats/
     index.json            figures read from the agents' transcripts, for Stats (numbers only)
     turns.jsonl           how long each reply in Clack's chats took, and how it ended
+  prompts/                  reusable Markdown prompts, organised like notes
   notes/
     Project ideas.md      a note
     Project ideas/        the notes inside it
@@ -345,10 +346,15 @@ them. In the conversation, the mentions in your messages are links: a file opens
 the Files view, a folder shows its files there. An `@name` that is not a path (no `/`
 or `.` in it) is left as it is, and so is an email address.
 
+## Inserting a saved prompt
+
+Choose **+ → Insert a prompt**, search by title or parent, and select a result to
+preview it. **Insert prompt** places an editable copy in the message. You can combine
+prompts with your own text and file attachments. [Managing the prompt library](notes.md#prompt-library)
+
 ## Attaching files
 
-The **+** at the left of the message box attaches files to the next message: pictures,
-text documents, or anything else Claude should look at. Dropping files on the message
+Choose **+ → Attach files** in the message box to add pictures, text documents or other files. Dropping files on the message
 box or pasting a copied picture does the same. Each file is shown above the message
 until you send it, and can be taken off again with its ×.
 

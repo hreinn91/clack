@@ -312,6 +312,10 @@ export function createMarkdownEditor(parent: HTMLElement, options: MarkdownEdito
     element: view.contentDOM,
     value: () => view.state.doc.toString(),
     selection: () => ({ start: view.state.selection.main.from, end: view.state.selection.main.to }),
+    insert(text) {
+      view.dispatch(view.state.replaceSelection(text), { userEvent: 'input.paste', scrollIntoView: true });
+      view.focus();
+    },
     focused: () => view.hasFocus,
     focus: () => view.focus(),
     select(start, end = start) {

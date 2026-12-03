@@ -11,6 +11,7 @@
   import Login from './components/Login.svelte';
   import NewChat from './components/NewChat.svelte';
   import NoteDialogs from './components/NoteDialogs.svelte';
+  import { libraries } from './lib/notes.svelte';
   import Notes from './components/Notes.svelte';
   import Palette from './components/Palette.svelte';
   import Rail from './components/Rail.svelte';
@@ -236,7 +237,9 @@
       {:else if app.route.name === 'help'}
         <Help onmenu={() => (drawerOpen = true)} />
       {:else if app.route.name === 'notes'}
-        <Notes onmenu={() => (drawerOpen = true)} />
+        {#key app.route.collection}
+          <Notes notes={libraries[app.route.collection]} path={app.route.path} onmenu={() => (drawerOpen = true)} />
+        {/key}
       {:else if app.route.name === 'usage'}
         <Usage onmenu={() => (drawerOpen = true)} />
       {:else if app.route.name === 'tools'}
@@ -251,7 +254,7 @@
     {#if panelShown && phone}<div class="sheet"><ArtifactPanel /></div>{/if}
   </div>
   <ChatDialogs />
-  <NoteDialogs />
+  {#each Object.values(libraries) as library (library.collection)}<NoteDialogs notes={library} />{/each}
   {#if app.paletteOpen}<Palette />{/if}
 {/if}
 

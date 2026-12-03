@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { NoteNode } from '../../../shared/protocol';
   import { within } from '../lib/format';
-  import { countUnder, flatten, notes, parentOf } from '../lib/notes.svelte';
+  import { countUnder, flatten, type NotesState, parentOf } from '../lib/notes.svelte';
   import Modal from './Modal.svelte';
 
   // The questions a note can raise: whether to delete it, and where to move it.
 
+  let { notes }: { notes: NotesState } = $props();
   let busy = $state(false);
   let filter = $state('');
 
@@ -65,14 +66,14 @@
 {/snippet}
 
 {#if deleting}
-  <Modal title="Delete note" onclose={() => (notes.deleting = null)}>
+  <Modal title={`Delete ${notes.item}`} onclose={() => (notes.deleting = null)}>
     <form onsubmit={remove}>
       <h2>Delete “{deleting.title}”?</h2>
       <p>
         {#if under}
-          This note and the {under === 1 ? 'note' : `${under} notes`} inside it will be deleted for good.
+          This {notes.item} and the {under === 1 ? notes.item : `${under} ${notes.collection}`} inside it will be deleted for good.
         {:else}
-          This note will be deleted for good.
+          This {notes.item} will be deleted for good.
         {/if}
         It cannot be brought back.
       </p>
@@ -92,17 +93,17 @@
 {/if}
 
 {#if moving}
-  <Modal title="Move note" onclose={closeMove} top>
+  <Modal title={`Move ${notes.item}`} onclose={closeMove} top>
     <div class="move">
       <h2>Move “{moving.title}”</h2>
-      <p>Pick the note to put it inside. The notes inside it come along.</p>
-      <input type="search" placeholder="Find a note" aria-label="Find a note" bind:value={filter} />
+      <p>Choose a parent or the top level. The {notes.collection} inside it come along.</p>
+      <input type="search" placeholder={`Find a ${notes.item}`} aria-label={`Find a ${notes.item}`} bind:value={filter} />
       <ul>
         {#if !filter.trim()}{@render place('Top level', '', 0)}{/if}
         {#each places as { node, depth } (node.path)}
           {@render place(node.title, node.path, filter.trim() ? 0 : depth, node)}
         {/each}
-        {#if filter.trim() && !places.length}<li class="none">No note matches.</li>{/if}
+        {#if filter.trim() && !places.length}<li class="none">No {notes.item} matches.</li>{/if}
       </ul>
       <div class="actions">
         <button type="button" class="btn" onclick={closeMove}>Cancel</button>

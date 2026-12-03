@@ -18,6 +18,7 @@ import type {
   LogPage,
   Me,
   ModelOption,
+  NoteCollection,
   Pairing,
   Provider,
   ProviderModels,
@@ -36,7 +37,7 @@ import { api, ApiError } from './api';
 import { authorName, isOutside, within, withEffort } from './format';
 import { drafts } from './drafts.svelte';
 import { artifacts } from './artifacts.svelte';
-import { notes } from './notes.svelte';
+import { libraries } from './notes.svelte';
 
 export type Route =
   | { name: 'new'; folder?: string; elsewhere?: boolean }
@@ -52,7 +53,7 @@ export type Route =
   /** The Artifacts page, on one artifact when one is picked. */
   | { name: 'artifacts'; chatId?: string; id?: string }
   /** A note, by its path; '' for the notes overview. */
-  | { name: 'notes'; path: string };
+  | { name: 'notes'; collection: NoteCollection; path: string };
 
 /** A link to a file in a chat's folder (see chatFiles.link), waiting for the chat to open. */
 export type FileLink = { chat: string; path: string; lines?: { from: number; to: number } };
@@ -90,11 +91,11 @@ function parseRoute(): Route {
   if (location.hash === '#/stats') return { name: 'stats' };
   const artifact = location.hash.match(/^#\/artifacts(?:\/([0-9a-f-]{36})\/([a-z0-9-]+))?$/i);
   if (artifact) return artifact[1] ? { name: 'artifacts', chatId: artifact[1].toLowerCase(), id: artifact[2]! } : { name: 'artifacts' };
-  const note = location.hash.match(/^#\/notes(?:\/(.*))?$/);
+  const note = location.hash.match(/^#\/(notes|prompts)(?:\/(.*))?$/);
   if (note) {
-    const parts = (note[1] ?? '').split('/').map(safeDecode);
+    const parts = (note[2] ?? '').split('/').map(safeDecode);
     const plain = parts.every((part) => part !== '' && !part.startsWith('.') && !part.includes('\\'));
-    return { name: 'notes', path: note[1] && plain ? parts.join('/') : '' };
+    return { name: 'notes', collection: note[1] === 'prompts' ? 'prompts' : 'notes', path: note[2] && plain ? parts.join('/') : '' };
   }
   // The new-chat page, opened on picking a folder anywhere on this computer.
   if (location.hash === '#/new-elsewhere') return { name: 'new', elsewhere: true };
@@ -867,7 +868,7 @@ class AppState {
       if (this.#watchingLogs) void this.watchLogs(true);
       void this.loadSessions();
       // Notes may have changed in another browser while this one was away.
-      if (notes.loaded) void notes.load();
+      for (const library of Object.values(libraries)) if (library.loaded) void library.load();
       // So may the unsent messages; and any typed here while the server was away go out now.
       void drafts.resync();
       void artifacts.load();
@@ -973,10 +974,10 @@ class AppState {
         void artifacts.load();
         break;
       case 'notes_changed':
-        void notes.load();
+        void libraries[msg.collection ?? 'notes'].load();
         break;
       case 'note_saved':
-        void notes.onSaved(msg.path, msg.modified);
+        void libraries[msg.collection ?? 'notes'].onSaved(msg.path, msg.modified);
         break;
       case 'usage':
         this.usages[msg.usage.provider] = msg.usage;
