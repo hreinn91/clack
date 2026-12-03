@@ -232,6 +232,10 @@
           into it. They are saved in the chat's folder.
         </li>
         <li>
+          <strong>A taller message box.</strong> The message box grows with what you type. Drag its top edge to make it taller
+          or shorter; it keeps that height until you double-click the edge, which lets it fit the text again.
+        </li>
+        <li>
           <strong>Notes.</strong> <a href="#/notes">Notes</a> in the rail holds markdown notes, kept as <code>.md</code> files in
           <code>data/notes</code>. Put a note inside another with <strong>+</strong> on its row or by dragging it there;
           copy one with the copy button, and export a note as <code>.md</code> or a whole branch (or everything) as

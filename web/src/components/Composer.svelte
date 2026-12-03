@@ -280,23 +280,80 @@
     }
   }
 
-  /** The tallest the box grows before it scrolls, in CSS pixels. */
+  /** The tallest the box grows by itself before it scrolls, in CSS pixels. */
   const MAX_HEIGHT = 240;
+  /** Dragged taller, the box still leaves this much of the conversation in sight. */
+  const KEEP_IN_VIEW = 120;
+  /** How much an arrow key on the box's top edge makes it taller or shorter. */
+  const STEP = 24;
+  const HEIGHT_KEY = 'clack.composerHeight';
+
+  let composer = $state<HTMLElement>();
+  /** The height the box was dragged to (kept in this browser), or null while it fits the text by itself. */
+  let chosen = $state<number | null>(savedHeight());
+  let resizing = $state(false);
+  /** The box's height and how far it can be dragged, for the edge's screen-reader values. */
+  let size = $state({ now: 0, min: 0, max: 0 });
+
+  function savedHeight(): number | null {
+    try {
+      const height = Number(localStorage.getItem(HEIGHT_KEY));
+      return Number.isFinite(height) && height > 0 ? height : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveHeight() {
+    try {
+      if (chosen === null) localStorage.removeItem(HEIGHT_KEY);
+      else localStorage.setItem(HEIGHT_KEY, String(chosen));
+    } catch {
+      // Not remembered this time; the box still keeps its height while the page is open.
+    }
+  }
+
+  /** From the starting two lines to as tall as leaves some of the conversation in sight. */
+  function bounds(): { min: number; max: number } {
+    if (!area || !composer) return { min: 0, max: MAX_HEIGHT };
+    const min = parseFloat(getComputedStyle(area).minHeight) || 0;
+    const room = composer.parentElement?.clientHeight ?? window.innerHeight;
+    const around = composer.offsetHeight - area.offsetHeight;
+    return { min, max: Math.max(min, Math.floor(room - around - KEEP_IN_VIEW)) };
+  }
 
   /**
    * Grows the box with the text, up to a point. Empty, it keeps the height its
    * style gives it (two lines), whatever the placeholder would wrap to. It
    * only scrolls once the text is longer than the box can grow, so no
    * scrollbar shows from a fraction of a pixel lost to rounding at some zoom
-   * levels.
+   * levels. Dragged to a height, it keeps that one whatever the text.
    */
   function fit() {
     if (!area) return;
-    if (!text) {
+    const { min, max } = bounds();
+    if (chosen !== null) {
+      area.style.height = `${Math.round(Math.min(Math.max(chosen, min), max))}px`;
+      area.style.overflowY = area.scrollHeight > area.clientHeight + 1 ? 'auto' : 'hidden';
+    } else if (!text) {
       area.style.height = '';
       area.style.overflowY = 'hidden';
-      return;
+    } else {
+      // Measuring lets the box fall back to its starting height for an instant.
+      // The room it takes is held meanwhile: otherwise the conversation above
+      // gets that room for the instant, and a browser may scroll it to fit (the
+      // desktop app's and Safari's do) and leave it there once the box grows
+      // back, with the conversation's last lines out of sight under the box.
+      const hold = composer;
+      if (hold) hold.style.height = `${hold.offsetHeight}px`;
+      measure();
+      if (hold) hold.style.height = '';
     }
+    size = { now: area.offsetHeight, min, max };
+  }
+
+  function measure() {
+    if (!area) return;
     // Text that fits in the starting height leaves it as it is.
     area.style.height = '';
     if (area.scrollHeight <= area.clientHeight) {
@@ -312,14 +369,60 @@
 
   $effect(() => {
     text;
+    chosen;
     fit();
   });
+
+  // The box's top edge: drag it to make the box taller or shorter.
+  let grabbedAt = 0;
+  let grabbedHeight = 0;
+
+  function setHeight(height: number) {
+    const { min, max } = bounds();
+    chosen = Math.round(Math.min(Math.max(height, min), max));
+  }
+
+  function startResize(event: PointerEvent) {
+    if (event.button !== 0 || !area) return;
+    event.preventDefault();
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    grabbedAt = event.clientY;
+    grabbedHeight = area.offsetHeight;
+    resizing = true;
+  }
+
+  function resize(event: PointerEvent) {
+    if (resizing) setHeight(grabbedHeight + grabbedAt - event.clientY);
+  }
+
+  function endResize() {
+    if (!resizing) return;
+    resizing = false;
+    saveHeight();
+  }
+
+  /** Back to fitting the text by itself. */
+  function resetHeight() {
+    chosen = null;
+    saveHeight();
+  }
+
+  function resizeKey(event: KeyboardEvent) {
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      setHeight((area?.offsetHeight ?? 0) + (event.key === 'ArrowUp' ? STEP : -STEP));
+      saveHeight();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      resetHeight();
+    }
+  }
 </script>
 
 <!-- Zooming the page resizes the window too: the text may wrap differently, so the box is measured again. -->
 <svelte:window onresize={fit} />
 
-<div class="composer">
+<div class="composer" class:resizing bind:this={composer}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     class="box"
@@ -332,6 +435,27 @@
     ondragleave={() => (dropping = false)}
     {ondrop}
   >
+    <!-- The box's top edge: drag it to make the box taller or shorter, double-click to let it fit the text again. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="edge"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Message box height"
+      aria-valuemin={Math.round(size.min)}
+      aria-valuemax={Math.round(size.max)}
+      aria-valuenow={Math.round(size.now)}
+      title={chosen === null
+        ? 'Drag to make the message box taller or shorter.'
+        : 'Drag to make the message box taller or shorter. Double-click to let it fit the text again.'}
+      tabindex="0"
+      onpointerdown={startResize}
+      onpointermove={resize}
+      onpointerup={endResize}
+      onpointercancel={endResize}
+      ondblclick={resetHeight}
+      onkeydown={resizeKey}
+    ></div>
     {#if attached.length || uploading}
       <ul class="attached" aria-label="Attached files">
         {#each attached as file, index (file.path)}
@@ -457,6 +581,12 @@
     padding: 4px 20px calc(18px + env(safe-area-inset-bottom));
   }
 
+  /* While the box is dragged, its edge keeps up with the pointer and nothing gets selected. */
+  .composer.resizing {
+    cursor: ns-resize;
+    user-select: none;
+  }
+
   .box {
     position: relative;
     display: grid;
@@ -475,6 +605,48 @@
   .box.dropping {
     border-color: var(--link);
     box-shadow: 0 0 0 2px var(--link);
+  }
+
+  /* The top edge, a strip across the box's border to grab, with a handle in the
+     middle that shows when the pointer is over the message box. */
+  .edge {
+    position: absolute;
+    top: -7px;
+    left: 12px;
+    right: 12px;
+    z-index: 2;
+    height: 13px;
+    cursor: ns-resize;
+    touch-action: none;
+  }
+
+  .edge::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    width: 36px;
+    height: 5px;
+    margin-left: -18px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    opacity: 0;
+    transition: opacity 0.12s, background 0.12s;
+  }
+
+  .composer:hover .edge::after {
+    opacity: 1;
+  }
+
+  .edge:hover::after,
+  .edge:focus-visible::after,
+  .resizing .edge::after {
+    opacity: 1;
+    background: var(--link);
+  }
+
+  .edge:focus-visible {
+    outline: none;
   }
 
   .attached {
@@ -665,6 +837,19 @@
   .stop {
     background: var(--danger-soft);
     color: var(--danger);
+  }
+
+  /* On a touch screen nothing hovers: the handle always shows, with more room to grab it. */
+  @media (pointer: coarse) {
+    .edge {
+      top: -11px;
+      height: 21px;
+    }
+
+    .edge::after {
+      top: 8px;
+      opacity: 1;
+    }
   }
 
   @media (max-width: 820px) {

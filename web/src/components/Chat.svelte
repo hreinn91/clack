@@ -47,6 +47,8 @@
   let thread = $state<HTMLElement>();
   // Follow new output only while the reader is already at the bottom.
   let follow = true;
+  /** How far the view is from the end of the conversation, as of the last scroll or resize. */
+  let fromEnd = 0;
 
   // The sidebar's title is the freshest one, so the two never disagree.
   const title = $derived(
@@ -197,7 +199,8 @@
 
   function onscroll() {
     if (!scroller) return;
-    follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    fromEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+    follow = fromEnd < 80;
   }
 
   $effect(() => {
@@ -205,14 +208,21 @@
     follow = true;
   });
 
-  // Whenever the conversation grows or the view shrinks (a phone keyboard
-  // opening, say), keep the newest output in sight.
+  // Whenever the conversation grows or the view shrinks (the message box
+  // growing as it is typed in or dragged taller, a phone keyboard opening),
+  // keep the newest output in sight. Scrolled up, the view keeps its bottom
+  // edge where it was instead, so the lines just above the message box stay
+  // in sight rather than going under it.
   $effect(() => {
     const view = scroller;
     const content = thread;
     if (!view || !content) return;
+    let height = view.clientHeight;
     const observer = new ResizeObserver(() => {
       if (follow) view.scrollTop = view.scrollHeight;
+      else if (view.clientHeight !== height) view.scrollTop = view.scrollHeight - view.clientHeight - fromEnd;
+      height = view.clientHeight;
+      fromEnd = view.scrollHeight - view.scrollTop - view.clientHeight;
     });
     observer.observe(view);
     observer.observe(content);

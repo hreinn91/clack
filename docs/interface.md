@@ -42,7 +42,14 @@ The window has these parts:
   clearing or sending it there clears it everywhere. A new chat whose first message is
   not sent yet stays too: once something is typed in it, it is in the sidebar as **New
   chat** (or the name you give it) to come back to, also after a restart. A new chat
-  left without a word typed is not kept. Beside the send button, where the
+  left without a word typed is not kept. The box grows with what you type, up to about
+  ten lines. Drag its top edge (a handle shows there when the pointer is over the box,
+  and always on a touch screen) to make it taller or shorter: it then keeps that height
+  whatever you type, and longer text scrolls inside it. Double-click the edge to let it
+  fit the text again; from the keyboard, Tab to the edge, use the up and down arrows,
+  and Enter to let it fit again. The height is remembered in this browser. The box never
+  covers the conversation: at the bottom, the newest lines stay in sight above it as it
+  grows; scrolled up, the lines just above it stay where they are. Beside the send button, where the
   chat works is written like a shell prompt: the folder (deep ones shortened to their last two parts) and, when the folder
   is in a git repository, `on` and the branch, with a `*` when something is not
   committed. Clack detects repositories under `data/sessions` and in added project folders. Click it to [change the folder](chats.md#managing-chats).
