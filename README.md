@@ -12,6 +12,7 @@ from your browser, phone or desktop app while the agents run on your server.
 - Browse and read the files in a chat's folder, with each file's changes a tab away; pick lines to link to them or mention them in your message. [Files](docs/chats.md#files)
 - Follow a live plan from your phone, answer questions and approve the next step. [Plans and progress](docs/chats.md#context-background-work-plans-and-changes)
 - Read each reply as a short checklist of steps with the details folded, or switch to the raw view. [Steps and Raw](docs/chats.md#steps-and-raw)
+- Write messages with Markdown formatted as you type, the signs showing only on the line you are editing; make the message box as tall as you like. [The interface](docs/interface.md)
 - Set several chats going and see which are working, which need you and which have a reply to read. [The Active list](docs/chats.md#the-active-list)
 - Keep Markdown notes beside your chats and export them individually or together. [Notes](docs/notes.md)
 - Get pages, small apps, documents and diagrams as artifacts beside the chat, with every version kept. [Artifacts](docs/artifacts.md)

@@ -49,7 +49,17 @@ The window has these parts:
   fit the text again; from the keyboard, Tab to the edge, use the up and down arrows,
   and Enter to let it fit again. The height is remembered in this browser. The box never
   covers the conversation: at the bottom, the newest lines stay in sight above it as it
-  grows; scrolled up, the lines just above it stay where they are. Beside the send button, where the
+  grows; scrolled up, the lines just above it stay where they are. The **⋮** after the
+  effort menu holds two settings, both kept in this browser: how replies are shown
+  (**Steps** or **Raw**, see [Steps and Raw](chats.md#steps-and-raw)), and whether the
+  message box is **Plain text** or **Markdown** (⌘E / Ctrl+E switches too). With Markdown,
+  what you type is formatted as you write: headings larger, bold and italics, inline code
+  and code blocks in the code font, quotes, and list dashes as bullets. The Markdown signs
+  (`##`, `**`, backticks, a link's address) are hidden except on the line you are editing,
+  where they show so you can change them; the message sent is exactly the Markdown typed.
+  Tables stay as text, in the code font. Enter on a list item (Shift+Enter on a computer,
+  where Enter sends) starts the next one, and Enter on an empty item ends the list;
+  ⌘B / Ctrl+B and ⌘I / Ctrl+I make the selection bold or italic. Beside the send button, where the
   chat works is written like a shell prompt: the folder (deep ones shortened to their last two parts) and, when the folder
   is in a git repository, `on` and the branch, with a `*` when something is not
   committed. Clack detects repositories under `data/sessions` and in added project folders. Click it to [change the folder](chats.md#managing-chats).

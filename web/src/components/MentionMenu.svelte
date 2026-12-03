@@ -10,17 +10,19 @@
   import { api } from '../lib/api';
   import { highlight } from '../lib/fuzzy';
   import { insertMention, mentionAt, mentionEntries, suggest, type MentionEntry, type MentionMatch, type MentionQuery } from '../lib/mentions';
+  import type { TextField } from '../lib/textField';
 
   // Typing @ in the message box lists the files and folders of the chat's
   // folder; the arrows and Enter (or a click) put one in the message as @path.
   // Claude Code reads a mentioned file and sends it along with the message.
 
   let {
-    area,
+    field,
     chatId,
     onpick,
   }: {
-    area: HTMLTextAreaElement | undefined;
+    /** The message box: the plain text box or the Markdown editor. */
+    field: TextField | undefined;
     chatId: string | null;
     /** The message with the mention in it, and where the cursor goes. */
     onpick: (text: string, caret: number) => void;
@@ -56,24 +58,31 @@
 
   /** Where the cursor is now: typing an @ there or not. */
   function look() {
-    const box = area;
-    if (!box || box.selectionStart !== box.selectionEnd || document.activeElement !== box) {
+    const box = field;
+    const selection = box?.selection();
+    if (!box || !selection || selection.start !== selection.end || !box.focused()) {
       at = null;
       return;
     }
-    const next = mentionAt(box.value, box.selectionStart);
+    const next = mentionAt(box.value(), selection.start);
     if (next?.start !== at?.start || next?.query !== at?.query) active = 0;
     if (next && next.start !== dismissed) dismissed = -1;
     at = next;
     if (next && chatId) void load(chatId);
   }
 
+  /** The text or the cursor changed in a way the box's own events may not show (the Markdown editor says so). */
+  export function refresh() {
+    queueMicrotask(look);
+  }
+
   // The list follows the cursor: typing, clicking and moving through the text.
   $effect(() => {
-    const box = area;
+    const box = field?.element;
     if (!box) return;
     const later = () => queueMicrotask(look);
-    const away = () => (at = null);
+    // Later too: the box loses the focus when it is taken away (switching to or from Markdown), in the middle of an update.
+    const away = () => queueMicrotask(() => (at = null));
     for (const name of ['input', 'click', 'keyup', 'focus']) box.addEventListener(name, later);
     box.addEventListener('blur', away);
     return () => {
@@ -92,7 +101,7 @@
 
   // The message box says it has a list, and which entry is the one Enter would take.
   $effect(() => {
-    const box = area;
+    const box = field?.element;
     if (!box) return;
     box.setAttribute('aria-autocomplete', 'list');
     box.setAttribute('aria-expanded', String(open));
@@ -103,13 +112,12 @@
   });
 
   async function pick(entry: MentionEntry) {
-    const box = area;
+    const box = field;
     if (!box || !at) return;
-    const next = insertMention(box.value, at, box.selectionStart, entry);
+    const next = insertMention(box.value(), at, box.selection().start, entry);
     onpick(next.text, next.caret);
     await tick();
-    box.focus();
-    box.setSelectionRange(next.caret, next.caret);
+    box.select(next.caret);
     look();
   }
 

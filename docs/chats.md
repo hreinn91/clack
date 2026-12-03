@@ -179,8 +179,8 @@ next message, is remembered for that chat, and becomes the starting point for ne
 
 ## Steps and Raw
 
-The menu right of the effort menu sets how the agent's replies are shown, in every chat.
-It is kept in the browser, and new browsers start in **Steps**.
+The **⋮** right of the effort menu sets how the agent's replies are shown, in every chat
+(under **Replies**). It is kept in the browser, and new browsers start in **Steps**.
 
 - **Steps** shows each reply as a short checklist of the work, then the answer in full.
   Each step folds away what was done for it (the tool calls, the thinking, the text the

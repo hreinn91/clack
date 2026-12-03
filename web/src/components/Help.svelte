@@ -54,7 +54,7 @@
     { keys: ['Enter'], what: 'Send the message (on a phone, Enter adds a line and the button sends)' },
     { keys: [shift, 'Enter'], what: 'New line in the message' },
     { keys: ['↑', '↓'], what: 'In an empty message box: step through what you sent earlier in the chat' },
-    { keys: [mod, 'E'], what: 'In a note: switch between writing and the preview' },
+    { keys: [mod, 'E'], what: 'In a note: switch between writing and the preview. In the message box: Markdown on or off' },
     { keys: [mod, 'S'], what: 'In a note: save now (notes also save themselves as you type)' },
     { keys: [mod, 'B'], what: `In a note: make the selection bold (${mod} I makes it italic)` },
     { keys: ['Esc'], what: "Close a menu, card or dialog; in the sidebar's search field, clear it" },
@@ -204,8 +204,8 @@
           copy a <strong>Link</strong> to them.
         </li>
         <li>
-          <strong>Steps or Raw.</strong> The menu after the effort menu shows replies as a checklist of steps, with each step's
-          tool calls folded under it and the answer in full, or raw, everything as it happened.
+          <strong>Steps or Raw.</strong> The <strong>⋮</strong> after the effort menu shows replies as a checklist of steps, with
+          each step's tool calls folded under it and the answer in full, or raw, everything as it happened.
         </li>
         <li>
           <strong>Artifacts.</strong> Ask for a page, a small app, a document or a diagram to keep, and the agent makes it as
@@ -234,6 +234,12 @@
         <li>
           <strong>A taller message box.</strong> The message box grows with what you type. Drag its top edge to make it taller
           or shorter; it keeps that height until you double-click the edge, which lets it fit the text again.
+        </li>
+        <li>
+          <strong>Markdown in the message box.</strong> Pick <strong>Markdown</strong> in the <strong>⋮</strong> after the
+          effort menu (or press {mac ? '⌘E' : 'Ctrl+E'}) and what you type is formatted as you write: headings, bold, lists,
+          code. The signs (<code>##</code>, <code>**</code>, backticks) show only on the line you are editing; what is sent is
+          the Markdown as typed. Enter on a list item starts the next one.
         </li>
         <li>
           <strong>Notes.</strong> <a href="#/notes">Notes</a> in the rail holds markdown notes, kept as <code>.md</code> files in
