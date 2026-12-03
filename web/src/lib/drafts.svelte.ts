@@ -1,4 +1,4 @@
-import type { MessageDraft, Upload } from '../../../shared/protocol';
+import type { MessageDraft, PasteRange, Upload } from '../../../shared/protocol';
 import { api } from './api';
 
 // What was typed in each chat's message box and not sent yet. The server
@@ -19,7 +19,7 @@ class DraftsState {
 
   #timers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Drafts changed here and not yet sent to the server, by chat id. */
-  #waiting = new Map<string, { text: string; attached: Upload[] }>();
+  #waiting = new Map<string, Omit<MessageDraft, 'at'>>();
 
   constructor() {
     // Closing the tab or reloading right after typing: what is waiting goes out anyway.
@@ -48,13 +48,14 @@ class DraftsState {
   }
 
   /** The message box of a chat changed. Saved a moment later; an emptied box at once. */
-  set(chatId: string, text: string, attached: Upload[]): void {
+  set(chatId: string, text: string, attached: Upload[], pastes: PasteRange[] = []): void {
     const current = this.all[chatId];
     const empty = !text.trim() && !attached.length;
-    if (empty ? !current : current && current.text === text && sameFiles(current.attached, attached)) return;
+    if (empty ? !current : current && current.text === text && sameFiles(current.attached, attached) && samePastes(current.pastes, pastes)) return;
+    const draft = { text, attached: attached.map((file) => ({ ...file })), ...(pastes.length ? { pastes } : {}) };
     if (empty) delete this.all[chatId];
-    else this.all[chatId] = { text, attached: attached.map((file) => ({ ...file })), at: Date.now() };
-    this.#waiting.set(chatId, { text, attached: attached.map((file) => ({ ...file })) });
+    else this.all[chatId] = { ...draft, at: Date.now() };
+    this.#waiting.set(chatId, draft);
     clearTimeout(this.#timers.get(chatId));
     // A sent message empties the box: that is saved straight away, so a reload cannot bring the message back.
     if (empty) this.#send(chatId);
@@ -94,6 +95,10 @@ class DraftsState {
     if (draft) this.all[chatId] = draft;
     else delete this.all[chatId];
   }
+}
+
+export function samePastes(a: readonly PasteRange[] = [], b: readonly PasteRange[] = []): boolean {
+  return a.length === b.length && a.every((r, i) => r.from === b[i].from && r.to === b[i].to);
 }
 
 function sameFiles(a: Upload[], b: Upload[]): boolean {

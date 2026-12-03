@@ -2,7 +2,7 @@ import { MAX_MESSAGE_CHARS } from '../../shared/messageLimits.mts';
 import { EventEmitter } from 'node:events';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { rename, writeFile } from 'node:fs/promises';
-import type { MessageDraft, Upload } from '../../shared/protocol.ts';
+import type { MessageDraft, PasteRange, Upload } from '../../shared/protocol.ts';
 import { config } from './config.ts';
 
 // What was typed in a chat's message box and not sent yet, with the files
@@ -77,6 +77,21 @@ function isUpload(value: unknown): value is Upload {
   );
 }
 
+/** Only presentation metadata. A stale or invalid range must never prevent saving the text. */
+function pasteRanges(value: unknown, length: number): PasteRange[] {
+  const ranges: PasteRange[] = [];
+  if (Array.isArray(value)) {
+    let end = 0;
+    for (const range of value) {
+      if (!range || !Number.isInteger(range.from) || !Number.isInteger(range.to) ||
+          range.from < end || range.to <= range.from || range.to > length) continue;
+      ranges.push({ from: range.from, to: range.to });
+      end = range.to;
+    }
+  }
+  return ranges;
+}
+
 /**
  * Saves a chat's draft; an empty one (no text, no files) is forgotten.
  * `client` names the browser tab it came from, so that tab can tell its own
@@ -84,7 +99,7 @@ function isUpload(value: unknown): value is Upload {
  */
 export function saveDraft(sessionId: string, body: unknown, client: unknown): MessageDraft | null {
   if (!CHAT_ID.test(sessionId)) throw new Error('That is not a chat.');
-  const { text, attached } = (body ?? {}) as { text?: unknown; attached?: unknown };
+  const { text, attached, pastes } = (body ?? {}) as { text?: unknown; attached?: unknown; pastes?: unknown };
   if (typeof text !== 'string') throw new Error('A draft is text.');
   if (text.length > MAX_MESSAGE_CHARS) throw new Error('That draft is too long.');
   if (!Array.isArray(attached) || attached.length > MAX_FILES || !attached.every(isUpload)) throw new Error('Those attachments are not files.');
@@ -96,7 +111,9 @@ export function saveDraft(sessionId: string, body: unknown, client: unknown): Me
     draftsBus.emit('changed', sessionId, null, from);
     return null;
   }
+  const folded = pasteRanges(pastes, text.length);
   const draft: MessageDraft = {
+    ...(folded.length ? { pastes: folded } : {}),
     text,
     attached: attached.map(({ name, path, size }) => ({ name, path, size })),
     at: Date.now(),

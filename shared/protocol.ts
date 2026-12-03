@@ -539,7 +539,10 @@ export type FilePreview = {
 export type Upload = { name: string; path: string; size: number };
 
 /** What was typed in a chat's message box and not sent yet, with its attachments. `at`: when it was saved. */
-export type MessageDraft = { text: string; attached: Upload[]; at: number };
+export type MessageDraft = { text: string; attached: Upload[]; pastes?: PasteRange[]; at: number };
+
+/** A folded clipboard insertion in the full draft text, in UTF-16 offsets. */
+export type PasteRange = { from: number; to: number };
 
 /** A shell running on the server. `cwd` is where it was started, relative to the data directory. */
 export type TerminalInfo = { id: string; title: string; cwd: string; created: number };

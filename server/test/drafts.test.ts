@@ -45,3 +45,15 @@ test('a deleted chat takes its draft with it', () => {
   assert.equal(listDrafts()[chat], undefined);
   assert.ok(existsSync(join(data, 'drafts.json')));
 });
+
+test('folded pastes round-trip with the full draft and stale ranges cannot hide other text', () => {
+  const text = 'before one\ntwo\nthree\nfour after';
+  const range = { from: 7, to: text.indexOf(' after') };
+  const draft = saveDraft(chat, { text, attached: [], pastes: [range, range, null, { from: -1, to: 5 }, { from: 30, to: 999 }] }, '');
+  assert.deepEqual(draft?.pastes, [range]);
+  flushDrafts();
+  const saved = JSON.parse(readFileSync(join(data, 'drafts.json'), 'utf8'))[chat];
+  assert.equal(saved.text, text);
+  assert.deepEqual(saved.pastes, [range]);
+  assert.equal(saveDraft(chat, { text, attached: [], pastes: [] }, '')?.pastes, undefined);
+});

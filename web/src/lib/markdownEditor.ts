@@ -1,4 +1,4 @@
-import { Compartment, EditorSelection, EditorState, Prec, Transaction, type Range } from '@codemirror/state';
+import { Annotation, Compartment, EditorSelection, EditorState, Prec, Transaction, type Range } from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -9,17 +9,17 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import { HighlightStyle, Language, LanguageSupport, defineLanguageFacet, ensureSyntaxTree, syntaxHighlighting, syntaxTree } from '@codemirror/language';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { foldEffect, foldedRanges, unfoldEffect, HighlightStyle, Language, LanguageSupport, defineLanguageFacet, ensureSyntaxTree, syntaxHighlighting, syntaxTree } from '@codemirror/language';
+import { defaultKeymap, history, historyKeymap, insertNewline, standardKeymap } from '@codemirror/commands';
 import { GFM, parser } from '@lezer/markdown';
 import { tags } from '@lezer/highlight';
+import { pasteRanges, pastedText } from './pastedText';
+import { samePastes } from './drafts.svelte';
+import type { PasteRange } from '../../../shared/protocol';
 import type { TextField } from './textField';
 
-// The message box with Markdown switched on: what is typed is formatted as
-// it goes (headings, bold, code, quotes, lists), and the Markdown signs are
-// hidden except on the line being edited, where they show so they can be
-// changed. The text itself stays exactly the Markdown typed: that is what is
-// sent. Loaded only once Markdown is switched on.
+// Both composer modes use the same text document, selection, undo history and
+// folded pastes. Markdown mode adds formatting and list-aware editing commands.
 
 const markdown = new LanguageSupport(new Language(defineLanguageFacet(), parser.configure(GFM), [], 'markdown'));
 
@@ -228,12 +228,15 @@ function wrap(sign: string) {
   };
 }
 
+const fromDraft = Annotation.define<boolean>();
+
 export type MarkdownEditorOptions = {
+  markdown: boolean;
   text: string;
   placeholder: string;
   disabled: boolean;
   /** Every change to the text; `typed` when it was typed or pasted here, not replaced from outside. */
-  onchange: (text: string, typed: boolean) => void;
+  onchange: (text: string, pastes: PasteRange[], typed: boolean) => void;
   /** Each key first goes to the message box's own handling (sending, the @ list, earlier messages); one it uses goes no further. */
   onkeydown: (event: KeyboardEvent) => void;
   onpaste: (event: ClipboardEvent) => void;
@@ -243,18 +246,35 @@ export type MarkdownEditorOptions = {
 
 export type MarkdownEditor = {
   field: TextField;
-  text(): string;
   /** Replaced from outside (another chat's draft, an earlier message, a mention): not a step to undo. */
-  setText(text: string): void;
+  setDraft(text: string, pastes: PasteRange[]): void;
+  setMarkdown(on: boolean): void;
   setPlaceholder(text: string): void;
   setDisabled(disabled: boolean): void;
   destroy(): void;
 };
 
 export function createMarkdownEditor(parent: HTMLElement, options: MarkdownEditorOptions): MarkdownEditor {
+  const formatting = new Compartment();
   const hint = new Compartment();
   const editable = new Compartment();
   const editableIf = (on: boolean) => [EditorView.editable.of(on), EditorState.readOnly.of(!on)];
+
+  function mode(on: boolean) {
+    if (!on) return keymap.of([
+      { key: 'Enter', run: insertNewline, shift: insertNewline },
+      ...standardKeymap,
+    ]);
+    return [
+      markdown, syntaxHighlighting(highlight), livePreview,
+      keymap.of([
+        { key: 'Enter', run: newline, shift: newline },
+        { key: 'Mod-b', run: wrap('**') },
+        { key: 'Mod-i', run: wrap('*') },
+        ...defaultKeymap,
+      ]),
+    ];
+  }
 
   const view = new EditorView({
     parent,
@@ -272,18 +292,10 @@ export function createMarkdownEditor(parent: HTMLElement, options: MarkdownEdito
             },
           ]),
         ),
-        keymap.of([
-          { key: 'Enter', run: newline },
-          { key: 'Shift-Enter', run: newline },
-          { key: 'Mod-b', run: wrap('**') },
-          { key: 'Mod-i', run: wrap('*') },
-          ...historyKeymap,
-          ...defaultKeymap,
-        ]),
+        formatting.of(mode(options.markdown)),
+        pastedText,
         history(),
-        markdown,
-        syntaxHighlighting(highlight),
-        livePreview,
+        keymap.of(historyKeymap),
         theme,
         EditorView.lineWrapping,
         hint.of(placeholder(options.placeholder)),
@@ -298,9 +310,10 @@ export function createMarkdownEditor(parent: HTMLElement, options: MarkdownEdito
           drop: (event) => !!event.dataTransfer?.files.length,
         }),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
+          if ((update.docChanged || foldedRanges(update.startState) !== foldedRanges(update.state)) &&
+              !update.transactions.some(tr => tr.annotation(fromDraft))) {
             const typed = update.transactions.some((tr) => tr.docChanged && tr.annotation(Transaction.addToHistory) !== false);
-            options.onchange(update.state.doc.toString(), typed);
+            options.onchange(update.state.doc.toString(), pasteRanges(update.state), typed);
           }
           if (update.docChanged || update.selectionSet || update.focusChanged) options.onupdate();
         }),
@@ -313,7 +326,7 @@ export function createMarkdownEditor(parent: HTMLElement, options: MarkdownEdito
     value: () => view.state.doc.toString(),
     selection: () => ({ start: view.state.selection.main.from, end: view.state.selection.main.to }),
     insert(text) {
-      view.dispatch(view.state.replaceSelection(text), { userEvent: 'input.paste', scrollIntoView: true });
+      view.dispatch(view.state.replaceSelection(text), { userEvent: 'input.insert', scrollIntoView: true });
       view.focus();
     },
     focused: () => view.hasFocus,
@@ -327,14 +340,23 @@ export function createMarkdownEditor(parent: HTMLElement, options: MarkdownEdito
 
   return {
     field,
-    text: () => view.state.doc.toString(),
-    setText(text) {
+    setDraft(text, pastes) {
+      const changed = text !== view.state.doc.toString();
+      const previous = pasteRanges(view.state);
+      if (!changed && samePastes(previous, pastes)) return;
+      const effects = changed ? [] : previous.map(range => unfoldEffect.of(range));
+      for (const range of pastes) effects.push(foldEffect.of(range));
       const { anchor, head } = view.state.selection.main;
+      const cursor = (pos: number) => pastes.find(r => pos > r.from && pos < r.to)?.to ?? Math.min(pos, text.length);
       view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: text },
-        selection: { anchor: Math.min(anchor, text.length), head: Math.min(head, text.length) },
-        annotations: Transaction.addToHistory.of(false),
+        changes: changed ? { from: 0, to: view.state.doc.length, insert: text } : undefined,
+        selection: { anchor: cursor(anchor), head: cursor(head) },
+        effects,
+        annotations: [fromDraft.of(true), Transaction.addToHistory.of(false)],
       });
+    },
+    setMarkdown(on) {
+      view.dispatch({ effects: formatting.reconfigure(mode(on)) });
     },
     setPlaceholder(text) {
       view.dispatch({ effects: hint.reconfigure(placeholder(text)) });

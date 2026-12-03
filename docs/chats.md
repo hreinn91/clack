@@ -346,6 +346,14 @@ them. In the conversation, the mentions in your messages are links: a file opens
 the Files view, a folder shows its files there. An `@name` that is not a path (no `/`
 or `.` in it) is left as it is, and so is an email address.
 
+## Pasting long text
+
+Paste four or more lines, or at least 300 characters, and the message box shows a
+**Pasted text** button at the cursor. Click it, or focus it with Tab and press Enter,
+to expand and edit that passage. You can keep typing around it or send it folded.
+Each button represents its own paste, and the agent receives the full message.
+Unsent drafts remember which pastes are folded in both plain text and Markdown mode.
+
 ## Inserting a saved prompt
 
 Choose **+ → Insert a prompt**, search by title or parent, and select a result to

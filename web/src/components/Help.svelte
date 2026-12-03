@@ -232,6 +232,10 @@
           into it. Attachments are saved under <code>data/uploads</code>.
         </li>
         <li>
+          <strong>Pasting long text.</strong> Longer clipboard text appears as a compact button.
+          Click it to read or edit the passage. Sending includes the full text even while folded.
+        </li>
+        <li>
           <strong>A taller message box.</strong> The message box grows with what you type. Drag its top edge to make it taller
           or shorter; it keeps that height until you double-click the edge, which lets it fit the text again.
         </li>

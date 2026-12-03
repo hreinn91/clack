@@ -1,6 +1,7 @@
 import { tick } from 'svelte';
 import type { ChatFileList, FilePreview, GitChange, GitStatus } from '../../../shared/protocol';
 import { api } from './api';
+import type { TextField } from './textField';
 import { drafts } from './drafts.svelte';
 import { fuzzyMatch } from './fuzzy';
 import { app } from './state.svelte';
@@ -25,6 +26,7 @@ export function reference(path: string, lines?: LineRange | null): string {
 // on request.
 
 class ChatFiles {
+  composer?: TextField;
   /** The Files view is covering the chat. */
   open = $state(false);
   /** What was typed to find a file. */
@@ -158,15 +160,18 @@ class ChatFiles {
     const chat = this.chat;
     if (!chat) return;
     const ref = `\`${reference(path, lines)}\``;
-    const draft = drafts.get(chat);
-    const text = draft?.text ?? '';
-    const next = !text ? `${ref} ` : /\s$/.test(text) ? `${text}${ref} ` : `${text} ${ref} `;
-    drafts.set(chat, next, draft?.attached ?? []);
     this.close();
     await tick();
-    const box = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]');
-    box?.focus();
-    box?.setSelectionRange(box.value.length, box.value.length);
+    const box = chat === app.sessionId ? this.composer : undefined;
+    const draft = drafts.get(chat);
+    const text = box?.value() ?? draft?.text ?? '';
+    const insert = (text && !/\s$/.test(text) ? ' ' : '') + ref + ' ';
+    if (box) {
+      box.select(text.length);
+      box.insert(insert);
+    } else {
+      drafts.set(chat, text + insert, draft?.attached ?? [], draft?.pastes);
+    }
   }
 
   read(path: string): Promise<FilePreview> {

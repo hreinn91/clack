@@ -5,11 +5,10 @@
 </script>
 
 <script lang="ts">
-  import { tick } from 'svelte';
   import type { ChatFileList } from '../../../shared/protocol';
   import { api } from '../lib/api';
   import { highlight } from '../lib/fuzzy';
-  import { insertMention, mentionAt, mentionEntries, suggest, type MentionEntry, type MentionMatch, type MentionQuery } from '../lib/mentions';
+  import { mentionEdit, mentionAt, mentionEntries, suggest, type MentionEntry, type MentionMatch, type MentionQuery } from '../lib/mentions';
   import type { TextField } from '../lib/textField';
 
   // Typing @ in the message box lists the files and folders of the chat's
@@ -19,13 +18,10 @@
   let {
     field,
     chatId,
-    onpick,
   }: {
     /** The message box: the plain text box or the Markdown editor. */
     field: TextField | undefined;
     chatId: string | null;
-    /** The message with the mention in it, and where the cursor goes. */
-    onpick: (text: string, caret: number) => void;
   } = $props();
 
   const id = `mentions-${Math.random().toString(36).slice(2, 8)}`;
@@ -111,13 +107,13 @@
     else box.removeAttribute('aria-activedescendant');
   });
 
-  async function pick(entry: MentionEntry) {
+  function pick(entry: MentionEntry) {
     const box = field;
     if (!box || !at) return;
-    const next = insertMention(box.value(), at, box.selection().start, entry);
-    onpick(next.text, next.caret);
-    await tick();
-    box.select(next.caret);
+    const edit = mentionEdit(box.value(), at, box.selection().start, entry);
+    box.select(edit.from, edit.to);
+    box.insert(edit.insert);
+    box.select(edit.caret);
     look();
   }
 

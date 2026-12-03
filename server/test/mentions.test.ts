@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { insertMention, mentionAt, mentionEntries, mentionText, splitMentions, suggest } from '../../web/src/lib/mentions.ts';
+import { mentionEdit, mentionAt, mentionEntries, mentionText, splitMentions, suggest } from '../../web/src/lib/mentions.ts';
 
 // The message box's @-mentions (web/src/lib/mentions.ts): pure, so tested here.
 
@@ -26,13 +26,12 @@ test('folders are offered from the files, and nothing typed lists the top of the
 });
 
 test('picking writes the mention: a file with a space after it, a folder left open, a path with spaces quoted', () => {
-  const file = insertMention('look at @chp please', { start: 8, query: 'chp' }, 12, { path: 'src/components/ChangesPane.svelte', folder: false });
-  assert.equal(file.text, 'look at @src/components/ChangesPane.svelte please');
-  assert.equal(file.text.slice(0, file.caret), 'look at @src/components/ChangesPane.svelte ');
-  const folder = insertMention('@sr', { start: 0, query: 'sr' }, 3, { path: 'src/', folder: true });
-  assert.deepEqual(folder, { text: '@src/', caret: 5 });
+  const file = mentionEdit('look at @chp please', { start: 8, query: 'chp' }, 12, { path: 'src/components/ChangesPane.svelte', folder: false });
+  assert.deepEqual(file, { from: 8, to: 12, insert: '@src/components/ChangesPane.svelte', caret: 'look at @src/components/ChangesPane.svelte '.length });
+  const folder = mentionEdit('@sr', { start: 0, query: 'sr' }, 3, { path: 'src/', folder: true });
+  assert.deepEqual(folder, { from: 0, to: 3, insert: '@src/', caret: 5 });
   assert.equal(mentionText('docs/my notes.md'), '@"docs/my notes.md"');
-  assert.equal(insertMention('@my', { start: 0, query: 'my' }, 3, { path: 'docs/my notes.md', folder: false }).text, '@"docs/my notes.md" ');
+  assert.equal(mentionEdit('@my', { start: 0, query: 'my' }, 3, { path: 'docs/my notes.md', folder: false }).insert, '@"docs/my notes.md" ');
 });
 
 test('a sent message shows its mentions; a name, an address or a full stop after one are not part of a path', () => {

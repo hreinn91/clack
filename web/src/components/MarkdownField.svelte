@@ -1,33 +1,31 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { PasteRange } from '../../../shared/protocol';
   import type { MarkdownEditor } from '../lib/markdownEditor';
   import type { TextField } from '../lib/textField';
 
-  // The message box with Markdown switched on (see lib/markdownEditor). The
-  // editor is fetched the first time it is needed; until it is there, the
-  // box keeps its place.
-
   let {
     value,
+    pastes,
+    markdown,
     placeholder,
     disabled,
     onchange,
     onkeydown,
     onpaste,
     onupdate,
-    focusAt = null,
     host = $bindable(),
     field = $bindable(),
   }: {
     value: string;
+    pastes: PasteRange[];
+    markdown: boolean;
     placeholder: string;
     disabled: boolean;
-    onchange: (text: string, typed: boolean) => void;
+    onchange: (text: string, pastes: PasteRange[], typed: boolean) => void;
     onkeydown: (event: KeyboardEvent) => void;
     onpaste: (event: ClipboardEvent) => void;
     onupdate: () => void;
-    /** Where to put the cursor once the editor is there, with the keyboard in it; null leaves it be. */
-    focusAt?: number | null;
     /** The element the editor is in, which the message box sizes. */
     host?: HTMLElement;
     field?: TextField;
@@ -42,6 +40,7 @@
       if (gone || !host) return;
       made = createMarkdownEditor(host, {
         text: value,
+        markdown,
         placeholder,
         disabled,
         onchange,
@@ -51,7 +50,6 @@
       });
       editor = made;
       field = made.field;
-      if (focusAt !== null) made.field.select(focusAt);
     });
     return () => {
       gone = true;
@@ -62,8 +60,11 @@
 
   // Text changed from outside the editor: another chat's draft, an earlier message, a mention picked.
   $effect(() => {
-    const next = value;
-    if (editor && next !== editor.text()) editor.setText(next);
+    editor?.setDraft(value, pastes);
+  });
+
+  $effect(() => {
+    editor?.setMarkdown(markdown);
   });
 
   $effect(() => {

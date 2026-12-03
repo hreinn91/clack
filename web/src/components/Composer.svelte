@@ -1,8 +1,9 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import type { EffortLevel, PermissionMode, Provider, Upload } from '../../../shared/protocol';
+  import type { EffortLevel, PermissionMode, PasteRange, Provider, Upload } from '../../../shared/protocol';
   import { fileSize, isImagePath, providerMaker, providerName, splitAttachments, withAttachments } from '../lib/format';
-  import { drafts } from '../lib/drafts.svelte';
+  import { chatFiles } from '../lib/chatFiles.svelte';
+  import { drafts, samePastes } from '../lib/drafts.svelte';
   import { app } from '../lib/state.svelte';
   import type { ChatView } from '../lib/state.svelte';
   import { MAX_MESSAGE_CHARS } from '../../../shared/messageLimits.mts';
@@ -17,7 +18,7 @@
   import MentionMenu from './MentionMenu.svelte';
   import MarkdownField from './MarkdownField.svelte';
   import ComposerOptions from './ComposerOptions.svelte';
-  import { textareaField, type TextField } from '../lib/textField';
+  import type { TextField } from '../lib/textField';
 
   // The same four modes on both agents, which carry them out in their own way.
   const MODES: Record<Provider, { value: PermissionMode; label: string; description: string }[]> = {
@@ -58,7 +59,7 @@
   const key = (provider: Provider, model: string) => `${provider}:${model}`;
 
   let text = $state('');
-  let area = $state<HTMLTextAreaElement>();
+  let pastes = $state.raw<PasteRange[]>([]);
 
   // On a touch keyboard Enter should add a line; sending is the button's job.
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -68,20 +69,15 @@
 
   /**
    * Whether the message box formats Markdown as it is typed (kept in this
-   * browser). Then it is the Markdown editor; otherwise the plain text box.
+   * browser). Both modes support the same folded pastes.
    */
   let markdownOn = $state(savedMarkdown());
-  /** The Markdown editor and the element it is in, once it is there. */
-  let markdownField = $state<TextField>();
-  let markdownHost = $state<HTMLElement>();
-  /** Where the cursor goes in the Markdown editor when it opens with the keyboard in it. */
-  let markdownFocusAt = $state<number | null>(null);
-
-  /** The message box as it is now, whichever it is. */
-  const plainField = $derived(area ? textareaField(area) : undefined);
-  const field = $derived(markdownOn ? markdownField : plainField);
-  /** The element that takes the box's height: the text box, or the Markdown editor's. */
-  const fieldElement = () => (markdownOn ? markdownHost : area);
+  let field = $state<TextField>();
+  let editorHost = $state<HTMLElement>();
+  $effect(() => {
+    chatFiles.composer = field;
+    return () => { chatFiles.composer = undefined; };
+  });
   const placeholderText = $derived(app.running ? `${app.modelName} is working…` : `Message ${app.modelName}`);
 
   function savedMarkdown(): boolean {
@@ -92,25 +88,14 @@
     }
   }
 
-  /** Switches between the plain text box and the Markdown editor, keeping the cursor where it was; the keyboard goes to the box. */
-  async function setMarkdown(on: boolean) {
-    if (on === markdownOn) {
-      // Picked again from the menu: back to writing all the same.
-      field?.focus();
-      return;
-    }
-    const caret = field?.selection().start ?? text.length;
+  function setMarkdown(on: boolean) {
+    markdownOn = on;
     try {
       localStorage.setItem(MARKDOWN_KEY, on ? '1' : '0');
     } catch {
-      // Not remembered this time; the box still switches.
+      // The editor can still switch for this visit.
     }
-    markdownFocusAt = on ? caret : null;
-    markdownOn = on;
-    if (!on) {
-      await tick();
-      plainField?.select(caret);
-    }
+    field?.focus();
   }
 
   /** Cmd/Ctrl+E switches Markdown on and off, as it switches a note between writing and its preview. */
@@ -224,7 +209,7 @@
   }
 
   function onpaste(event: ClipboardEvent) {
-    // A copied picture or file is attached; copied text is pasted as usual.
+    // Files go through the upload flow. The editor handles text pastes.
     const files = event.clipboardData?.files;
     if (!files?.length) return;
     event.preventDefault();
@@ -248,6 +233,7 @@
     if (app.prompt(message)) {
       text = '';
       attached = [];
+      pastes = [];
       recalled = null;
     }
   }
@@ -281,10 +267,14 @@
     untrack(() => {
       // The drafts arrived after the chat opened: shown, unless typing has already begun.
       if (id === shownFor && (text !== '' || attached.length)) return;
-      if (id !== shownFor) pickingFor = null;
+      if (id !== shownFor) {
+        pickingFor = null;
+        typedAt = 0;
+      }
       shownFor = id;
       const draft = id ? drafts.get(id) : undefined;
       text = draft?.text ?? '';
+      pastes = draft?.pastes ?? [];
       attached = draft ? draft.attached.map((file) => ({ ...file })) : [];
       recalled = null;
     });
@@ -294,8 +284,9 @@
   $effect(() => {
     const current = text;
     const files = $state.snapshot(attached);
+    const folded = pastes;
     untrack(() => {
-      if (shownFor) drafts.set(shownFor, current, files);
+      if (shownFor) drafts.set(shownFor, current, files, folded);
     });
   });
 
@@ -311,8 +302,9 @@
       if (id !== shownFor || Date.now() - typedAt < 1500) return;
       const next = draft?.text ?? '';
       const files = draft?.attached ?? [];
-      if (next === text && files.length === attached.length && files.every((file, i) => file.path === attached[i]!.path)) return;
+      if (next === text && samePastes(pastes, draft?.pastes) && files.length === attached.length && files.every((file, i) => file.path === attached[i]!.path)) return;
       text = next;
+      pastes = draft?.pastes ?? [];
       attached = files.map((file) => ({ ...file }));
       recalled = null;
     });
@@ -340,6 +332,7 @@
     const next = up ? from + 1 : from - 1;
     if (next >= sent.length || (!showing && !up)) return false;
     event.preventDefault();
+    pastes = [];
     if (next < 0) {
       recalled = null;
       text = '';
@@ -406,7 +399,7 @@
 
   /** From the starting two lines to as tall as leaves some of the conversation in sight. */
   function bounds(): { min: number; max: number } {
-    const box = fieldElement();
+    const box = editorHost;
     if (!box || !composer) return { min: 0, max: MAX_HEIGHT };
     const min = parseFloat(getComputedStyle(box).minHeight) || 0;
     const room = composer.parentElement?.clientHeight ?? window.innerHeight;
@@ -414,68 +407,21 @@
     return { min, max: Math.max(min, Math.floor(room - around - KEEP_IN_VIEW)) };
   }
 
-  /**
-   * Grows the box with the text, up to a point. Empty, it keeps the height its
-   * style gives it (two lines), whatever the placeholder would wrap to. It
-   * only scrolls once the text is longer than the box can grow, so no
-   * scrollbar shows from a fraction of a pixel lost to rounding at some zoom
-   * levels. Dragged to a height, it keeps that one whatever the text.
-   */
-  function fit() {
-    if (markdownOn) {
-      // The Markdown editor grows with its text by itself (see MarkdownField); dragged to a height, it keeps that one.
-      const host = markdownHost;
-      if (!host) return;
-      const { min, max } = bounds();
-      host.style.height = chosen !== null ? `${Math.round(Math.min(Math.max(chosen, min), max))}px` : '';
-      host.style.maxHeight = chosen !== null ? 'none' : '';
-      size = { now: host.offsetHeight, min, max };
-      return;
-    }
-    if (!area) return;
-    const { min, max } = bounds();
-    if (chosen !== null) {
-      area.style.height = `${Math.round(Math.min(Math.max(chosen, min), max))}px`;
-      area.style.overflowY = area.scrollHeight > area.clientHeight + 1 ? 'auto' : 'hidden';
-    } else if (!text) {
-      area.style.height = '';
-      area.style.overflowY = 'hidden';
-    } else {
-      // Measuring lets the box fall back to its starting height for an instant.
-      // The room it takes is held meanwhile: otherwise the conversation above
-      // gets that room for the instant, and a browser may scroll it to fit (the
-      // desktop app's and Safari's do) and leave it there once the box grows
-      // back, with the conversation's last lines out of sight under the box.
-      const hold = composer;
-      if (hold) hold.style.height = `${hold.offsetHeight}px`;
-      measure();
-      if (hold) hold.style.height = '';
-    }
-    size = { now: area.offsetHeight, min, max };
-  }
-
-  function measure() {
-    if (!area) return;
-    // Text that fits in the starting height leaves it as it is.
-    area.style.height = '';
-    if (area.scrollHeight <= area.clientHeight) {
-      area.style.overflowY = 'hidden';
-      return;
-    }
-    area.style.height = 'auto';
-    // scrollHeight is rounded; a pixel or two more keeps it from falling just short.
-    const needed = area.scrollHeight + 2;
-    area.style.height = `${Math.min(needed, MAX_HEIGHT)}px`;
-    area.style.overflowY = needed > MAX_HEIGHT ? 'auto' : 'hidden';
-  }
-
   $effect(() => {
-    text;
-    chosen;
-    markdownOn;
-    markdownHost;
-    area;
+    const host = editorHost;
+    const height = chosen;
+    if (!host) return;
+    const fit = () => {
+      const { min, max } = bounds();
+      host.style.height = height !== null ? `${Math.round(Math.min(Math.max(height, min), max))}px` : '';
+      host.style.maxHeight = height !== null ? 'none' : '';
+      size = { now: host.offsetHeight, min, max };
+    };
     fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(host);
+    if (composer?.parentElement) observer.observe(composer.parentElement);
+    return () => observer.disconnect();
   });
 
   // The box's top edge: drag it to make the box taller or shorter.
@@ -488,7 +434,7 @@
   }
 
   function startResize(event: PointerEvent) {
-    const box = fieldElement();
+    const box = editorHost;
     if (event.button !== 0 || !box) return;
     event.preventDefault();
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -516,7 +462,7 @@
   function resizeKey(event: KeyboardEvent) {
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
-      setHeight((fieldElement()?.offsetHeight ?? 0) + (event.key === 'ArrowUp' ? STEP : -STEP));
+      setHeight((editorHost?.offsetHeight ?? 0) + (event.key === 'ArrowUp' ? STEP : -STEP));
       saveHeight();
     } else if (event.key === 'Enter') {
       event.preventDefault();
@@ -524,9 +470,6 @@
     }
   }
 </script>
-
-<!-- Zooming the page resizes the window too: the text may wrap differently, so the box is measured again. -->
-<svelte:window onresize={fit} />
 
 <div class="composer" class:resizing bind:this={composer}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -594,41 +537,27 @@
         <a href="#/help">How to sign in</a>{app.providers.some((p) => p.available) ? ', or pick the other agent in the model menu.' : '.'}
       </p>
     {/if}
-    <MentionMenu bind:this={mentions} {field} chatId={app.sessionId}
-      onpick={(next) => {
-        text = next;
-        typedAt = Date.now();
-      }} />
+    <MentionMenu bind:this={mentions} {field} chatId={app.sessionId} />
     <div class="field">
-      {#if markdownOn}
+      {#key app.sessionId}
         <MarkdownField
-          bind:host={markdownHost}
-          bind:field={markdownField}
+          bind:host={editorHost}
+          bind:field
           value={text}
+          {pastes}
+          markdown={markdownOn}
           placeholder={placeholderText}
           disabled={!ready}
-          focusAt={markdownFocusAt}
-          onchange={(next, typed) => {
+          onchange={(next, folded, typed) => {
             text = next;
+            pastes = folded;
             if (typed) typedAt = Date.now();
           }}
           {onkeydown}
           {onpaste}
           onupdate={() => mentions?.refresh()}
         />
-      {:else}
-        <textarea
-          bind:this={area}
-          bind:value={text}
-          oninput={() => (typedAt = Date.now())}
-          {onkeydown}
-          {onpaste}
-          rows="1"
-          placeholder={placeholderText}
-          aria-label="Message"
-          disabled={!ready}
-        ></textarea>
-      {/if}
+      {/key}
     </div>
     <div class="row">
       <div class="pickers">
@@ -868,36 +797,7 @@
     background: var(--border);
   }
 
-  textarea {
-    width: 100%;
-    /* Two lines to start with, in the text's own units, so it scales with zoom like the text does. */
-    min-height: calc(2 * 1.45em + 6px);
-    padding: 2px 0 4px;
-    border: 0;
-    outline: 0;
-    resize: none;
-    overflow-y: hidden;
-    background: none;
-    font-size: 16px;
-    line-height: 1.45;
-  }
-
-  /* On a phone screen, one line leaves more of the conversation in view. */
-  @media (max-width: 520px) {
-    textarea {
-      min-height: calc(1.45em + 6px);
-    }
-  }
-
-  /* The plain text box, or the Markdown editor. */
-  .field {
-    display: grid;
-  }
-
-  textarea::placeholder {
-    color: var(--muted);
-    opacity: 0.8;
-  }
+  .field { display: grid; min-width: 0; }
 
   .row {
     display: flex;

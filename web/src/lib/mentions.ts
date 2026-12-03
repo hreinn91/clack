@@ -94,15 +94,14 @@ export function suggest(entries: MentionEntry[], query: string, limit = 8): Ment
  * that word after the cursor). A folder stays open, so its contents are offered
  * next; a file is followed by a space, ready for the next word.
  */
-export function insertMention(text: string, at: MentionQuery, caret: number, entry: MentionEntry): { text: string; caret: number } {
+export function mentionEdit(text: string, at: MentionQuery, caret: number, entry: MentionEntry) {
   const rest = text.slice(caret).replace(/^\S*/, '');
-  if (entry.folder) {
-    // An open quote for a folder with spaces in its path: closed when a file in it is picked.
-    const written = mentionText(entry.path).replace(/"$/, '');
-    return { text: text.slice(0, at.start) + written + rest, caret: at.start + written.length };
-  }
-  const written = mentionText(entry.path) + (rest.startsWith(' ') ? '' : ' ');
-  return { text: text.slice(0, at.start) + written + rest, caret: at.start + written.length + (rest.startsWith(' ') ? 1 : 0) };
+  const to = text.length - rest.length;
+  // A folder with spaces keeps its opening quote until a file is picked.
+  const path = mentionText(entry.path);
+  const insert = entry.folder ? path.replace(/"$/, '') : path + (rest.startsWith(' ') ? '' : ' ');
+  const afterSpace = !entry.folder && rest.startsWith(' ') ? 1 : 0;
+  return { from: at.start, to, insert, caret: at.start + insert.length + afterSpace };
 }
 
 /** A sent message, in runs of plain text and mentioned paths, to show the mentions as links. */
