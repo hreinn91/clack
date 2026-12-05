@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
+  import type { GitChange } from '../../../shared/protocol';
+  import { fuzzyMatch } from '../lib/fuzzy';
   import { placeBelow } from '../lib/popover';
   import { app } from '../lib/state.svelte';
   import ChangedFileRow from './ChangedFileRow.svelte';
@@ -11,9 +13,41 @@
   const totals = $derived(status ?? summary);
   let chip = $state<HTMLButtonElement>();
   let card = $state<HTMLElement>();
-  let place = $state({ top: 0, left: 0, width: 460 });
-  let limit = $state(6);
-  const preview = $derived(status?.changes.slice(0, limit) ?? []);
+  let place = $state({ top: 0, left: 0, width: 500 });
+  /** As tall as the window has room for below the chip; the list scrolls inside. */
+  let maxHeight = $state(480);
+  /** Narrows the list (fuzzy, as in the sidebar), shown once there are more than a handful. */
+  let query = $state('');
+  const FILTER_FROM = 8;
+
+  const changes = $derived(status?.changes ?? []);
+  /** The repository's top folder, for the files right in it. */
+  const top = $derived(status?.root.split('/').pop() || 'top folder');
+
+  /** By name, numbers by their value: New2 before New10. */
+  const natural = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+
+  /** Every changed file (that matches the filter), folder by folder, with each folder's lines added and removed. */
+  const groups = $derived.by(() => {
+    const typed = query.trim();
+    const byFolder = new Map<string, GitChange[]>();
+    for (const change of changes) {
+      const path = change.path.replace(/\/$/, '');
+      if (typed && !fuzzyMatch(typed, path) && !(change.from && fuzzyMatch(typed, change.from))) continue;
+      const cut = path.lastIndexOf('/');
+      const folder = cut === -1 ? '' : path.slice(0, cut);
+      byFolder.set(folder, [...(byFolder.get(folder) ?? []), change]);
+    }
+    return [...byFolder.entries()]
+      .sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : natural(a, b)))
+      .map(([folder, files]) => ({
+        folder,
+        files: files.sort((a, b) => natural(a.path, b.path) || a.area.localeCompare(b.area)),
+        added: files.reduce((sum, file) => sum + (file.added ?? 0), 0),
+        deleted: files.reduce((sum, file) => sum + (file.deleted ?? 0), 0),
+      }));
+  });
+  const shown = $derived(groups.reduce((sum, group) => sum + group.files.length, 0));
   const label = $derived(
     !summary
       ? ''
@@ -24,9 +58,9 @@
 
   function position() {
     if (!chip) return;
-    place = placeBelow(chip, 460);
-    // Leave the review action on screen even on a short phone in landscape.
-    limit = Math.max(0, Math.min(6, Math.floor((innerHeight - place.top - 140) / 44)));
+    place = placeBelow(chip, 500);
+    // The card reaches down to near the bottom of the window; its list scrolls, its top and foot stay.
+    maxHeight = Math.max(200, innerHeight - place.top - 12);
   }
 
   async function toggle() {
@@ -35,6 +69,7 @@
       return;
     }
     position();
+    query = '';
     app.changesView = 'summary';
     await tick();
     card?.focus({ preventScroll: true });
@@ -93,7 +128,7 @@
 
 {#if open}
   <div class="card" id="changes-summary" role="dialog" aria-labelledby="changes-heading" tabindex="-1" bind:this={card}
-    style:top={`${place.top}px`} style:left={`${place.left}px`} style:width={`${place.width}px`}>
+    style:top={`${place.top}px`} style:left={`${place.left}px`} style:width={`${place.width}px`} style:max-height={`${maxHeight}px`}>
     <header>
       <div class="heading">
         <h2 id="changes-heading">Uncommitted changes</h2>
@@ -109,10 +144,38 @@
     </header>
     {#if app.changesError}
       <div class="notice" role="alert">{app.changesError} <button class="btn" onclick={() => { card?.focus(); void app.refreshChanges(); }}>Retry</button></div>
-    {:else if preview.length}
-      <ul>
-        {#each preview as file (`${file.area}:${file.path}`)}
-          <li><ChangedFileRow {file} showDirectory onpick={(change) => app.openChanges(change)} /></li>
+    {:else if changes.length}
+      {#if changes.length > FILTER_FROM}
+        <div class="filter">
+          <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.5" /><path d="M13.2 13.2 17 17" />
+          </svg>
+          <input type="search" bind:value={query} placeholder="Filter changed files" aria-label="Filter changed files"
+            autocomplete="off" autocapitalize="off" spellcheck="false" />
+        </div>
+      {/if}
+      <!-- Every changed file, folder by folder; the folder's name stays at the top while its files scroll by. -->
+      <ul class="list" aria-label="Changed files">
+        {#each groups as group (group.folder)}
+          <li class="group">
+            <div class="folder" title={group.folder || top}>
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
+                <path d="M1.75 4.25c0-.7.55-1.25 1.25-1.25h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25v5.75c0 .7-.55 1.25-1.25 1.25H3c-.7 0-1.25-.55-1.25-1.25z" />
+              </svg>
+              <span class="dir"><bdi>{group.folder || top}</bdi></span>
+              <span class="sum">
+                {#if group.added}<span class="plus">+{group.added}</span>{/if}
+                {#if group.deleted}<span class="minus">−{group.deleted}</span>{/if}
+              </span>
+            </div>
+            <ul>
+              {#each group.files as file (`${file.area}:${file.path}`)}
+                <li><ChangedFileRow {file} compact onpick={(change) => app.openChanges(change)} /></li>
+              {/each}
+            </ul>
+          </li>
+        {:else}
+          <li class="notice">No changed file matches “{query.trim()}”.</li>
         {/each}
       </ul>
     {:else if !status || !status.files}
@@ -120,8 +183,10 @@
     {/if}
     {#if !app.changesError && (app.changesLoading || status?.files)}
       <footer>
-        {#if status && preview.length && (status.truncated || preview.length < status.changes.length)}
-          <span class="range">{preview.length} of {status.changes.length}{status.truncated ? '+' : ''} changes</span>
+        {#if status && changes.length}
+          <span class="range">
+            {query.trim() ? `${shown} of ${changes.length}` : `${changes.length} ${changes.length === 1 ? 'file' : 'files'}`}{status.truncated ? ' (more not listed)' : ''}
+          </span>
         {/if}
         <button class="review-link" onclick={() => app.openChanges()}>
           Review all changes <span aria-hidden="true">→</span>
@@ -181,6 +246,8 @@
   .card {
     position: fixed;
     z-index: 40;
+    display: flex;
+    flex-direction: column;
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--surface);
@@ -195,7 +262,38 @@
   .heading p { margin: 3px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
   .heading p span { font-family: var(--mono); }
   .totals { display: flex; gap: 6px; font: 12px var(--mono); }
-  ul { list-style: none; padding: 4px 6px; margin: 0; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  .card header, .card footer, .filter { flex: none; }
+  /* The list scrolls between the heading and the foot. */
+  .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 6px 6px; overscroll-behavior: contain; }
+  .filter {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 8px 12px 2px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+  }
+  .filter:focus-within { border-color: var(--border-strong); }
+  .filter input { flex: 1; min-width: 0; height: 28px; border: 0; outline: 0; background: none; color: var(--text); font: 13px var(--font); }
+  /* A folder's name heads its files, and stays in sight while they scroll by. */
+  .folder {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 8px 3px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .folder svg { flex: none; }
+  .dir { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-family: var(--mono); }
+  .sum { display: flex; gap: 5px; font: 11.5px var(--mono); }
   .notice { padding: 10px 16px; margin: 0; overflow-wrap: anywhere; color: var(--muted); font-size: 13px; }
   .card footer { padding: 6px 8px 6px 16px; border-top: 1px solid var(--border); }
   .range { color: var(--muted); font-size: 12px; }

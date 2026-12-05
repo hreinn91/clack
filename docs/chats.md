@@ -275,11 +275,17 @@ to chat** to return to your place. Earlier plans stay in the transcript.
 or within a project folder added to Clack. With everything committed it reads **No changes** and does
 nothing. With uncommitted changes it shows how many files and how many lines were
 added and removed, and the branch in the message box gets a `*`. Click **Changes** to
-preview the files while staying in the chat. The dropdown shows the branch, totals
-and up to six entries with their Git status and line counts. The letters include
-**M** for modified, **A** for added, **D** for deleted, **R** for renamed and **U**
-for untracked. A new text file counts all its lines as added. Binary files show
-**Binary**. Select an entry to open its diff, or choose **Review all changes**.
+see every changed file while staying in the chat. The dropdown shows the branch and
+totals, then all the files, folder by folder: each folder with its lines added and
+removed (staying in sight at the top while its files scroll by), each file on one line
+with its Git status, its line counts and five little blocks for the size of the change
+(more of them lit the more lines changed, green for added and red for removed). The list
+scrolls inside the dropdown, which reaches down to the foot of the window. The letters
+include **M** for modified, **A** for added, **D** for deleted, **R** for renamed and
+**U** for untracked; a file that is staged or in conflict says so. A new text file counts
+all its lines as added. Binary files show **binary**. With more than eight files, a field
+at the top filters them, fuzzy like the sidebar's search. Select a file to open its diff,
+or choose **Review all changes**.
 
 The review groups changed files by folder in a collapsible tree on the left. If a file
 has both staged and unstaged edits, select **Staged** or **Not staged** to see the
