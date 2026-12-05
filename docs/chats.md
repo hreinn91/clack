@@ -126,7 +126,8 @@ every chat works in a folder in there. Hidden folders (such as `.git`) and
   the icon stays, so the name has room.
 - **Added folders** (from **On this computer**) each have a tree below `data/sessions`,
   shown by their name with the path after it, dimmed. Hover the row for a new chat in the
-  folder itself, a new folder inside it, and **×** to remove it from Clack, after asking.
+  folder itself, a new folder inside it, [focus](#focus-on-one-folder) on it, and **×** to
+  remove it from Clack, after asking.
   Removing only takes it off the list: nothing in it is deleted, and its chats leave the
   sidebar until it is added again. The folders inside it can be deleted like any other.
   A folder that is no longer there is struck through.
@@ -142,6 +143,23 @@ every chat works in a folder in there. Hidden folders (such as `.git`) and
   folder inside it, after asking. This cannot be undone. Not while a chat working in it is
   busy. Chats that worked there are kept and move to **Archived**, marked **deleted**
   (see below).
+
+### Focus on one folder
+
+When you work on one project at a time, the target button on a folder's row (also on
+`data/sessions` and on added folders) focuses the sidebar on it: the tree shows only that
+folder, at the top, with its chats and the folders inside it. Nothing above it or in the
+other trees is shown, and **Archived** keeps only its chats. A **Focus** bar above the tree
+says so, and **Show all** brings every folder back.
+
+- **New chat** below the tree starts a chat in the focused folder (the new-chat page opens
+  with it filled in), and searching the sidebar looks only inside it.
+- The **Active** list still shows every chat that is working, needs you or is done, so an
+  agent in another project is not missed. The quick switcher (⌘K) still reaches everything.
+- [Edit mode](editor.md) is focused on the same folder: its tree, the file finder and
+  search in files stay inside it. **Focus on this folder** in a folder's **⋯** menu there
+  focuses too.
+- The focus is remembered in this browser, so a phone and a laptop can each have their own.
 
 - **Rename:** click the title at the top of a chat, or use **Rename…** in a chat's
   **⋯** menu (in the sidebar row, or at the top right of the chat).

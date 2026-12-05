@@ -157,6 +157,36 @@
     return visible ? [{ root, tree: visible }] : [];
   }));
 
+  // ---- focus mode: one folder and what is inside it, nothing above it or beside it ----
+
+  /** A folder in a tree, by its path. */
+  function findFolder(node: ChatFolder, path: string): ChatFolder | undefined {
+    if (node.path === path) return node;
+    const next = node.children.find((child) => path === child.path || path.startsWith(`${child.path}/`));
+    return next ? findFolder(next, path) : undefined;
+  }
+
+  /** A folder lifted to the top of the tree, everything in it lifted with it. */
+  function lifted(node: ChatFolder, depth = -1): ChatFolder {
+    return { ...node, depth, children: node.children.map((child) => lifted(child, depth + 1)) };
+  }
+
+  /** The focused folder at the top of a tree of its own; null when nothing is focused (or it is not there yet). */
+  const focusTree = $derived.by(() => {
+    const folder = app.focus;
+    if (folder === null) return null;
+    const top = treeOf(folder);
+    const base = top === '' ? tree : outsideTrees.find((each) => each.root.path === top)?.tree;
+    const found = top === undefined || !base ? undefined : findFolder(base, folder);
+    return found ? lifted(found) : null;
+  });
+  const visibleFocus = $derived(focusTree ? filterChatTree(focusTree, matchName, chatMatches, folderLabel) : null);
+  /** The focused folder's name, and where it is. */
+  const focusLabel = $derived(focusTree ? splitLabel(focusTree.path === '' ? 'data/sessions' : folderLabel(focusTree.path)) : null);
+  /** A folder inside the focused one (every folder, when nothing is focused). */
+  const inFocus = (folder: string) =>
+    !focusTree || (focusTree.path === '' ? !isOutside(folder) : within(folder, focusTree.path));
+
   /** Each query has its own temporary folds. Browsing matches never overwrites the saved tree. */
   const filterFolds = $derived(matchName ? new SvelteMap<string | symbol, boolean>() : null);
   const activeSection = Symbol('active');
@@ -204,7 +234,7 @@
     return when === 'now' ? 'Started just now' : `Started ${when} ago`;
   }
 
-  const archived = $derived(app.sessions.filter(chat => away(chat) && includesChat(chat)));
+  const archived = $derived(app.sessions.filter(chat => away(chat) && includesChat(chat) && inFocus(chat.folder)));
 
   // ---- making a folder ----------------------------------------------------------
 
@@ -321,6 +351,20 @@
   </svg>
 {/snippet}
 
+{#snippet focusIcon()}
+  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+    <circle cx="8" cy="8" r="4.75" />
+    <circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none" />
+    <path d="M8 1.25v2M8 12.75v2M1.25 8h2M12.75 8h2" />
+  </svg>
+{/snippet}
+
+{#snippet focusButton(folder: string, shown: string)}
+  <button class="tool" aria-label={`Focus on ${shown}`} title="Focus on this folder: hide every other one" onclick={() => app.setFocus(folder)}>
+    {@render focusIcon()}
+  </button>
+{/snippet}
+
 {#snippet newFolderIcon()}
   <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M8 13H3c-.7 0-1.25-.55-1.25-1.25v-7.5C1.75 3.55 2.3 3 3 3h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25V8" />
@@ -423,6 +467,7 @@
       <button class="tool" aria-label={`New folder in ${node.path}`} title="New folder inside this one" onclick={() => void startCreate(node.path)}>
         {@render newFolderIcon()}
       </button>
+      {@render focusButton(node.path, node.name)}
       <button class="tool danger" aria-label={`Delete folder ${node.path}`} title="Delete this folder" onclick={() => (app.deletingFolder = node.path)}>
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M2.75 4.25h10.5M6.25 4.25V2.75h3.5v1.5M4 4.25l.6 8.6c.05.66.6 1.15 1.25 1.15h4.3c.66 0 1.2-.5 1.25-1.15l.6-8.6M6.75 7v4.25M9.25 7v4.25" />
@@ -514,7 +559,52 @@
     <FileTree {search} />
   {:else}
 
+  {#if focusTree && focusLabel}
+    <div class="focus-bar">
+      {@render focusIcon()}
+      <span>Focus</span>
+      <button class="show-all" title="Show every folder again" onclick={() => app.setFocus(null)}>Show all</button>
+    </div>
+  {/if}
+
   <ul class="tree">
+    {#if focusTree && focusLabel}
+      {#if visibleFocus}
+        {@const repo = repos.get(focusTree.path)}
+        <li class="focused">
+          <div class="folder root" class:active={focusTree.path === openFolder} class:fresh={focusTree.path === fresh} style:--depth={-1}>
+            <span class="name" title={focusTree.path === '' ? 'data/sessions' : folderPlace(focusTree.path, app.home)}>
+              <span class="spacer" aria-hidden="true"></span>
+              {@render folderIcon(focusTree.chats.length > 0)}
+              {#if repo}{@render repoBadge(repo)}{/if}
+              <span class="label">{@render marked(focusLabel.name, visibleFocus.matched)}{#if focusLabel.pre}<span class="pre in">{focusLabel.pre.replace(/\/$/, '')}</span>{/if}</span>
+            </span>
+            {#if focusTree.path !== ''}
+              <button class="tool" aria-label={`New chat in ${focusLabel.name}`} title="New chat in this folder" onclick={() => void app.newSession(focusTree.path)}>
+                {@render newChatIcon()}
+              </button>
+            {/if}
+            <button class="tool" aria-label={`New folder in ${focusLabel.name}`} title="New folder inside this one" onclick={() => void startCreate(focusTree.path)}>
+              {@render newFolderIcon()}
+            </button>
+          </div>
+          <ul class="kids" style:--depth={-1}>
+            {#if creating === focusTree.path}
+              {@render newFolderRow(0)}
+            {/if}
+            {#each visibleFocus.chats as chat (chat.sessionId)}
+              {@render chatRow(chat, 0)}
+            {/each}
+            {#each visibleFocus.children as node (node.path)}
+              {@render folderRow(node)}
+            {/each}
+            {#if !visibleFocus.chats.length && !visibleFocus.children.length && creating !== focusTree.path}
+              <li class="none" style:--depth={0}>{query ? 'No matching items inside' : 'No chats here yet'}</li>
+            {/if}
+          </ul>
+        </li>
+      {/if}
+    {:else}
     {#if visibleTree}
       {@const rootOpen = isOpen(visibleTree)}
       <li>
@@ -537,6 +627,7 @@
               <span class="count below" aria-label={`${visibleTree.total} chats inside`}>{visibleTree.total}</span>
             {/if}
           </button>
+          {@render focusButton('', 'data/sessions')}
           <button class="tool shown" aria-label="New folder in data/sessions" title="New folder in data/sessions" onclick={() => void startCreate('')}>
             {@render newFolderIcon()}
           </button>
@@ -601,6 +692,7 @@
             <button class="tool" aria-label={`New folder in ${root.label}`} title="New folder inside this one" onclick={() => void startCreate(root.path)}>
               {@render newFolderIcon()}
             </button>
+            {@render focusButton(root.path, root.label)}
           {/if}
           <button class="tool" aria-label={`Remove ${root.label} from clack`} title="Remove from clack (the files stay)" onclick={() => (app.removingRoot = root)}>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
@@ -628,12 +720,17 @@
         {/if}
       </li>
     {/each}
+    {/if}
   </ul>
-  {#if query && !visibleTree && !visibleOutside.length && !archived.length && !active.length}
-    <p class="none" role="status">No chats or folders match “{query}”.</p>
+  {#if query && (focusTree ? !visibleFocus : !visibleTree && !visibleOutside.length) && !archived.length && !active.length}
+    <p class="none" role="status">No chats or folders {focusLabel ? `in ${focusLabel.name} ` : ''}match “{query}”.</p>
   {/if}
 
-    <a class="new" href="#/new">
+    <a
+      class="new"
+      href={focusTree && focusTree.path !== '' ? `#/new/${encodeURIComponent(focusTree.path)}` : '#/new'}
+      title={focusLabel && focusTree?.path !== '' ? `A new chat in ${focusLabel.name}` : 'A new chat, in a folder you pick'}
+    >
       <span class="plus" aria-hidden="true">+</span>
       <span class="label">New chat</span>
     </a>
@@ -1188,6 +1285,52 @@
 
   .tool.danger:hover {
     color: var(--danger);
+  }
+
+  /* Focus mode: a slim bar saying so, with the way back. */
+  .focus-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 6px 6px;
+    padding: 3px 4px 3px 9px;
+    border-radius: 7px;
+    background: var(--chrome-selected);
+    color: var(--chrome-strong);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  .focus-bar svg {
+    flex: none;
+    color: var(--chrome-selected-bar);
+  }
+
+  .focus-bar span {
+    flex: 1;
+  }
+
+  .show-all {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 5px;
+    color: var(--chrome-strong);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .show-all:hover {
+    background: var(--chrome-tile);
+  }
+
+  /* The focused folder heads the tree: always open, so no fold arrow. */
+  .focused .name {
+    cursor: default;
+  }
+
+  .spacer {
+    flex: none;
+    width: 10px;
   }
 
   .tool.shown,

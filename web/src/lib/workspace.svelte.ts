@@ -93,6 +93,8 @@ class Workspace {
   /** Something went wrong with a file operation, for the sidebar to show. */
   error = $state('');
   quickOpen = $state(false);
+  /** The folder the sidebar is focused on (app.focus), by its whole path; null for every folder. Search in files looks only in it. */
+  focus = $state<string | null>(null);
   search = $state({
     query: '',
     caseSensitive: false,
@@ -142,6 +144,21 @@ class Workspace {
   /** The root a path is in. */
   rootOf(path: string): WorkspaceRoot | undefined {
     return this.roots.find((root) => path === root.path || path.startsWith(root.path + '/'));
+  }
+
+  /** A folder's whole path from the name chats give it (app.focus): from data/sessions, or already whole. */
+  pathOfFolder(folder: string): string | null {
+    if (folder.startsWith('/')) return folder;
+    const sessions = this.roots.find((root) => root.sessions);
+    if (!sessions) return null;
+    return folder ? `${sessions.path}/${folder}` : sessions.path;
+  }
+
+  /** The other way: the name chats give a folder, from its whole path. */
+  folderOfPath(path: string): string {
+    const root = this.rootOf(path);
+    if (root?.sessions) return path === root.path ? '' : path.slice(root.path.length + 1);
+    return path;
   }
 
   /** A path as the tree shows it: from its root, with the root's name in front. */
@@ -603,7 +620,8 @@ class Workspace {
     }
     search.loading = true;
     search.error = '';
-    const scopes = search.scope ? [search.scope] : this.roots.filter((root) => !root.missing).map((root) => root.path);
+    // Focused on a folder, only that one; otherwise the folder picked, or every one.
+    const scopes = this.focus ? [this.focus] : search.scope ? [search.scope] : this.roots.filter((root) => !root.missing).map((root) => root.path);
     const results: WorkspaceSearch['results'] = [];
     let truncated = false;
     try {

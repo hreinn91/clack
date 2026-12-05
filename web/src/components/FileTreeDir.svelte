@@ -58,6 +58,7 @@
         { label: 'New file…', run: () => { workspace.toggle(at, true); workspace.naming = { kind: 'file', parent: at }; } },
         { label: 'New folder…', run: () => { workspace.toggle(at, true); workspace.naming = { kind: 'dir', parent: at }; } },
         { label: 'Start a chat here', run: () => startChat(at) },
+        { label: 'Focus on this folder', run: () => app.setFocus(workspace.folderOfPath(at)) },
         ...common,
       ];
     }

@@ -36,7 +36,8 @@ The window has these parts:
   folders under `data/sessions` as a tree, with each folder's chats listed under it;
   **Edit mode** shows every file in them, to open and edit in the main view (see
   [Edit mode](editor.md)). The dot before a chat pulses while its agent is
-  working. See [Managing chats](chats.md#managing-chats). On the Notes page it shows
+  working. See [Managing chats](chats.md#managing-chats). To work on one project, a
+  folder's target button [focuses](chats.md#focus-on-one-folder) the tree on it. On the Notes page it shows
   your notes and prompt library, and on the Data page the data directory.
 - **Message box:** what you type stays with its chat. Open another chat and that one's
   own unsent message (and attached files) shows instead; come back and yours is still

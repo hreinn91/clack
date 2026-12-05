@@ -55,6 +55,9 @@
     <button class="opt" aria-pressed={search.caseSensitive} title="Match capitals exactly" onclick={() => { search.caseSensitive = !search.caseSensitive; soon(0); }}>Aa</button>
     <button class="opt" aria-pressed={search.regex} title="As a regular expression" onclick={() => { search.regex = !search.regex; soon(0); }}>.*</button>
   </div>
+  {#if workspace.focus}
+    <p class="scope">In <strong>{workspace.focus.slice(workspace.focus.lastIndexOf('/') + 1)}</strong>, the folder in focus</p>
+  {:else}
   <label class="scope">
     In
     <select bind:value={search.scope} onchange={() => soon(0)}>
@@ -64,6 +67,7 @@
       {/each}
     </select>
   </label>
+  {/if}
 
   {#if search.error}
     <p class="note bad" role="alert">{search.error}</p>
@@ -153,6 +157,10 @@
     background: var(--chrome-selected);
     color: var(--chrome-strong);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chrome-selected-bar) 45%, transparent);
+  }
+
+  p.scope {
+    margin: 0;
   }
 
   .scope {

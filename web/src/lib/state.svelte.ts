@@ -137,6 +137,17 @@ const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const SIDEBAR = { min: 180, max: 520, initial: 260 };
 const SIDEBAR_KEY = 'clack.sidebar';
 const VIEW_KEY = 'clack.chatView';
+const FOCUS_KEY = 'clack.focus';
+
+/** The folder the sidebar was focused on in this browser, if any. */
+function savedFocus(): string | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FOCUS_KEY) ?? 'null') as unknown;
+    return typeof saved === 'string' ? saved : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * How the agent's turns are shown. Steps: a checklist of the work, with the
@@ -208,6 +219,14 @@ class AppState {
   switching = $state<{ provider: Provider; model: string | null; effort: EffortLevel | null } | null>(null);
   /** An added outside folder waiting for its removal from clack to be confirmed. */
   removingRoot = $state<FolderRoot | null>(null);
+  /**
+   * Focus mode: the one folder the sidebar shows, with what is inside it, and
+   * nothing above it or beside it. Named as chats name their folders: from
+   * data/sessions ("work/client-a", '' for data/sessions itself), or the
+   * whole path of one added from this computer. Null shows every folder.
+   * Kept in this browser.
+   */
+  focus = $state<string | null>(savedFocus());
   /** The sidebar's width in pixels, and whether it is tucked away to leave the page more room. */
   sidebarWidth = $state(savedSidebar().width);
   sidebarHidden = $state(savedSidebar().hidden);
@@ -333,6 +352,17 @@ class AppState {
   toggleSidebar(hidden = !this.sidebarHidden): void {
     this.sidebarHidden = hidden;
     this.#saveSidebar();
+  }
+
+  /** Focuses the sidebar on a folder, or (null) shows every folder again. */
+  setFocus(folder: string | null): void {
+    this.focus = folder;
+    try {
+      if (folder === null) localStorage.removeItem(FOCUS_KEY);
+      else localStorage.setItem(FOCUS_KEY, JSON.stringify(folder));
+    } catch {
+      // Not remembered this time; the sidebar still changes.
+    }
   }
 
   setChatView(view: ChatView): void {

@@ -27,6 +27,18 @@
     refreshing = false;
   }
 
+  // ---- focus mode: only the focused folder (app.focus) and what is inside it ----
+  const focusPath = $derived(app.focus === null ? null : workspace.pathOfFolder(app.focus));
+  /** The root the focused folder is in; without one (an old focus, or the folders not read yet) every root shows. */
+  const focusRoot = $derived(focusPath ? workspace.rootOf(focusPath) : undefined);
+  const focused = $derived(focusPath && focusRoot ? focusPath : null);
+  $effect(() => {
+    workspace.focus = focused;
+  });
+  $effect(() => {
+    if (focused && !workspace.listings[focused] && !workspace.listingErrors[focused]) void workspace.list(focused);
+  });
+
   // ---- finding a file by name (the sidebar's search field) ----
   const query = $derived(app.search.trim());
   const searching = $derived(!!query);
@@ -47,6 +59,8 @@
     if (!query) return [];
     const matches: { path: string; score: number; positions: number[] }[] = [];
     for (const path of files) {
+      // Focused, only the files in that folder.
+      if (focused && !path.startsWith(`${focused}/`)) continue;
       const shown = workspace.shown(path);
       const match = fuzzyMatch(query, shown);
       if (!match) continue;
@@ -72,6 +86,7 @@
       { label: 'New file…', run: () => { workspace.toggle(path, true); workspace.naming = { kind: 'file', parent: path }; } },
       { label: 'New folder…', run: () => { workspace.toggle(path, true); workspace.naming = { kind: 'dir', parent: path }; } },
       ...(sessions ? [] : [{ label: 'Start a chat here', run: () => void app.newSession(path) }]),
+      { label: 'Focus on this folder', run: () => app.setFocus(workspace.folderOfPath(path)) },
       { label: 'Copy path', run: () => void copyText(path) },
     ];
   }
@@ -102,6 +117,18 @@
     {workspace.error}
     <button aria-label="Dismiss" onclick={() => (workspace.error = '')}>×</button>
   </p>
+{/if}
+
+{#if focused}
+  <div class="focus-bar">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+      <circle cx="8" cy="8" r="4.75" />
+      <circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none" />
+      <path d="M8 1.25v2M8 12.75v2M1.25 8h2M12.75 8h2" />
+    </svg>
+    <span>Focus</span>
+    <button class="show-all" title="Show every folder again" onclick={() => app.setFocus(null)}>Show all</button>
+  </div>
 {/if}
 
 {#if query}
@@ -135,6 +162,26 @@
   <FileSearch />
 {:else}
   <ul class="roots">
+    {#if focused && focusRoot}
+      <li>
+        <div class="row root">
+          <span class="main" title={focused}>
+            <span class="chevron"></span>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1.75 4.25c0-.7.55-1.25 1.25-1.25h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25v5.75c0 .7-.55 1.25-1.25 1.25H3c-.7 0-1.25-.55-1.25-1.25z" />
+            </svg>
+            {#if focused === focusRoot.path && focusRoot.sessions}
+              <span class="label"><span class="pre">data/</span>sessions</span>
+            {:else}
+              <span class="label">{baseName(focused)}<span class="pre in">{workspace.shown(parentOf(focused))}</span></span>
+            {/if}
+            {#if workspace.holdsChanges(focused)}<span class="dot" title="Something in here is changed or new"></span>{/if}
+          </span>
+          <span class="acts"><ActionMenu label={`More for ${baseName(focused)}`} actions={rootActions(focused, focused === focusRoot.path && focusRoot.sessions).filter((action) => action.label !== 'Focus on this folder')} chrome /></span>
+        </div>
+        <FileTreeDir path={focused} depth={1} />
+      </li>
+    {:else}
     {#each workspace.roots as root (root.path)}
       {@const open = workspace.unfolded[root.path] === true}
       <li>
@@ -165,6 +212,7 @@
         {/if}
       </li>
     {/each}
+    {/if}
     {#if workspace.rootsLoaded && !workspace.roots.length}
       <li class="note">No folders yet.</li>
     {:else if !workspace.rootsLoaded}
@@ -174,6 +222,44 @@
 {/if}
 
 <style>
+  /* Focus mode: a slim bar saying so, with the way back (as in Chat mode). */
+  .focus-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 6px 6px;
+    padding: 3px 4px 3px 9px;
+    border-radius: 7px;
+    background: var(--chrome-selected);
+    color: var(--chrome-strong);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+
+  .focus-bar svg {
+    flex: none;
+    color: var(--chrome-selected-bar);
+  }
+
+  .focus-bar span {
+    flex: 1;
+  }
+
+  .show-all {
+    height: 22px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--chrome-strong);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  .show-all:hover {
+    background: var(--chrome-tile);
+  }
+
   .views {
     display: flex;
     align-items: center;

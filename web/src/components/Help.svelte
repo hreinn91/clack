@@ -231,6 +231,11 @@
           On a phone, press and hold the zoomed diagram to copy or save it.
         </li>
         <li>
+          <strong>Focus on one folder.</strong> The target button on a folder's row in the sidebar shows only that folder and
+          what is inside it, in Chat mode and Edit mode alike; <strong>Show all</strong> brings the other folders back. The
+          Active list still shows every chat that needs you.
+        </li>
+        <li>
           <strong>Edit mode.</strong> <strong>Edit mode</strong> above the sidebar's tree lists every file in your folders,
           hidden ones too, to open in tabs and edit; changes save themselves, and files an agent changes are read again.
           {mac ? '⌘P' : 'Ctrl+P'} opens a file by its name, {mac ? '⌘⇧F' : 'Ctrl+Shift+F'} looks for text in all of them.
