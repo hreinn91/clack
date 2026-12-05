@@ -1,28 +1,18 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import type { SessionSummary } from '../../../shared/protocol';
-  import type { FolderInfo, FolderRoot } from '../../../shared/protocol';
+  import { SvelteMap } from 'svelte/reactivity';
+  import type { FolderInfo, SessionSummary } from '../../../shared/protocol';
   import { ago, folderPath, folderPlace, isOutside, modelName, providerName, within } from '../lib/format';
+  import { filterChatTree, sidebarMatcher, splitLabel, type ChatFolder, type NameMatch } from '../lib/chatSearch';
+  import { highlight } from '../lib/fuzzy';
+  import type { SidebarSearch } from '../lib/sidebarSearch.svelte';
   import { app } from '../lib/state.svelte';
   import ActionMenu from './ActionMenu.svelte';
   import FileTree from './FileTree.svelte';
   import ProviderMark from './ProviderMark.svelte';
   import { editHref, workspace } from '../lib/workspace.svelte';
 
-  // The sidebar's chats, as a tree of the folders under data/sessions. Each
-  // folder lists the chats that work in it, then the folders inside it.
-  type Node = {
-    /** From data/sessions, with slashes: "work/client-a". '' is data/sessions itself. */
-    path: string;
-    name: string;
-    depth: number;
-    chats: SessionSummary[];
-    children: Node[];
-    /** Chats in this folder and every folder below it. */
-    total: number;
-    /** The latest activity among those chats. */
-    recent: number;
-  };
+  let { search, fuzzy }: { search: SidebarSearch; fuzzy: boolean } = $props();
 
   const OPEN_KEY = 'clack.tree';
 
@@ -74,6 +64,10 @@
   let showActive = $state(localStorage.getItem(ACTIVE_KEY) !== 'false');
 
   function toggleActive() {
+    if (filterFolds) {
+      filterFolds.set(activeSection, !activeOpen);
+      return;
+    }
     showActive = !showActive;
     try {
       localStorage.setItem(ACTIVE_KEY, String(showActive));
@@ -91,7 +85,8 @@
   }
 
   // In Edit mode the search field finds files by name: the chats are not filtered by it.
-  const query = $derived(app.route.name === 'edit' ? '' : app.search.trim().toLowerCase());
+  const query = $derived(app.route.name === 'edit' ? '' : app.search.trim());
+  const matchName = $derived(sidebarMatcher(query, fuzzy));
   /** Folders that are the top of a git repository, by path. */
   const repos = $derived(new Map(app.folders.filter((folder) => folder.repo).map((folder) => [folder.name, folder])));
   const openFolder = $derived(app.route.name === 'new' ? app.route.folder : undefined);
@@ -106,15 +101,15 @@
   }
 
   /** The tree of one root: data/sessions ('') or an added outside folder (its absolute path). */
-  function build(top: string): Node {
-    const root: Node = { path: top, name: '', depth: -1, chats: [], children: [], total: 0, recent: 0 };
-    const nodes = new Map<string, Node>([[top, root]]);
-    const ensure = (path: string): Node => {
+  function build(top: string): ChatFolder {
+    const root: ChatFolder = { path: top, name: '', depth: -1, chats: [], children: [], total: 0, recent: 0 };
+    const nodes = new Map<string, ChatFolder>([[top, root]]);
+    const ensure = (path: string): ChatFolder => {
       const known = nodes.get(path);
       if (known) return known;
       const cut = path.lastIndexOf('/');
       const parent = ensure(cut === -1 ? '' : path.slice(0, cut));
-      const node: Node = { path, name: path.slice(cut + 1), depth: parent.depth + 1, chats: [], children: [], total: 0, recent: 0 };
+      const node: ChatFolder = { path, name: path.slice(cut + 1), depth: parent.depth + 1, chats: [], children: [], total: 0, recent: 0 };
       parent.children.push(node);
       nodes.set(path, node);
       return node;
@@ -123,7 +118,7 @@
     // A chat's folder can be missing from the list (it is cut short in huge projects), so chats add their own.
     for (const chat of app.sessions) if (!away(chat) && treeOf(chat.folder) === top) ensure(chat.folder).chats.push(chat);
 
-    const finish = (node: Node) => {
+    const finish = (node: ChatFolder) => {
       for (const child of node.children) finish(child);
       node.chats.sort((a, b) => b.lastModified - a.lastModified);
       node.total = node.chats.length + node.children.reduce((sum, child) => sum + child.total, 0);
@@ -139,56 +134,53 @@
   /** The added outside folders, each with its tree. */
   const outsideTrees = $derived(app.roots.map((root) => ({ root, tree: build(root.path) })));
 
-  /** While searching: the folders whose name matches, or that hold a matching chat, with the way down to them. */
-  function filter(node: Node): Node | null {
-    const children = node.children.map(filter).filter((child) => child !== null);
-    const named = node.name.toLowerCase().includes(query);
-    const chats = named ? node.chats : node.chats.filter((chat) => chat.title.toLowerCase().includes(query));
-    if (!named && !chats.length && !children.length) return null;
-    return { ...node, chats, children };
+  const folderLabel = (folder: string) => isOutside(folder) ? folderPlace(folder, app.home) : folder;
+
+  const chatMatches = $derived.by(() => {
+    const matches = new Map<string, NameMatch>();
+    if (matchName) {
+      for (const chat of app.sessions) {
+        const match = matchName(chat.title, folderLabel(chat.folder), 'chat');
+        if (match) matches.set(chat.sessionId, match);
+      }
+    }
+    return matches;
+  });
+
+  function includesChat(chat: SessionSummary): boolean {
+    return !query || chatMatches.has(chat.sessionId);
   }
 
-  /** What a tree shows: everything, or while searching only what matches. */
-  function shownIn(top: Node): { chats: SessionSummary[]; children: Node[] } | null {
-    if (!query) return top;
-    const found = filter(top);
-    return found && (found.chats.length || found.children.length) ? found : null;
+  const visibleTree = $derived(filterChatTree(tree, matchName, chatMatches, folderLabel));
+  const visibleOutside = $derived(outsideTrees.flatMap(({ root, tree }) => {
+    const visible = filterChatTree(tree, matchName, chatMatches, folderLabel);
+    return visible ? [{ root, tree: visible }] : [];
+  }));
+
+  /** Each query has its own temporary folds. Browsing matches never overwrites the saved tree. */
+  const filterFolds = $derived(matchName ? new SvelteMap<string | symbol, boolean>() : null);
+  const activeSection = Symbol('active');
+  const archiveSection = Symbol('archive');
+  const activeOpen = $derived(filterFolds?.get(activeSection) ?? showActive);
+  const archiveOpen = $derived(filterFolds ? filterFolds.get(archiveSection) ?? true : showArchived);
+
+  function isOpen(node: ChatFolder): boolean {
+    if (filterFolds) return filterFolds.get(node.path) ?? Boolean(node.chats.length || node.children.length);
+    return opened[node.path] ?? (node.depth === -1 || node.total > 0);
   }
 
-  const shown = $derived(shownIn(tree)?.children ?? []);
-
-  function isOpen(node: Node): boolean {
-    if (query) return true;
-    return opened[node.path] ?? node.total > 0;
+  function toggle(node: ChatFolder) {
+    const open = !isOpen(node);
+    if (filterFolds) filterFolds.set(node.path, open);
+    else {
+      opened[node.path] = open;
+      remember();
+    }
   }
 
-  /** data/sessions itself, at the top of the tree: open unless folded by hand. */
-  const rootOpen = $derived(query !== '' || (opened[''] ?? true));
-
-  function toggleRoot() {
-    opened[''] = !rootOpen;
-    remember();
-  }
-
-  /** An added outside folder's tree: open unless folded by hand. */
-  function outsideOpen(root: FolderRoot): boolean {
-    return query !== '' || (opened[root.path] ?? true);
-  }
-
-  function toggleOutside(root: FolderRoot) {
-    opened[root.path] = !outsideOpen(root);
-    remember();
-  }
-
-  /** "~/code/" and "site" for ~/code/site, so the name can stand out. */
-  function splitLabel(label: string): { pre: string; name: string } {
-    const cut = label.lastIndexOf('/');
-    return cut === -1 ? { pre: '', name: label } : { pre: label.slice(0, cut + 1), name: label.slice(cut + 1) };
-  }
-
-  function toggle(node: Node) {
-    opened[node.path] = !isOpen(node);
-    remember();
+  function toggleArchive() {
+    if (filterFolds) filterFolds.set(archiveSection, !archiveOpen);
+    else showArchived = !showArchived;
   }
 
   /** Order in the Active list: what needs you first, then replies to read, then what is still being written. */
@@ -196,7 +188,7 @@
   /** Chats whose agent is writing a reply, waiting for you, or done with one you have not opened yet. */
   const active = $derived(
     app.sessions
-      .filter((chat) => chat.activity && (!query || `${chat.title} ${chat.folder}`.toLowerCase().includes(query)))
+      .filter((chat) => chat.activity && includesChat(chat))
       .sort((a, b) => ACTIVITY_ORDER[a.activity!] - ACTIVITY_ORDER[b.activity!] || (b.activityAt ?? 0) - (a.activityAt ?? 0)),
   );
   const unreadCount = $derived(active.filter((chat) => chat.activity === 'done').length);
@@ -212,9 +204,7 @@
     return when === 'now' ? 'Started just now' : `Started ${when} ago`;
   }
 
-  const archived = $derived(
-    app.sessions.filter((chat) => away(chat) && (!query || `${chat.title} ${chat.folder}`.toLowerCase().includes(query))),
-  );
+  const archived = $derived(app.sessions.filter(chat => away(chat) && includesChat(chat)));
 
   // ---- making a folder ----------------------------------------------------------
 
@@ -232,10 +222,16 @@
     creating = parent;
     newName = '';
     createError = '';
-    if (parent) {
-      opened[parent] = true;
-      remember();
+    // Reveal the destination so the new folder will be visible even if its name differs from the filter.
+    app.search = '';
+    const top = treeOf(parent) ?? '';
+    let path = parent;
+    while (path !== top) {
+      opened[path] = true;
+      path = path.slice(0, Math.max(top.length, path.lastIndexOf('/')));
     }
+    opened[top] = true;
+    remember();
     await tick();
     document.querySelector<HTMLInputElement>('.new-folder input')?.focus();
   }
@@ -283,6 +279,12 @@
   }
 </script>
 
+{#snippet marked(text: string, positions?: number[])}
+  {#if positions?.length}
+    {#each highlight(text, positions) as part, i (i)}{#if part.hit}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}
+  {:else}{text}{/if}
+{/snippet}
+
 {#snippet folderIcon(withChats: boolean)}
   {#if withChats}
     <!-- A folder that chats work in: filled, with a speech bubble cut out of it. -->
@@ -327,7 +329,7 @@
 {/snippet}
 
 {#snippet chatRow(chat: SessionSummary, depth: number | null)}
-  <li class="chat" class:active={chat.sessionId === app.sessionId} style:--depth={depth ?? 0} class:flat={depth === null}>
+  <li class="chat" data-chat={chat.sessionId} class:active={chat.sessionId === app.sessionId} style:--depth={depth ?? 0} class:flat={depth === null}>
     <a
       href={`#/s/${chat.sessionId}`}
       aria-current={chat.sessionId === app.sessionId ? 'page' : undefined}
@@ -341,9 +343,9 @@
         aria-label={chat.activity ? ACTIVITY_LABEL[chat.activity] : undefined}
       ></span>
       <span class="agent {chat.provider}" aria-label={`On ${providerName(chat.provider)}`}><ProviderMark provider={chat.provider} size={11} /></span>
-      <span class="label" class:unread={chat.activity === 'done'}>{chat.title}</span>
+      <span class="label" class:unread={chat.activity === 'done'}>{@render marked(chat.title, chatMatches.get(chat.sessionId)?.inName)}</span>
       {#if depth === null}
-        <span class="where" class:gone={chat.missing}>{chat.folder}</span>
+        <span class="where" class:gone={chat.missing}>{@render marked(folderLabel(chat.folder), chatMatches.get(chat.sessionId)?.inPlace)}</span>
         {#if chat.missing}<span class="tag" title="This chat's folder was deleted">deleted</span>{/if}
       {/if}
     </a>
@@ -384,7 +386,7 @@
   </li>
 {/snippet}
 
-{#snippet folderRow(node: Node)}
+{#snippet folderRow(node: ChatFolder)}
   {@const open = isOpen(node)}
   {@const own = node.chats.length > 0}
   {@const repo = repos.get(node.path)}
@@ -408,7 +410,7 @@
         </svg>
         {@render folderIcon(own)}
         {#if repo}{@render repoBadge(repo)}{/if}
-        <span class="label">{node.name}</span>
+        <span class="label">{@render marked(node.name, node.matched)}</span>
         {#if own}
           <span class="count" aria-label={`${node.chats.length} chats`}>{node.chats.length}</span>
         {:else if !open && node.total}
@@ -438,18 +440,18 @@
         {#each node.children as child (child.path)}
           {@render folderRow(child)}
         {/each}
-        {#if !node.chats.length && !node.children.length && creating !== node.path && !query}
-          <li class="none" style:--depth={node.depth + 1}>No chats here yet</li>
+        {#if !node.chats.length && !node.children.length && creating !== node.path}
+          <li class="none" style:--depth={node.depth + 1}>{query ? 'No matching items inside' : 'No chats here yet'}</li>
         {/if}
       </ul>
     {/if}
   </li>
 {/snippet}
 
-<!-- Always there, so it is in the same place to look; grey and empty while nothing is going on. -->
+{#if !editMode || !app.search.trim()}
 <section class="activity" class:idle={!active.length}>
-  <button class="heading fold" aria-expanded={showActive || query !== ''} onclick={toggleActive}>
-    <svg class="chevron" class:open={showActive || query !== ''} width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+  <button class="heading fold" aria-expanded={activeOpen} onclick={toggleActive}>
+    <svg class="chevron" class:open={activeOpen} width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
       <path d="M3 1.5 7.5 5 3 8.5z" />
     </svg>
     <h2>Active</h2>
@@ -459,7 +461,7 @@
       {#if unreadCount}<span class="sum done" title="Finished replies you have not opened yet">{unreadCount} done</span>{/if}
     </span>
   </button>
-  {#if showActive || query !== ''}
+  {#if activeOpen}
     <ul>
       {#each active as chat (chat.sessionId)}
         <li class="chat flat activity-row" class:active={chat.sessionId === app.sessionId}>
@@ -480,16 +482,17 @@
               {/if}
             </span>
             <span class="agent {chat.provider}" aria-label={`On ${providerName(chat.provider)}`}><ProviderMark provider={chat.provider} size={11} /></span>
-            <span class="label" class:unread={chat.activity === 'done'}>{chat.title}</span>
+            <span class="label" class:unread={chat.activity === 'done'}>{@render marked(chat.title, chatMatches.get(chat.sessionId)?.inName)}</span>
             <span class="state {chat.activity}">{ACTIVITY_LABEL[chat.activity!]}</span>
           </a>
         </li>
       {:else}
-        <li class="none">{query ? 'Nothing active matches.' : 'No chats are working right now'}</li>
+        <li class="none">{query ? 'No matching active chats' : 'No chats are working right now'}</li>
       {/each}
     </ul>
   {/if}
 </section>
+{/if}
 
 <section>
   <div class="heading modes" role="tablist" aria-label="What the sidebar shows">
@@ -508,124 +511,128 @@
   </div>
 
   {#if editMode}
-    <FileTree />
+    <FileTree {search} />
   {:else}
 
-  <!-- Every chat folder lives in data/sessions, so the tree starts there. -->
   <ul class="tree">
-    <li>
-      <div class="folder root" class:quiet={tree.total === 0} style:--depth={-1}>
-        <button
-          class="name"
-          aria-expanded={rootOpen}
-          title={`data/sessions: every chat works in a folder in here${tree.total ? ` (${tree.total} chat${tree.total === 1 ? '' : 's'})` : ''}`}
-          onclick={toggleRoot}
-        >
-          <svg class="chevron" class:open={rootOpen} width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
-            <path d="M3 1.5 7.5 5 3 8.5z" />
-          </svg>
-          <svg class="icon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3.75 2.5h2.5l1.25 1.25h4.75c.55 0 1 .45 1 1v1" />
-            <path d="M1.75 6.75c0-.55.45-1 1-1h3l1.25 1.25h6.25c.55 0 1 .45 1 1v4.75c0 .55-.45 1-1 1H2.75c-.55 0-1-.45-1-1z" />
-          </svg>
-          <span class="label"><span class="pre">data/</span>sessions</span>
-          {#if !rootOpen && tree.total}
-            <span class="count below" aria-label={`${tree.total} chats inside`}>{tree.total}</span>
-          {/if}
-        </button>
-        <button class="tool shown" aria-label="New folder in data/sessions" title="New folder in data/sessions" onclick={() => void startCreate('')}>
-          {@render newFolderIcon()}
-        </button>
-      </div>
-      {#if rootOpen}
-        <ul class="kids" style:--depth={-1}>
-          {#if creating === ''}
-            {@render newFolderRow(0)}
-          {/if}
-          {#each shown as node (node.path)}
-            {@render folderRow(node)}
-          {/each}
-          {#if !shown.length && creating !== ''}
-            <li class="none" style:--depth={0}>{query ? 'Nothing matches.' : 'No folders yet. Make one with the button on this row, or start a chat.'}</li>
-          {/if}
-        </ul>
-      {/if}
-    </li>
+    {#if visibleTree}
+      {@const rootOpen = isOpen(visibleTree)}
+      <li>
+        <div class="folder root" class:quiet={visibleTree.total === 0} style:--depth={-1}>
+          <button
+            class="name"
+            aria-expanded={rootOpen}
+            title={`data/sessions: every chat works in a folder in here${visibleTree.total ? ` (${visibleTree.total} chat${visibleTree.total === 1 ? '' : 's'})` : ''}`}
+            onclick={() => toggle(visibleTree)}
+          >
+            <svg class="chevron" class:open={rootOpen} width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+              <path d="M3 1.5 7.5 5 3 8.5z" />
+            </svg>
+            <svg class="icon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3.75 2.5h2.5l1.25 1.25h4.75c.55 0 1 .45 1 1v1" />
+              <path d="M1.75 6.75c0-.55.45-1 1-1h3l1.25 1.25h6.25c.55 0 1 .45 1 1v4.75c0 .55-.45 1-1 1H2.75c-.55 0-1-.45-1-1z" />
+            </svg>
+            <span class="label"><span class="pre">data/</span>{@render marked('sessions', visibleTree.matched)}</span>
+            {#if !rootOpen && visibleTree.total}
+              <span class="count below" aria-label={`${visibleTree.total} chats inside`}>{visibleTree.total}</span>
+            {/if}
+          </button>
+          <button class="tool shown" aria-label="New folder in data/sessions" title="New folder in data/sessions" onclick={() => void startCreate('')}>
+            {@render newFolderIcon()}
+          </button>
+        </div>
+        {#if rootOpen}
+          <ul class="kids" style:--depth={-1}>
+            {#if creating === ''}
+              {@render newFolderRow(0)}
+            {/if}
+            {#each visibleTree.chats as chat (chat.sessionId)}
+              {@render chatRow(chat, 0)}
+            {/each}
+            {#each visibleTree.children as node (node.path)}
+              {@render folderRow(node)}
+            {/each}
+            {#if !visibleTree.chats.length && !visibleTree.children.length && creating !== ''}
+              <li class="none" style:--depth={0}>{query ? 'No matching items inside' : 'No folders yet. Make one with the button on this row, or start a chat.'}</li>
+            {/if}
+          </ul>
+        {/if}
+      </li>
+    {/if}
 
     <!-- Each folder added from elsewhere on this computer has a tree of its own. -->
-    {#each outsideTrees as { root, tree: top } (root.path)}
-      {@const view = query && root.label.toLowerCase().includes(query) ? top : shownIn(top)}
-      {#if view}
-        {@const open = outsideOpen(root)}
-        {@const label = splitLabel(root.label)}
-        {@const repo = repos.get(root.path)}
-        <li class="outside">
-          <div
-            class="folder root"
-            class:quiet={top.total === 0}
-            class:active={root.path === openFolder}
-            class:fresh={root.path === fresh}
-            class:gone={root.missing}
-            style:--depth={-1}
+    {#each visibleOutside as { root, tree: top } (root.path)}
+      {@const open = isOpen(top)}
+      {@const label = splitLabel(root.label)}
+      {@const repo = repos.get(root.path)}
+      <li class="outside">
+        <div
+          class="folder root"
+          class:quiet={top.total === 0}
+          class:active={root.path === openFolder}
+          class:fresh={root.path === fresh}
+          class:gone={root.missing}
+          style:--depth={-1}
+        >
+          <button
+            class="name"
+            aria-expanded={open}
+            title={`${root.path}\nA folder added from this computer${repo ? `\nGit repository${repo.branch ? `, on ${repo.branch}` : ''}` : ''}${root.missing ? '\nIt is not there any more' : ''}`}
+            onclick={() => toggle(top)}
           >
-            <button
-              class="name"
-              aria-expanded={open}
-              title={`${root.path}\nA folder added from this computer${repo ? `\nGit repository${repo.branch ? `, on ${repo.branch}` : ''}` : ''}${root.missing ? '\nIt is not there any more' : ''}`}
-              onclick={() => toggleOutside(root)}
-            >
-              <svg class="chevron" class:open width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
-                <path d="M3 1.5 7.5 5 3 8.5z" />
-              </svg>
-              <!-- A folder with an arrow out of it: it lives elsewhere on this computer. -->
-              <svg class="icon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M8 13H3c-.7 0-1.25-.55-1.25-1.25v-7.5C1.75 3.55 2.3 3 3 3h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25V7.5" />
-                <path d="M10.5 13.5l4-4M11.5 9.5h3v3" />
-              </svg>
-              {#if repo}{@render repoBadge(repo)}{/if}
-              <span class="label">{label.name}{#if label.pre}<span class="pre in">{label.pre.replace(/\/$/, '')}</span>{/if}</span>
-              {#if !open && top.total}
-                <span class="count below" aria-label={`${top.total} chats inside`}>{top.total}</span>
-              {/if}
-            </button>
-            {#if !root.missing}
-              <button class="tool" aria-label={`New chat in ${root.label}`} title="New chat in this folder" onclick={() => void app.newSession(root.path)}>
-                {@render newChatIcon()}
-              </button>
-              <button class="tool" aria-label={`New folder in ${root.label}`} title="New folder inside this one" onclick={() => void startCreate(root.path)}>
-                {@render newFolderIcon()}
-              </button>
+            <svg class="chevron" class:open width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+              <path d="M3 1.5 7.5 5 3 8.5z" />
+            </svg>
+            <!-- A folder with an arrow out of it: it lives elsewhere on this computer. -->
+            <svg class="icon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8 13H3c-.7 0-1.25-.55-1.25-1.25v-7.5C1.75 3.55 2.3 3 3 3h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25V7.5" />
+              <path d="M10.5 13.5l4-4M11.5 9.5h3v3" />
+            </svg>
+            {#if repo}{@render repoBadge(repo)}{/if}
+            <span class="label">{@render marked(label.name, top.matched)}{#if label.pre}<span class="pre in">{label.pre.replace(/\/$/, '')}</span>{/if}</span>
+            {#if !open && top.total}
+              <span class="count below" aria-label={`${top.total} chats inside`}>{top.total}</span>
             {/if}
-            <button class="tool" aria-label={`Remove ${root.label} from clack`} title="Remove from clack (the files stay)" onclick={() => (app.removingRoot = root)}>
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
-                <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
-              </svg>
+          </button>
+          {#if !root.missing}
+            <button class="tool" aria-label={`New chat in ${root.label}`} title="New chat in this folder" onclick={() => void app.newSession(root.path)}>
+              {@render newChatIcon()}
             </button>
-          </div>
-          {#if open}
-            <ul class="kids" style:--depth={-1}>
-              {#each view.chats as chat (chat.sessionId)}
-                {@render chatRow(chat, 0)}
-              {/each}
-              {#if creating === root.path}
-                {@render newFolderRow(0)}
-              {/if}
-              {#each view.children as node (node.path)}
-                {@render folderRow(node)}
-              {/each}
-              {#if root.missing}
-                <li class="none" style:--depth={0}>This folder is not there any more.</li>
-              {:else if !view.chats.length && !view.children.length && creating !== root.path}
-                <li class="none" style:--depth={0}>No chats here yet</li>
-              {/if}
-            </ul>
+            <button class="tool" aria-label={`New folder in ${root.label}`} title="New folder inside this one" onclick={() => void startCreate(root.path)}>
+              {@render newFolderIcon()}
+            </button>
           {/if}
-        </li>
-      {/if}
+          <button class="tool" aria-label={`Remove ${root.label} from clack`} title="Remove from clack (the files stay)" onclick={() => (app.removingRoot = root)}>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+              <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+            </svg>
+          </button>
+        </div>
+        {#if open}
+          <ul class="kids" style:--depth={-1}>
+            {#each top.chats as chat (chat.sessionId)}
+              {@render chatRow(chat, 0)}
+            {/each}
+            {#if creating === root.path}
+              {@render newFolderRow(0)}
+            {/if}
+            {#each top.children as node (node.path)}
+              {@render folderRow(node)}
+            {/each}
+            {#if root.missing}
+              <li class="none" style:--depth={0}>This folder is not there any more.</li>
+            {:else if !top.chats.length && !top.children.length && creating !== root.path}
+              <li class="none" style:--depth={0}>{query ? 'No matching items inside' : 'No chats here yet'}</li>
+            {/if}
+          </ul>
+        {/if}
+      </li>
     {/each}
   </ul>
+  {#if query && !visibleTree && !visibleOutside.length && !archived.length && !active.length}
+    <p class="none" role="status">No chats or folders match “{query}”.</p>
+  {/if}
 
-  {#if !query}
     <a class="new" href="#/new">
       <span class="plus" aria-hidden="true">+</span>
       <span class="label">New chat</span>
@@ -642,19 +649,18 @@
       </a>
     {/if}
   {/if}
-  {/if}
 </section>
 
 {#if archived.length && !editMode}
   <section>
-    <button class="heading fold" aria-expanded={showArchived || query !== ''} onclick={() => (showArchived = !showArchived)}>
-      <svg class="chevron" class:open={showArchived || query !== ''} width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
+    <button class="heading fold" aria-expanded={archiveOpen} onclick={toggleArchive}>
+      <svg class="chevron" class:open={archiveOpen} width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true">
         <path d="M3 1.5 7.5 5 3 8.5z" />
       </svg>
       <h2>Archived</h2>
       <span class="count">{archived.length}</span>
     </button>
-    {#if showArchived || query !== ''}
+    {#if archiveOpen}
       <ul>
         {#each archived as chat (chat.sessionId)}
           {@render chatRow(chat, null)}
@@ -952,6 +958,15 @@
     text-decoration: line-through;
   }
 
+  mark {
+    background: transparent;
+    color: inherit;
+    font-weight: 800;
+    text-decoration: underline;
+    text-decoration-color: var(--chrome-selected-bar);
+    text-underline-offset: 2px;
+  }
+
   .tag {
     flex: none;
     padding: 0 5px;
@@ -1234,6 +1249,7 @@
 
   .none {
     margin: 0;
+    overflow-wrap: anywhere;
     padding: 4px 8px 4px calc(8px + var(--depth, 0) * 14px + 16px);
     font-size: 13px;
     opacity: 0.6;

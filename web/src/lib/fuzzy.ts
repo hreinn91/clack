@@ -22,8 +22,9 @@ function term(query: string, text: string): Match | null {
     for (const char of query) {
       const found = lower.indexOf(char, at);
       if (found === -1) break;
-      positions.push(found);
-      at = found + 1;
+      // Highlight uses UTF-16 offsets; an emoji occupies two positions.
+      for (let i = 0; i < char.length; i++) positions.push(found + i);
+      at = found + char.length;
     }
     if (positions.length !== query.length) break; // later starts cannot fit either
     let score = 0;

@@ -101,7 +101,7 @@ Click a chat to open it. A finished reply counts as read once its chat is open a
 screen, and the chat then leaves the list; a chat you are watching when it finishes
 leaves it straight away. The heading counts what is there, and says how many need you
 and how many are done even when the list is folded shut (click the heading to fold
-it; the browser remembers). The search field narrows it like the rest of the sidebar.
+it; the browser remembers). While you filter the sidebar, **Active** shows only matching chats.
 While nothing is going on the list stays where it is, greyed out, and says so.
 
 The same signs show in the tree: the dot before a chat pulses green while it works and
@@ -161,6 +161,13 @@ every chat works in a folder in there. Hidden folders (such as `.git`) and
   tree.
 - **Delete:** removes the conversation for good, after asking. The files in its folder
   stay.
+
+**Filter chats and folders** looks for the exact text you type anywhere in a chat
+title or folder name, ignoring case. For example, `notes` finds **Release notes**.
+Turn on **fzf** inside the field to match abbreviations such as `rlnt`. In fuzzy mode,
+`client-a rlnt` narrows the matches to that project. Branches open to show matching rows, and matching archived
+chats appear under **Archived**. You can open a chat or use its row menu while
+the filter is active. Clear the field or press Escape in it to restore your folds.
 
 **Quick switcher:** Cmd+K (Ctrl+K on Windows and Linux), or the **⌘K** button in the
 sidebar's search field, opens a box for jumping around. Type part of a chat's name or folder and press

@@ -7,6 +7,10 @@
   import FileSearch from './FileSearch.svelte';
   import FileTreeDir from './FileTreeDir.svelte';
 
+  import type { SidebarSearch } from '../lib/sidebarSearch.svelte';
+
+  let { search }: { search: SidebarSearch } = $props();
+
   // The sidebar in Edit mode: every file in data/sessions and in the folders
   // added from this computer, hidden ones too, folder by folder. Typing in the
   // sidebar's search field finds files by name instead; Search looks inside them.
@@ -25,15 +29,19 @@
 
   // ---- finding a file by name (the sidebar's search field) ----
   const query = $derived(app.search.trim());
+  const searching = $derived(!!query);
   let files = $state.raw<string[]>([]);
   let loadingFiles = $state(false);
   $effect(() => {
-    if (!query) return;
+    if (!searching) return;
+    let current = true;
     loadingFiles = true;
     void workspace.allFiles().then((all) => {
+      if (!current) return;
       files = all;
       loadingFiles = false;
     });
+    return () => { current = false; };
   });
   const found = $derived.by(() => {
     if (!query) return [];
@@ -48,6 +56,15 @@
       matches.push({ path, score: match.score + inName * 0.5, positions: match.positions });
     }
     return matches.sort((a, b) => b.score - a.score).slice(0, 60);
+  });
+
+  function choose(path: string, pin = false) {
+    app.search = '';
+    workspace.open(path, { pin });
+  }
+
+  $effect(() => {
+    if (query) return search.connect(() => found.length, index => choose(found[index]!.path));
   });
 
   function rootActions(path: string, sessions: boolean) {
@@ -88,14 +105,22 @@
 {/if}
 
 {#if query}
-  <ul class="found" aria-label="Files whose names match">
-    {#each found as match (match.path)}
+  <ul class="found" id="sidebar-matches" role="listbox" aria-label="Files whose names match">
+    {#each found as match, index (match.path)}
       {@const shown = workspace.shown(match.path)}
       {@const cut = shown.lastIndexOf('/') + 1}
-      <li>
-        <button class="hit" class:active={workspace.active === match.path} title={match.path} onclick={() => workspace.open(match.path)} ondblclick={() => workspace.open(match.path, { pin: true })}>
+      <li id={`sidebar-match-${index}`} role="option" aria-selected={index === search.picked}>
+        <button
+          class="hit"
+          class:active={workspace.active === match.path}
+          class:picked={index === search.picked}
+          title={match.path}
+          onclick={() => workspace.open(match.path)}
+          ondblclick={() => choose(match.path, true)}
+          onpointermove={() => search.point(index)}
+        >
           <span class="name">{#each highlight(shown.slice(cut), match.positions.filter((at) => at >= cut).map((at) => at - cut)) as run, i (i)}{#if run.hit}<mark>{run.text}</mark>{:else}{run.text}{/if}{/each}</span>
-          <span class="dir">{shown.slice(0, cut - 1)}</span>
+          <span class="dir">{#each highlight(shown.slice(0, Math.max(0, cut - 1)), match.positions) as run, i (i)}{#if run.hit}<mark>{run.text}</mark>{:else}{run.text}{/if}{/each}</span>
         </button>
       </li>
     {/each}
@@ -105,6 +130,7 @@
       <li class="note">No file name matches “{query}”.</li>
     {/if}
   </ul>
+  {#if found.length}<p class="keys" aria-hidden="true">↑↓ to choose · Enter to open · Esc to clear</p>{/if}
 {:else if workspace.view === 'search'}
   <FileSearch />
 {:else}
@@ -353,12 +379,22 @@
     opacity: 0.7;
   }
 
+  /* The outline marks the file Enter will open. */
+  .hit.picked {
+    background: var(--chrome-hover);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chrome-selected-bar) 45%, transparent);
+  }
+
   mark {
     background: none;
-    color: inherit;
-    text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 2px;
+    color: var(--chrome-selected-bar);
+    font-weight: 800;
+  }
+
+  .keys {
+    margin: 6px 10px 0;
+    color: var(--chrome-muted);
+    font-size: 11.5px;
   }
 
   .note {

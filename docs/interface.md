@@ -27,8 +27,9 @@ The window has these parts:
   pixels before it is sent. It then stands in for your initials everywhere, including next
   to your messages. **Change picture…** and **Remove picture** are there once you have one.
 - **Sidebar:** at its top, a search field that narrows what the sidebar lists (chats
-  and folders, or on those pages the notes, artifacts or data files) as you type; Escape
-  clears it, and the **⌘K** button in it opens the quick switcher.
+  and folders, or on those pages the notes, artifacts or data files) as you type.
+  Chat mode filters the tree in place, keeping the parent folders of each match. Escape restores your previous folds,
+  and the **⌘K** button opens the quick switcher.
   **Active** lists the chats whose agent is working, waiting for you, or
   done with a reply you have not read yet (see [The Active list](chats.md#the-active-list)).
   Below it, **Chat mode | Edit mode** picks what the tree shows. **Chat mode** shows the

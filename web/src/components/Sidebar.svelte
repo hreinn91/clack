@@ -2,6 +2,7 @@
   import type { NoteNode } from '../../../shared/protocol';
   import { libraries, type NotesState } from '../lib/notes.svelte';
   import { app } from '../lib/state.svelte';
+  import { SidebarSearch } from '../lib/sidebarSearch.svelte';
   import ChatList from './ChatList.svelte';
   import NoteBranch from './NoteBranch.svelte';
   import ArtifactTree from './ArtifactTree.svelte';
@@ -14,8 +15,12 @@
   const onNotes = $derived(app.route.name === 'notes');
   const onArtifacts = $derived(app.route.name === 'artifacts');
   const query = $derived(app.search.trim().toLowerCase());
-  const hint = $derived(onData ? 'Filter files' : onNotes ? 'Filter notes and prompts' : onArtifacts ? 'Filter artifacts' : app.route.name === 'edit' ? 'Find a file by its name' : 'Search chats and folders');
+  const hint = $derived(onData ? 'Filter files' : onNotes ? 'Filter notes and prompts' : onArtifacts ? 'Filter artifacts' : app.route.name === 'edit' ? 'Find a file by its name' : 'Filter chats and folders');
   const named = (node: NoteNode): boolean => node.title.toLowerCase().includes(query) || node.children.some(named);
+  const search = new SidebarSearch();
+  const finder = $derived(app.route.name === 'edit');
+  let fuzzy = $state(false);
+  let filterInput: HTMLInputElement;
   let expanded = $state<Record<string, boolean>>({ notes: true, prompts: false });
   $effect(() => {
     if (activeLibrary) expanded[activeLibrary.collection] = true;
@@ -78,14 +83,29 @@
       type="search"
       placeholder={hint}
       aria-label={hint}
+      bind:this={filterInput}
       bind:value={app.search}
+      role={finder ? 'combobox' : undefined}
+      aria-autocomplete={finder ? 'list' : undefined}
+      aria-expanded={finder ? !!search.list : undefined}
+      aria-controls={finder && search.list ? 'sidebar-matches' : undefined}
+      aria-activedescendant={finder ? search.activeId : undefined}
+      autocomplete="off"
       onkeydown={(event) => {
+        if (event.isComposing) return;
+        if (finder) search.key(event);
         if (event.key === 'Escape' && app.search) {
+          event.preventDefault();
           event.stopPropagation();
           app.search = '';
         }
       }}
     />
+    {#if !finder && !onData && !onNotes && !onArtifacts}
+      <button type="button" class="fuzzy" aria-label="Fuzzy matching (fzf)" aria-pressed={fuzzy}
+        title={fuzzy ? 'Switch to exact text matching' : 'Enable fuzzy matching (fzf)'}
+        onclick={() => { fuzzy = !fuzzy; filterInput.focus(); }}>fzf</button>
+    {/if}
     <button class="jump" title="Go to a chat or start one" aria-label="Open the quick switcher" onclick={() => (app.paletteOpen = true)}>
       {mac ? '⌘K' : 'Ctrl K'}
     </button>
@@ -163,7 +183,7 @@
         <TreeDir path="" depth={0} />
       </section>
     {:else}
-      <ChatList />
+      <ChatList {search} {fuzzy} />
     {/if}
   </div>
 </nav>
@@ -313,7 +333,8 @@
   }
 
   /* The quick switcher (also on the keyboard): every chat and folder, by name. */
-  .jump {
+  .jump,
+  .fuzzy {
     flex: none;
     padding: 2px 6px;
     border: 1px solid color-mix(in srgb, var(--chrome-text) 35%, transparent);
@@ -324,9 +345,22 @@
     font-weight: 700;
   }
 
-  .jump:hover {
+  .jump:hover,
+  .fuzzy:hover {
     color: var(--chrome-strong);
     border-color: var(--chrome-text);
+  }
+
+  .fuzzy {
+    min-height: 24px;
+    font-family: var(--mono);
+  }
+
+  .fuzzy[aria-pressed='true'] {
+    background: var(--chrome-selected);
+    color: var(--chrome-strong);
+    border-color: var(--chrome-selected-bar);
+    box-shadow: inset 0 -2px var(--chrome-selected-bar);
   }
 
   .scroll {
