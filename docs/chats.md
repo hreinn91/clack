@@ -406,5 +406,10 @@ works, also in a folder far from Clack's: the chat's own attachments are the one
 outside its folder its agent may read (only read). Codex is also handed attached pictures
 with the message itself. Duplicate names get a number added, and removing an attachment
 from a draft leaves the saved file on disk.
-In the conversation, attached pictures are shown as pictures and other
-files by name; clicking one opens it on the [data page](interface.md#data-page).
+In the conversation, attached pictures are shown as pictures and other files by name.
+Click a picture to see it large over the chat, the way a diagram opens: it fits the window
+(never enlarged past its own size), the wheel or a pinch zooms, dragging moves it, and a
+double click goes between fitted and its own size. With several pictures in one message,
+the arrows at the sides (or the left and right keys) go from one to the next. **Download**
+saves it, and Esc or a click beside it closes it. Clicking another file opens it on the
+[data page](interface.md#data-page).

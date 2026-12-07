@@ -247,7 +247,8 @@
         </li>
         <li>
           <strong>Attaching files.</strong> Choose <strong>+ → Attach files</strong>, drop files on the message box, or paste a picture
-          into it. Attachments are saved under <code>data/uploads</code>.
+          into it. Attachments are saved under <code>data/uploads</code>. Click a picture in the chat to see it large, zoom
+          in and download it.
         </li>
         <li>
           <strong>Pasting long text.</strong> Longer clipboard text appears as a compact button.

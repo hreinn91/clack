@@ -7,6 +7,7 @@
   import Markdown from './Markdown.svelte';
   import ToolCard from './ToolCard.svelte';
   import ArtifactCard from './ArtifactCard.svelte';
+  import PictureViewer from './PictureViewer.svelte';
   import { isArtifactTool } from '../lib/artifacts.svelte';
 
   // One thing a sender put in the conversation. Who sent it is shown by the Message around it.
@@ -20,8 +21,17 @@
     return app.uploadDataPath(path) ?? `sessions/${app.meta?.folder ?? ''}/${path}`;
   }
 
-  /** A folder outside data/sessions is not on the data page: a picture then opens on its own. */
+  /** A folder outside data/sessions is not on the data page: a file then opens on its own. */
   const outside = $derived(isOutside(app.meta?.folder ?? ''));
+
+  /** What was typed, and the files attached to it. */
+  const typed = $derived(item.kind === 'user' ? splitAttachments(item.text) : null);
+  /** The attached pictures that show: a click opens one large, over the chat, the others a step away. */
+  const pictures = $derived((typed?.paths ?? []).filter((path) => isImagePath(path) && app.meta && !missing[path]));
+  /** The picture open in the viewer, by its place among them. */
+  let viewing = $state<number | null>(null);
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const fileName = (path: string) => path.split('/').pop() ?? path;
 </script>
 
 {#snippet file(path: string)}
@@ -37,8 +47,7 @@
   {/if}
 {/snippet}
 
-{#if item.kind === 'user'}
-  {@const typed = splitAttachments(item.text)}
+{#if item.kind === 'user' && typed}
   {#if typed.text}
     <!-- Mentions (@path) are links to the file in the Files view; a folder opens the view filtered to it. -->
     <div class="typed">{#each splitMentions(typed.text) as part, i (i)}{#if 'mention' in part}<button
@@ -55,8 +64,13 @@
     <ul class="files" aria-label="Attached files">
       {#each typed.paths as path (path)}
         <li>
-          <!-- Opens the file on the data page, next to the folder it is in. -->
-          {#if outside && !app.uploadDataPath(path)}
+          {#if pictures.includes(path)}
+            <!-- A picture opens large over the chat (see PictureViewer). -->
+            <button class="picture" title={`Show ${fileName(path)}`} aria-label={`Show ${fileName(path)}`} onclick={() => (viewing = pictures.indexOf(path))}>
+              {@render file(path)}
+            </button>
+          {:else if outside && !app.uploadDataPath(path)}
+            <!-- Other files open on the data page, next to the folder they are in, or on their own. -->
             <a href={isImagePath(path) ? app.attachmentImage(path) : undefined} target="_blank" rel="noopener" title={path}>
               {@render file(path)}
             </a>
@@ -68,6 +82,22 @@
         </li>
       {/each}
     </ul>
+  {/if}
+  {#if viewing !== null && pictures[viewing]}
+    {@const path = pictures[viewing]}
+    <PictureViewer
+      src={app.attachmentImage(path)}
+      label={fileName(path)}
+      count={pictures.length}
+      index={viewing}
+      onstep={(delta) => (viewing = ((viewing ?? 0) + delta + pictures.length) % pictures.length)}
+      hint={touch ? 'Press and hold the picture to copy or save it.' : ''}
+      onclose={() => (viewing = null)}
+    >
+      {#snippet actions()}
+        <a href={app.attachmentImage(path)} download={fileName(path)} title={`Download ${fileName(path)}`}>Download</a>
+      {/snippet}
+    </PictureViewer>
   {/if}
 {:else if item.kind === 'text'}
   <div class:sub={item.parent}><Markdown text={item.text} /></div>
@@ -118,7 +148,8 @@
     list-style: none;
   }
 
-  .files a {
+  .files a,
+  .files .picture {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -132,8 +163,16 @@
     overflow: hidden;
   }
 
-  .files a:hover {
+  .files a:hover,
+  .files .picture:hover {
     border-color: var(--border-strong);
+  }
+
+  /* A picture is a button that opens it large: no padding of its own, a zoom cursor. */
+  .files .picture {
+    padding: 0;
+    font: inherit;
+    cursor: zoom-in;
   }
 
   .files svg {
@@ -150,9 +189,12 @@
     font-weight: 700;
   }
 
+  /* Both limits in fixed sizes, so the box around a picture is as wide as the picture (a percentage here made it wider). */
   .files img {
     display: block;
-    max-width: min(360px, 100%);
+    width: auto;
+    height: auto;
+    max-width: min(360px, 70vw);
     max-height: 240px;
   }
 
