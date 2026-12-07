@@ -16,6 +16,7 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
 export function renderMarkdown(source: string): string {
   // Sanitized into a fragment, so the copy buttons go in without the HTML being parsed a second time.
   const fragment = DOMPurify.sanitize(marked.parse(source, { async: false }), { RETURN_DOM_FRAGMENT: true });
+  if (fragment === null) return '';
   addCopyButtons(fragment);
   const holder = document.createElement('template');
   holder.content.append(fragment);
