@@ -11,9 +11,9 @@ services:
     restart: unless-stopped
 
     ports:
-      # host:container. CLACK_PORT in .env changes the port on the host.
-      # To reach it from this computer only, put 127.0.0.1: in front.
-      - "${CLACK_PORT:-4317}:4317"
+      - target: 4317
+        published: "${CLACK_PORT:-4317}"
+        host_ip: "${CLACK_HOST:-127.0.0.1}"
 
     # Everything in .env reaches the container: CLACK_TOKEN, CLACK_URL, CLACK_USER_NAME, CLACK_TERMINAL,
     # CLACK_IDLE_MINUTES, CLACK_CODEX, a Claude sign-in such as CLAUDE_CODE_OAUTH_TOKEN,

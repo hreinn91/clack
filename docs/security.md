@@ -73,9 +73,9 @@ If people other than you will use the UI, treat it as giving them a shell on the
 ### Network and token
 
 - Keep it on a network you trust. Do not forward the port to the internet.
-- The connection is plain HTTP, so the token and your conversations are readable by
-  others on the same network. On a shared network, set `CLACK_HOST=127.0.0.1` and reach
-  it through an SSH tunnel. In Docker, restrict the [published port](docker.md#settings).
+- The server and the Compose host port default to `127.0.0.1`. You can keep that
+  setting and connect through an SSH tunnel. If you enable LAN access with
+  `CLACK_HOST=0.0.0.0`, the token and conversations travel over plain HTTP.
 - If you set `CLACK_TOKEN`, change that value to rotate the token. Otherwise, delete
   the generated `~/.config/clack/token` file. Restart to sign every browser out.
 - Ten wrong tokens or sign-in codes from one address block it for ten minutes. Every

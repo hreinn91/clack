@@ -29,11 +29,12 @@ Copy `.env.example` to `.env`. Docker Compose reads it and hands every line to t
 container, so the settings under [Configuration](configuration.md) work as usual, with
 these differences:
 
-- `CLACK_PORT` is the port on the host. Inside the container it is always 4317.
-  For access only from the host or through an SSH tunnel, change the `ports` entry in
-  `docker-compose.yml` to `"127.0.0.1:${CLACK_PORT:-4317}:4317"`.
-- `CLACK_HOST` and `CLACK_DATA_DIR` are ignored; use `CLACK_DATA_PATH` to keep the data
-  directory somewhere other than `./data`.
+- Compose publishes `127.0.0.1:4317` on the host by default. Set `CLACK_HOST=0.0.0.0`
+  in `.env` to publish on all IPv4 interfaces. `CLACK_PORT` changes the host port.
+  Inside the container, Compose sets Clack to listen on `0.0.0.0:4317` for port forwarding.
+  If you run the image directly with `docker run`, use `-e CLACK_HOST=0.0.0.0 -p 127.0.0.1:4317:4317`
+  for the same host-only access.
+- Use `CLACK_DATA_PATH` to keep the host data directory somewhere other than `./data`.
 - `CLACK_UID` and `CLACK_GID` set the user the app runs as in the container (1000 by
   default). On a Linux host, set them to your own ids (`id -u`, `id -g`) so the files in
   the data directory belong to you. Docker Desktop and colima on a Mac do not need them.

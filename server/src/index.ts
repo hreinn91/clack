@@ -763,7 +763,7 @@ const lines = ['', 'clack is running', ''];
 if (config.container) {
   // The container's own addresses mean nothing outside it: what counts is the port the host publishes.
   lines.push('  In a container. Open the port it is published on (4317 unless changed):');
-  lines.push('  http://localhost:4317 on the host, or the host\'s address from another device.');
+  lines.push('  With the default Compose settings, open http://127.0.0.1:4317 on the host.');
 } else {
   lines.push(`  This computer:  http://localhost:${config.port}`);
   if (config.host === '0.0.0.0') {

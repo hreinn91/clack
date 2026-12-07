@@ -77,7 +77,6 @@ VOLUME ["/data", "/home/node"]
 
 ENV NODE_ENV=production \
     CLACK_CONTAINER=1 \
-    CLACK_HOST=0.0.0.0 \
     CLACK_PORT=4317 \
     CLACK_DATA_DIR=/data \
     SHELL=/bin/bash

@@ -7,16 +7,16 @@ Every setting is optional and has a default. Copy `.env.example` to `.env` besid
 it after a change. Settings can also be passed as environment variables, which take
 precedence over `.env`.
 
-Docker Compose overrides the listen address, internal port and data directory. See
+Docker Compose applies `CLACK_HOST` and `CLACK_PORT` to its published port on the host. See
 [Docker settings](docker.md#settings) for host port and volume mappings.
 
 | Applies to | Setting | Default | What it does |
 | --- | --- | --- | --- |
 | Server | `CLACK_PORT` | `4317` | The port the server listens on. |
-| Server | `CLACK_HOST` | `0.0.0.0` | The address it listens on. `0.0.0.0` makes it reachable from other devices on your network; `127.0.0.1` keeps it to this computer (reach it from elsewhere through a VPN or SSH tunnel). |
+| Server | `CLACK_HOST` | `127.0.0.1` | The address Clack listens on. Set to `0.0.0.0` to accept connections on all IPv4 interfaces. The Vite development server uses the same setting. |
 | Server | `CLACK_DATA_DIR` | `./data` in the repository | The [data directory](chats.md#where-chats-work): chat folders, notes, logs, uploads and remembered settings. Chats run in folders under `<this>/sessions`, or in folders added from the UI. |
 | Server | `CLACK_TOKEN` | generated | The access token for signing in. Unset, one is made on first start and saved in `~/.config/clack/token`; delete that file and restart for a new one, which signs every browser out. |
-| Server | `CLACK_URL` | the network addresses | The address other devices open Clack at, put in [sign-in QR codes](devices.md), such as `http://192.168.1.20:4317`. Without it the server uses its own network addresses, which is right unless it runs in Docker or is reached through a VPN or tunnel. |
+| Server | `CLACK_URL` | Auto-detected when listening on `0.0.0.0` outside Docker | The address used in sign-in QR codes, such as `http://192.168.1.20:4317`. Set it when devices use a tunnel or Docker host address. |
 | Server | `CLACK_USER_NAME` | the account's name | The name your own messages are shown under. |
 | Server | `CLACK_IDLE_MINUTES` | `20` | Minutes before an idle Claude Code process is shut down. The chat resumes on your next message. |
 | Features | `CLACK_TERMINAL` | on | `off` removes the terminals from the [Data page](interface.md#data-page) and the server. The folder tree and file previews stay. |

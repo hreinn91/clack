@@ -7,6 +7,10 @@ the access token, and where you see and sign out the ones that are signed in.
 
 ## Signing in another device
 
+For direct access from another device on your network, set `CLACK_HOST=0.0.0.0` in
+`.env` and restart Clack (with Docker, run `docker compose up -d`). The default
+listen address is local to the server computer.
+
 **Show sign-in code** puts up a QR code. Scan it with the other device's camera app and
 the browser opens Clack already signed in, with nothing to type. Each code:
 
@@ -34,7 +38,7 @@ service.
 
 ## The code printed at startup
 
-For the first device, with nothing signed in yet, the server prints a sign-in QR code
+When a reachable address is available, the server prints a sign-in QR code
 in the terminal next to the access token. It works the same way, but for ten minutes.
 In Docker it is printed (`docker compose logs clack`) only when `CLACK_URL` is set,
 since the container does not know the host's address otherwise.

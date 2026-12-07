@@ -64,11 +64,10 @@ npm run build
 npm start
 ```
 
-The server prints its addresses, an access token and a QR code. Scan the QR code with a
-phone's camera to sign it in, or open the address in a browser (the "Local network" one
-from your phone or another computer) and enter the token once. Either way the browser
-stays signed in after that, and more devices can be signed in from
-[Devices](docs/devices.md) without typing the token.
+Open `http://127.0.0.1:4317` on this computer and enter the access token printed at
+startup. The browser stays signed in. To connect from a phone or another computer,
+set `CLACK_HOST=0.0.0.0` in the repository’s `.env` and restart Clack. Use the
+printed “Local network” address or scan the sign-in QR code. [Devices](docs/devices.md)
 
 - Run `node -v` in the shell that starts Clack to check it is Node 24 or newer: the
   build can succeed on an older version, but the server will not start.
@@ -137,10 +136,10 @@ The first run builds the image, which takes a few minutes. (Homebrew installs Co
    Or put an OpenAI API key in `.env` as `CODEX_API_KEY`. Without either, Clack runs
    without Codex.
 
-4. **Open** `http://localhost:4317`, or the host's address from another device. To sign
-   in more devices by scanning a QR code, see [Devices](docs/devices.md); set `CLACK_URL`
-   in `.env` to the host's address (`http://192.168.1.20:4317`) to have the container
-   print one when it starts.
+4. **Open** `http://127.0.0.1:4317` on the host. For access from other devices, set
+   `CLACK_HOST=0.0.0.0` in `.env` and run `docker compose up -d` again. To print a
+   sign-in QR code at startup, also set `CLACK_URL` to the host’s reachable address,
+   such as `http://192.168.1.20:4317`. [Devices](docs/devices.md)
 
 The data directory is `./data` on the host; the agents' sign-ins and conversations are
 in the `clack-home` volume. After changing `.env`, run `docker compose up -d` again; after
@@ -176,9 +175,9 @@ Read [Security](docs/security.md) before sharing it, but in short:
   A signed-in user can approve commands and add project folders.
 - **Terminals** on the Data page are shells on the server as your user; set
   `CLACK_TERMINAL=off` to remove them.
-- **The connection is plain HTTP.** Keep Clack on a network you trust and never forward
-  its port to the internet. For SSH tunnelling, bind the source server to
-  `127.0.0.1` or restrict the published port in [Docker Compose](docs/docker.md#settings).
+- **The connection is plain HTTP.** Clack listens on loopback by default. Keep that
+  setting for SSH tunnelling, and enable LAN access only on a network you trust.
+  Never forward its port to the internet.
 - **The access token** grants access to every chat. To sign all browsers out, change
   `CLACK_TOKEN` or delete the generated `~/.config/clack/token` file, then restart.
   To sign out one, use [Devices](docs/devices.md).

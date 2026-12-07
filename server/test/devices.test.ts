@@ -16,7 +16,7 @@ const port = 45000 + Math.floor(Math.random() * 2000);
 const data = mkdtempSync(join(tmpdir(), 'clack-devices-'));
 const server = spawn(process.execPath, ['src/index.ts'], {
   cwd: join(import.meta.dirname, '..'),
-  env: { ...process.env, CLACK_DATA_DIR: data, CLACK_TOKEN: TOKEN, CLACK_PORT: String(port), CLACK_HOST: '127.0.0.1', CLACK_CODEX: 'off', CLACK_TERMINAL: 'off' },
+  env: { ...process.env, CLACK_DATA_DIR: data, CLACK_TOKEN: TOKEN, CLACK_PORT: String(port), CLACK_HOST: undefined, CLACK_CODEX: 'off', CLACK_TERMINAL: 'off' },
   stdio: 'ignore',
 });
 

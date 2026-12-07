@@ -61,8 +61,8 @@ function accountName(): string {
 
 export const config = {
   port: Number(process.env.CLACK_PORT ?? 4317),
-  /** 0.0.0.0 so other devices on the local network can reach the UI. */
-  host: process.env.CLACK_HOST ?? '0.0.0.0',
+  /** Listen on this computer unless a network address is explicitly configured. */
+  host: process.env.CLACK_HOST?.trim() || '127.0.0.1',
   dataDir,
   /** The only place chats can run: each one works in a folder directly under this. */
   sessionsDir: join(dataDir, 'sessions'),
