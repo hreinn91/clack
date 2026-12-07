@@ -781,7 +781,12 @@
       href={focusTree && focusTree.path !== '' ? `#/new/${encodeURIComponent(focusTree.path)}` : '#/new'}
       title={focusLabel && focusTree?.path !== '' ? `A new chat in ${focusLabel.name}` : 'A new chat, in a folder you pick'}
     >
-      <span class="plus" aria-hidden="true">+</span>
+      <!-- Drawn, not typed: a "+" from the font sits below the middle of its tile. -->
+      <span class="plus" aria-hidden="true">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <path d="M6 1.5v9M1.5 6h9" />
+        </svg>
+      </span>
       <span class="label">New chat</span>
     </a>
     {#if app.outsideFolders}

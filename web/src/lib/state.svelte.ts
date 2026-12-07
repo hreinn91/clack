@@ -138,6 +138,7 @@ export const SIDEBAR = { min: 180, max: 520, initial: 260 };
 const SIDEBAR_KEY = 'clack.sidebar';
 const VIEW_KEY = 'clack.chatView';
 const FOCUS_KEY = 'clack.focus';
+const RAIL_KEY = 'clack.railPinned';
 
 /** The folder the sidebar was focused on in this browser, if any. */
 function savedFocus(): string | null {
@@ -227,6 +228,12 @@ class AppState {
    * Kept in this browser.
    */
   focus = $state<string | null>(savedFocus());
+  /**
+   * The rail of sections (Home, Notes…) kept open. By default it folds into a
+   * slim strip at the window's edge and comes out when pointed at (on a
+   * screen with a mouse). Kept in this browser.
+   */
+  railPinned = $state(localStorage.getItem(RAIL_KEY) === 'true');
   /** The sidebar's width in pixels, and whether it is tucked away to leave the page more room. */
   sidebarWidth = $state(savedSidebar().width);
   sidebarHidden = $state(savedSidebar().hidden);
@@ -352,6 +359,15 @@ class AppState {
   toggleSidebar(hidden = !this.sidebarHidden): void {
     this.sidebarHidden = hidden;
     this.#saveSidebar();
+  }
+
+  setRailPinned(pinned: boolean): void {
+    this.railPinned = pinned;
+    try {
+      localStorage.setItem(RAIL_KEY, String(pinned));
+    } catch {
+      // Not remembered this time; the rail still changes.
+    }
   }
 
   /** Focuses the sidebar on a folder, or (null) shows every folder again. */

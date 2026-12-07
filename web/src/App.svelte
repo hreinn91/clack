@@ -30,8 +30,10 @@
   import ArtifactPanel from './components/ArtifactPanel.svelte';
   import { untrack } from 'svelte';
 
-  /** Width of the rail, which is where the sidebar's left edge sits. */
+  /** Width of the rail when it is open; folded, it is a slim strip and the sidebar starts there instead. */
   const RAIL = 70;
+  /** The sidebar (or the artifacts in its place), whose left edge is where the rail ends. */
+  let panel = $state<HTMLElement>();
   const STEP = 16;
 
   let drawerOpen = $state(false);
@@ -111,9 +113,11 @@
 
   function drag(event: PointerEvent) {
     if (!dragging) return;
-    const width = event.clientX - RAIL;
+    // The rail is open or folded to a strip: the sidebar starts wherever it ends.
+    const left = panel?.getBoundingClientRect().left ?? RAIL;
+    const width = event.clientX - left;
     if (panelShown) {
-      artifacts.resize(Math.max(PANEL.min, Math.min(width, windowWidth - RAIL - PANEL.chatRoom)));
+      artifacts.resize(Math.max(PANEL.min, Math.min(width, windowWidth - left - PANEL.chatRoom)));
       return;
     }
     if (width < SIDEBAR.min / 2) {
@@ -206,13 +210,15 @@
   <div
     class="shell"
     class:dragging
+    class:folding={!app.railPinned}
     class:narrow={app.sidebarHidden && !(panelShown && !phone)}
     style:--side-width={`${panelShown && !phone ? artifacts.panelWidth(windowWidth) : app.sidebarHidden ? 0 : app.sidebarWidth}px`}
   >
     <!-- On a wide screen the rail and sidebar are columns of the shell; on a phone they slide in together. -->
     <div class="drawer" class:open={drawerOpen}>
-      <Rail />
-      <div class="panel" class:away={covered} inert={covered}>
+      <!-- Folded, the rail is a slim strip at the edge, and comes out over the sidebar when pointed at. -->
+      <div class="rail-slot"><Rail /></div>
+      <div class="panel" class:away={covered} inert={covered} bind:this={panel}>
         {#if panelShown && !phone}<ArtifactPanel />{:else}<Sidebar />{/if}
       </div>
     </div>
@@ -310,6 +316,76 @@
 
   .drawer {
     display: contents;
+  }
+
+  /* Open (pinned), on a phone, or on a screen without a mouse to point with, the rail is just a column. */
+  .rail-slot {
+    display: contents;
+  }
+
+  /*
+   * Folded: a 12-pixel strip with a grip in it. Pointing at it (or tabbing
+   * into the rail) brings the rail out over the sidebar after a moment's pause,
+   * so passing the edge on the way somewhere does not; leaving it folds it
+   * back a little after. It stays out while its account menu is open.
+   */
+  @media (min-width: 821px) and (hover: hover) {
+    .shell.folding {
+      grid-template-columns: 12px var(--side-width) minmax(0, 1fr);
+    }
+
+    .folding .rail-slot {
+      display: block;
+      grid-column: 1;
+      grid-row: 1;
+      position: relative;
+      z-index: 30;
+      min-height: 0;
+    }
+
+    .folding .rail-slot::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 4px;
+      width: 4px;
+      height: 40px;
+      margin-top: -20px;
+      border-radius: 4px;
+      background: var(--chrome-text);
+      opacity: 0.28;
+      transition: opacity 0.15s;
+    }
+
+    .folding .rail-slot:hover::before {
+      opacity: 0.6;
+    }
+
+    .folding .rail-slot > :global(.rail) {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 70px;
+      border-radius: 0 12px 12px 0;
+      background: linear-gradient(160deg, var(--chrome), var(--chrome-deep) 70%);
+      transform: translateX(-100%);
+      transition: transform 0.16s ease 0.25s, box-shadow 0.16s ease 0.25s;
+    }
+
+    .folding .rail-slot:hover > :global(.rail),
+    .folding .rail-slot:has(:global(:focus-visible)) > :global(.rail),
+    .folding .rail-slot:has(:global(.menu)) > :global(.rail) {
+      transform: none;
+      box-shadow: 6px 0 24px rgb(0 0 0 / 28%);
+      transition: transform 0.16s ease 0.08s, box-shadow 0.16s ease 0.08s;
+    }
+  }
+
+  @media (min-width: 821px) and (hover: hover) and (prefers-reduced-motion: reduce) {
+    .folding .rail-slot > :global(.rail) {
+      transition-duration: 0s;
+    }
   }
 
   .panel {

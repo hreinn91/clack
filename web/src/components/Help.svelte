@@ -231,6 +231,10 @@
           On a phone, press and hold the zoomed diagram to copy or save it.
         </li>
         <li>
+          <strong>The rail.</strong> The column of sections at the far left folds into a slim strip at the edge; point at it
+          and it comes out. The pin under the logo keeps it open.
+        </li>
+        <li>
           <strong>Focus on one folder.</strong> The target button on a folder's row in the sidebar shows only that folder and
           what is inside it, in Chat mode and Edit mode alike; <strong>Show all</strong> brings the other folders back. The
           Active list still shows every chat that needs you.

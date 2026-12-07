@@ -67,6 +67,19 @@
        The account button stays outside it, so its menu is never cut off. -->
   <div class="scroller">
     <img class="logo" src="/icon.svg" width="36" height="36" alt="Clack" />
+    <!-- Keep the rail open, or let it fold into a strip at the edge that it comes out of when pointed at. -->
+    <button
+      class="pin"
+      aria-pressed={app.railPinned}
+      aria-label="Keep this column open"
+      title={app.railPinned ? 'Let this column fold away; it comes out when you point at the edge' : 'Keep this column open'}
+      onclick={() => app.setRailPinned(!app.railPinned)}
+    >
+      <svg width="14" height="14" viewBox="0 0 16 16" fill={app.railPinned ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+        <path d="M6 1.75h4l-.6 4.25 2.6 2.5v1.25H4V8.5L6.6 6z" />
+        <path d="M8 9.75v4.5" fill="none" />
+      </svg>
+    </button>
 
     <a class="item" class:active={section === 'home'} href={home} aria-current={section === 'home' ? 'page' : undefined}>
       <span class="tile">
@@ -185,13 +198,6 @@
       Help
     </a>
 
-    <span class="spacer"></span>
-
-    <a class="add" href="#/new" aria-label="New chat" title="New chat">
-      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-        <path d="M10 4v12M4 10h12" />
-      </svg>
-    </a>
   </div>
 
   <div class="me">
@@ -277,8 +283,35 @@
     flex: none;
   }
 
-  .scroller > .spacer {
-    flex: 1;
+  .pin {
+    display: none;
+    place-items: center;
+    width: 26px;
+    height: 22px;
+    margin-top: -8px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--chrome-text);
+    opacity: 0.55;
+  }
+
+  .pin:hover,
+  .pin:focus-visible {
+    background: var(--chrome-hover);
+    opacity: 1;
+  }
+
+  .pin[aria-pressed='true'] {
+    opacity: 0.85;
+  }
+
+  /* Only where the rail folds: a wide screen with a mouse. */
+  @media (min-width: 821px) and (hover: hover) {
+    .pin {
+      display: grid;
+    }
   }
 
   .logo {
@@ -313,24 +346,6 @@
   .item.active .tile {
     background: var(--chrome-tile);
     color: var(--chrome-strong);
-  }
-
-  .spacer {
-    flex: 1;
-  }
-
-  .add {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
-    background: var(--chrome-tile);
-    color: var(--chrome-strong);
-  }
-
-  .add:hover {
-    background: rgb(255 255 255 / 36%);
   }
 
   .me {

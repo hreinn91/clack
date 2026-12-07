@@ -13,7 +13,12 @@ The window has these parts:
   There is no bar above it: back and forward are the browser's, and in the desktop app
   Cmd+[ and Cmd+] (Alt+Left and Alt+Right on Windows and Linux) or **View → Back /
   Forward**.
-- **Rail** on the far left: **Home** returns to the most recent chat, **Notes** opens
+- **Rail** on the far left. On a screen with a mouse it is folded by default into a slim
+  strip at the window's edge, so the sidebar and the page get the room: point at the strip
+  (or Tab into it) and it slides out over the sidebar, and folds back a moment after the
+  pointer leaves (it stays out while its account menu is open). The pin under the logo
+  keeps it open as a column, remembered in this browser; on a phone or a touch screen it
+  is always open. **Home** returns to the most recent chat, **Notes** opens
   your [notes](notes.md) at the one you had open last, **Artifacts** lists what the agents made ([Artifacts](artifacts.md)), **Usage** shows
   your plan's [limits](usage-and-tools.md#usage), **Tools** lists the [MCP servers, skills and
   tools](usage-and-tools.md#tools-and-skills) Claude can use, **Logs** opens
@@ -21,7 +26,7 @@ The window has these parts:
   with a QR code and lists the [signed-in devices](devices.md),
   **Theme** opens the [themes](#themes), **Stats** shows how you have used the agents over
   time ([Stats](stats.md)), **Data** opens the [data page](#data-page), **Help** says whether each agent is signed in on the server, how to sign in,
-  the keyboard shortcuts and a few tips, **+** starts a chat, and your picture at the bottom shows whether the browser is connected
+  the keyboard shortcuts and a few tips, and your picture at the bottom shows whether the browser is connected
   and holds **Sign out**. Its menu also has **Upload a picture…**: any PNG, JPEG, WebP or
   other picture the browser can open, cropped to the middle square and shrunk to 256
   pixels before it is sent. It then stands in for your initials everywhere, including next
