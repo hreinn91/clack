@@ -119,18 +119,6 @@
   </p>
 {/if}
 
-{#if focused}
-  <div class="focus-bar">
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
-      <circle cx="8" cy="8" r="4.75" />
-      <circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none" />
-      <path d="M8 1.25v2M8 12.75v2M1.25 8h2M12.75 8h2" />
-    </svg>
-    <span>Focus</span>
-    <button class="show-all" title="Show every folder again" onclick={() => app.setFocus(null)}>Show all</button>
-  </div>
-{/if}
-
 {#if query}
   <ul class="found" id="sidebar-matches" role="listbox" aria-label="Files whose names match">
     {#each found as match, index (match.path)}
@@ -163,8 +151,9 @@
 {:else}
   <ul class="roots">
     {#if focused && focusRoot}
+      <!-- Focus mode: the focused folder heads the tree, highlighted, with the way back to every folder on its row. -->
       <li>
-        <div class="row root">
+        <div class="row root focused">
           <span class="main" title={focused}>
             <span class="chevron"></span>
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
@@ -178,6 +167,13 @@
             {#if workspace.holdsChanges(focused)}<span class="dot" title="Something in here is changed or new"></span>{/if}
           </span>
           <span class="acts"><ActionMenu label={`More for ${baseName(focused)}`} actions={rootActions(focused, focused === focusRoot.path && focusRoot.sessions).filter((action) => action.label !== 'Focus on this folder')} chrome /></span>
+          <button class="unfocus" aria-pressed="true" aria-label={`Leave focus on ${baseName(focused)}`} title="Leave focus: show every folder again" onclick={() => app.setFocus(null)}>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+              <circle cx="8" cy="8" r="4.75" />
+              <circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none" />
+              <path d="M8 1.25v2M8 12.75v2M1.25 8h2M12.75 8h2" />
+            </svg>
+          </button>
         </div>
         <FileTreeDir path={focused} depth={1} />
       </li>
@@ -222,42 +218,29 @@
 {/if}
 
 <style>
-  /* Focus mode: a slim bar saying so, with the way back (as in Chat mode). */
-  .focus-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0 6px 6px;
-    padding: 3px 4px 3px 9px;
-    border-radius: 7px;
+  /* Focus mode: the focused folder's row stands out, and its target button (pressed) leads back out (as in Chat mode). */
+  .row.focused {
     background: var(--chrome-selected);
-    color: var(--chrome-strong);
-    font-size: 12.5px;
-    font-weight: 700;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chrome-selected-bar) 40%, transparent);
   }
 
-  .focus-bar svg {
+  .unfocus {
+    display: grid;
     flex: none;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    margin-right: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
     color: var(--chrome-selected-bar);
   }
 
-  .focus-bar span {
-    flex: 1;
-  }
-
-  .show-all {
-    height: 22px;
-    padding: 0 8px;
-    border: 0;
-    border-radius: 5px;
-    background: none;
-    color: var(--chrome-strong);
-    font-size: 12px;
-    font-weight: 600;
-  }
-
-  .show-all:hover {
+  .unfocus:hover {
     background: var(--chrome-tile);
+    color: var(--chrome-strong);
   }
 
   .views {

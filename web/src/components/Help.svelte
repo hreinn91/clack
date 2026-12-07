@@ -236,7 +236,7 @@
         </li>
         <li>
           <strong>Focus on one folder.</strong> The target button on a folder's row in the sidebar shows only that folder and
-          what is inside it, in Chat mode and Edit mode alike; <strong>Show all</strong> brings the other folders back. The
+          what is inside it, in Chat mode and Edit mode alike; the same button on the highlighted folder brings the others back. The
           Active list still shows every chat that needs you.
         </li>
         <li>

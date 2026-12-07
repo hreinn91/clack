@@ -606,25 +606,18 @@
     <FileTree {search} />
   {:else}
 
-  {#if focusTree && focusLabel}
-    <div class="focus-bar">
-      {@render focusIcon()}
-      <span>Focus</span>
-      <button class="show-all" title="Show every folder again" onclick={() => app.setFocus(null)}>Show all</button>
-    </div>
-  {/if}
-
   <ul class="tree">
     {#if focusTree && focusLabel}
-      {#if visibleFocus}
-        {@const repo = repos.get(focusTree.path)}
+      {@const repo = repos.get(focusTree.path)}
+      {@const shown = visibleFocus ?? { ...focusTree, chats: [], children: [], matched: undefined }}
+        <!-- Focus mode: the focused folder heads the tree, highlighted, with the way back to every folder on its row. -->
         <li class="focused">
           <div class="folder root" class:active={focusTree.path === openFolder} class:fresh={focusTree.path === fresh} style:--depth={-1}>
             <span class="name" title={focusTree.path === '' ? 'data/sessions' : folderPlace(focusTree.path, app.home)}>
               <span class="spacer" aria-hidden="true"></span>
               {@render folderIcon(focusTree.chats.length > 0)}
               {#if repo}{@render repoBadge(repo)}{/if}
-              <span class="label">{@render marked(focusLabel.name, visibleFocus.matched)}{#if focusLabel.pre}<span class="pre in">{focusLabel.pre.replace(/\/$/, '')}</span>{/if}</span>
+              <span class="label">{@render marked(focusLabel.name, shown.matched)}{#if focusLabel.pre}<span class="pre in">{focusLabel.pre.replace(/\/$/, '')}</span>{/if}</span>
             </span>
             {#if focusTree.path !== ''}
               <button class="tool" aria-label={`New chat in ${focusLabel.name}`} title="New chat in this folder" onclick={() => void app.newSession(focusTree.path)}>
@@ -634,23 +627,25 @@
             <button class="tool" aria-label={`New folder in ${focusLabel.name}`} title="New folder inside this one" onclick={() => void startCreate(focusTree.path)}>
               {@render newFolderIcon()}
             </button>
+            <button class="tool unfocus" aria-pressed="true" aria-label={`Leave focus on ${focusLabel.name}`} title="Leave focus: show every folder again" onclick={() => app.setFocus(null)}>
+              {@render focusIcon()}
+            </button>
           </div>
           <ul class="kids" style:--depth={-1}>
             {#if creating === focusTree.path}
               {@render newFolderRow(0)}
             {/if}
-            {#each visibleFocus.chats as chat (chat.sessionId)}
-              {@render chatRow(chat, 0, visibleFocus.path)}
+            {#each shown.chats as chat (chat.sessionId)}
+              {@render chatRow(chat, 0, shown.path)}
             {/each}
-            {#each visibleFocus.children as node (node.path)}
+            {#each shown.children as node (node.path)}
               {@render folderRow(node)}
             {/each}
-            {#if !visibleFocus.chats.length && !visibleFocus.children.length && creating !== focusTree.path}
-              <li class="none" style:--depth={0}>{query ? 'No matching items inside' : 'No chats here yet'}</li>
+            {#if !shown.chats.length && !shown.children.length && creating !== focusTree.path}
+              <li class="none" style:--depth={0}>{query ? `Nothing in ${focusLabel.name} matches “${query}”` : 'No chats here yet'}</li>
             {/if}
           </ul>
         </li>
-      {/if}
     {:else}
     {#if visibleTree}
       {@const rootOpen = isOpen(visibleTree)}
@@ -772,8 +767,8 @@
   {#if compact && fresh}
     <p class="none" role="status">Created {folderLabel(fresh)}</p>
   {/if}
-  {#if query && (focusTree ? !visibleFocus : !visibleTree && !visibleOutside.length) && !archived.length && !active.length}
-    <p class="none" role="status">No chats or folders {focusLabel ? `in ${focusLabel.name} ` : ''}match “{query}”.</p>
+  {#if query && !focusTree && !visibleTree && !visibleOutside.length && !archived.length && !active.length}
+    <p class="none" role="status">No chats or folders match “{query}”.</p>
   {/if}
 
     <a
@@ -1378,39 +1373,19 @@
   }
 
   /* Focus mode: a slim bar saying so, with the way back. */
-  .focus-bar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0 6px 6px;
-    padding: 3px 4px 3px 9px;
-    border-radius: 7px;
+  /* Focus mode: the focused folder's row stands out, and its target button (pressed) leads back out. */
+  .focused > .folder {
     background: var(--chrome-selected);
-    color: var(--chrome-strong);
-    font-size: 12.5px;
-    font-weight: 700;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chrome-selected-bar) 40%, transparent);
   }
 
-  .focus-bar svg {
-    flex: none;
+  .tool.unfocus {
+    display: grid;
     color: var(--chrome-selected-bar);
   }
 
-  .focus-bar span {
-    flex: 1;
-  }
-
-  .show-all {
-    height: 22px;
-    padding: 0 8px;
-    border-radius: 5px;
+  .tool.unfocus:hover {
     color: var(--chrome-strong);
-    font-size: 12px;
-    font-weight: 600;
-  }
-
-  .show-all:hover {
-    background: var(--chrome-tile);
   }
 
   /* The focused folder heads the tree: always open, so no fold arrow. */

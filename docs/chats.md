@@ -154,8 +154,9 @@ every chat works in a folder in there. Hidden folders (such as `.git`) and
 When you work on one project at a time, the target button on a folder's row (also on
 `data/sessions` and on added folders) focuses the sidebar on it: the tree shows only that
 folder, at the top, with its chats and the folders inside it. Nothing above it or in the
-other trees is shown, and **Archived** keeps only its chats. A **Focus** bar above the tree
-says so, and **Show all** brings every folder back.
+other trees is shown, and **Archived** keeps only its chats. The focused folder's row is
+highlighted, and its target button stays there, pressed: click it to leave focus and see
+every folder again. Nothing else is added to the sidebar.
 
 - **New chat** below the tree starts a chat in the focused folder (the new-chat page opens
   with it filled in), and searching the sidebar looks only inside it.

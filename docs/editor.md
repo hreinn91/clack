@@ -27,8 +27,8 @@ goes back to the chat you had open; **Edit mode** goes back to the file you had 
 - **Files | Search** above the tree switches to [search in files](#search-in-files), and
   the round arrow looks again for changes on disk.
 - **Focus on this folder** in a folder's **⋯** menu shows only that folder, as in Chat mode
-  (see [Focus on one folder](chats.md#focus-on-one-folder)); **Show all** in the **Focus** bar
-  brings the rest back. While focused, the file finder and search in files look only there.
+  (see [Focus on one folder](chats.md#focus-on-one-folder)); the target button on its
+  highlighted row brings the rest back. While focused, the file finder and search in files look only there.
 - Typing in the sidebar's search field finds files by name instead of showing the tree.
 
 ## Tabs
