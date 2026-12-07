@@ -12,7 +12,6 @@
   import TurnSteps from './TurnSteps.svelte';
   import { isPlanCall } from '../lib/steps';
   import { artifacts } from '../lib/artifacts.svelte';
-  import { chatFiles } from '../lib/chatFiles.svelte';
   import Avatar from './Avatar.svelte';
   import Composer from './Composer.svelte';
   import Entry from './Entry.svelte';
@@ -292,10 +291,6 @@
     </button>
   {/if}
   {#if summary && !gone}
-    <button class="files-tab" id="open-files" aria-label="Files" aria-pressed={chatFiles.open} title="The files in this chat's folder" onclick={() => chatFiles.show()}>
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 1.75h5.5l3.5 3.5v9h-9z" /><path d="M9 1.75v3.5h3.5" /></svg>
-      <span class="files-label">Files</span>
-    </button>
     <ChangesPanel />
   {/if}
   {#if !app.connected}<span class="offline">Reconnecting…</span>{/if}
@@ -441,19 +436,6 @@
   }
   .plan-tab:hover, .plan-tab[aria-pressed="true"] { background: var(--accent-soft); }
   .plan-count { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .files-tab {
-    display: inline-flex; align-items: center; flex: none; gap: 5px;
-    padding: 2px 7px 2px 6px; border: 1px solid var(--border); border-radius: 5px;
-    color: var(--text); background: transparent; font-size: 12px; font-weight: 600;
-  }
-  .files-tab svg { color: var(--muted); }
-  .files-tab:hover, .files-tab[aria-pressed="true"] { background: var(--hover); border-color: var(--border-strong); }
-  /* On a phone the title needs the room: the icon is enough. */
-  @media (max-width: 600px) {
-    .files-tab { padding: 4px 6px; }
-    .files-label { display: none; }
-  }
-
   h1 {
     flex: 1 1 0;
     min-width: 0;

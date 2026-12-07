@@ -201,8 +201,8 @@
           Claude gets the file's contents with your message.
         </li>
         <li>
-          <strong>Files.</strong> <strong>Files</strong> at the top of a chat shows the files in its folder: a tree, the file
-          with coloured code, Markdown rendered, and for a changed file its diff a tab away. Type in the search field to find a
+          <strong>Files.</strong> Click a file mention or choose <strong>Open in Files</strong> on a tool call to read a file
+          alongside its folder tree. Changed files also have a diff tab. Type in the search field to find a
           file. Click line numbers to pick lines (shift-click for more), then <strong>Mention</strong> them in your message or
           copy a <strong>Link</strong> to them.
         </li>

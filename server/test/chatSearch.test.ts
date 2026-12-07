@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { SessionSummary } from '../../shared/protocol.ts';
-import { filterChatTree, sidebarMatcher, type ChatFolder } from '../../web/src/lib/chatSearch.ts';
+import { filterChatTree, groupRootChats, sidebarMatcher, type ChatFolder } from '../../web/src/lib/chatSearch.ts';
 
 test('the default filter matches a literal, case-insensitive substring in the displayed name', () => {
   const phrase = sidebarMatcher('LEASE n')!;
@@ -65,4 +65,23 @@ test('filtering keeps the ancestor chain and sibling order without changing the 
   assert.equal(filterChatTree(tree, sidebarMatcher(''), new Map(), label), tree);
   assert.equal(tree.total, 2);
   assert.equal(tree.children[0]!.children.length, 3);
+});
+
+test('the compact layout groups only the selected subtree and preserves chat identity and working folders', () => {
+  const rootChat: SessionSummary = {
+    sessionId: 'root-chat', title: 'Review', folder: '/project', provider: 'claude',
+    lastModified: 1, running: false, archived: false, missing: false,
+  };
+  const nestedChat = { ...rootChat, sessionId: 'nested-chat', folder: '/project/lib/client', lastModified: 3 };
+  const nested: ChatFolder = {
+    name: 'client', path: nestedChat.folder, depth: 1, chats: [nestedChat], children: [], total: 1, recent: 3,
+  };
+  const lib = { ...nested, name: 'lib', path: '/project/lib', depth: 0, chats: [], children: [nested] };
+  const root = { ...lib, name: 'project', path: '/project', depth: -1, chats: [rootChat], children: [lib], total: 2 };
+  const compact = groupRootChats(root);
+  assert.deepEqual(compact.children, []);
+  assert.deepEqual(compact.chats, [nestedChat, rootChat]);
+  assert.deepEqual(groupRootChats(lib).chats, [nestedChat]);
+  assert.deepEqual(root.chats, [rootChat]);
+  assert.deepEqual(root.children, [lib]);
 });

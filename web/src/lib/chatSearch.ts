@@ -54,6 +54,18 @@ export type ChatFolder = {
   matched?: number[];
 };
 
+/** Present a root's whole subtree as one list without changing the saved folder hierarchy. */
+export function groupRootChats(root: ChatFolder): ChatFolder {
+  const chats: SessionSummary[] = [];
+  function collect(folder: ChatFolder) {
+    for (const chat of folder.chats) chats.push(chat);
+    for (const child of folder.children) collect(child);
+  }
+  collect(root);
+  chats.sort((a, b) => b.lastModified - a.lastModified);
+  return { ...root, chats, children: [] };
+}
+
 export function splitLabel(label: string): { pre: string; name: string } {
   const cut = label.lastIndexOf('/') + 1;
   return { pre: label.slice(0, cut), name: label.slice(cut) || '/' };

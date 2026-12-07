@@ -3,7 +3,7 @@
   import { SvelteMap } from 'svelte/reactivity';
   import type { FolderInfo, SessionSummary } from '../../../shared/protocol';
   import { ago, folderPath, folderPlace, isOutside, modelName, providerName, within } from '../lib/format';
-  import { filterChatTree, sidebarMatcher, splitLabel, type ChatFolder, type NameMatch } from '../lib/chatSearch';
+  import { filterChatTree, groupRootChats, sidebarMatcher, splitLabel, type ChatFolder, type NameMatch } from '../lib/chatSearch';
   import { highlight } from '../lib/fuzzy';
   import type { SidebarSearch } from '../lib/sidebarSearch.svelte';
   import { app } from '../lib/state.svelte';
@@ -15,6 +15,18 @@
   let { search, fuzzy }: { search: SidebarSearch; fuzzy: boolean } = $props();
 
   const OPEN_KEY = 'clack.tree';
+  const COMPACT_KEY = 'clack.topFoldersOnly';
+  let compact = $state(localStorage.getItem(COMPACT_KEY) === 'true');
+  let compactFolds = $state<Record<string, boolean>>({});
+
+  function toggleCompact() {
+    compact = !compact;
+    try {
+      localStorage.setItem(COMPACT_KEY, String(compact));
+    } catch {
+      // The layout can still be changed when browser storage is unavailable.
+    }
+  }
 
   /** Folders unfolded (true) or folded (false) by hand. Remembered by this browser. */
   function savedOpen(): Record<string, boolean> {
@@ -135,12 +147,22 @@
   const outsideTrees = $derived(app.roots.map((root) => ({ root, tree: build(root.path) })));
 
   const folderLabel = (folder: string) => isOutside(folder) ? folderPlace(folder, app.home) : folder;
+  const subfolderLabel = (folder: string, root: string) => root ? folder.slice(root.length + 1) : folder;
 
   const chatMatches = $derived.by(() => {
     const matches = new Map<string, NameMatch>();
     if (matchName) {
       for (const chat of app.sessions) {
-        const match = matchName(chat.title, folderLabel(chat.folder), 'chat');
+        const place = folderLabel(chat.folder);
+        let match = matchName(chat.title, place, 'chat');
+        if (!match && compact && !away(chat) && inFocus(chat.folder)) {
+          const root = focusTree?.path ?? treeOf(chat.folder);
+          if (root !== undefined) {
+            const relative = subfolderLabel(chat.folder, root);
+            const location = matchName(relative, '', 'folder');
+            if (location) match = { inName: [], inPlace: location.inName.map(i => i + place.length - relative.length) };
+          }
+        }
         if (match) matches.set(chat.sessionId, match);
       }
     }
@@ -151,8 +173,11 @@
     return !query || chatMatches.has(chat.sessionId);
   }
 
-  const visibleTree = $derived(filterChatTree(tree, matchName, chatMatches, folderLabel));
-  const visibleOutside = $derived(outsideTrees.flatMap(({ root, tree }) => {
+  const layoutRoot = (root: ChatFolder) => compact ? groupRootChats(root) : root;
+  const managedLayout = $derived(layoutRoot(tree));
+  const outsideLayout = $derived(outsideTrees.map(({ root, tree }) => ({ root, tree: layoutRoot(tree) })));
+  const visibleTree = $derived(filterChatTree(managedLayout, matchName, chatMatches, folderLabel));
+  const visibleOutside = $derived(outsideLayout.flatMap(({ root, tree }) => {
     const visible = filterChatTree(tree, matchName, chatMatches, folderLabel);
     return visible ? [{ root, tree: visible }] : [];
   }));
@@ -180,7 +205,8 @@
     const found = top === undefined || !base ? undefined : findFolder(base, folder);
     return found ? lifted(found) : null;
   });
-  const visibleFocus = $derived(focusTree ? filterChatTree(focusTree, matchName, chatMatches, folderLabel) : null);
+  const focusLayout = $derived(focusTree ? layoutRoot(focusTree) : null);
+  const visibleFocus = $derived(focusLayout ? filterChatTree(focusLayout, matchName, chatMatches, folderLabel) : null);
   /** The focused folder's name, and where it is. */
   const focusLabel = $derived(focusTree ? splitLabel(focusTree.path === '' ? 'data/sessions' : folderLabel(focusTree.path)) : null);
   /** A folder inside the focused one (every folder, when nothing is focused). */
@@ -196,12 +222,14 @@
 
   function isOpen(node: ChatFolder): boolean {
     if (filterFolds) return filterFolds.get(node.path) ?? Boolean(node.chats.length || node.children.length);
+    if (compact) return compactFolds[node.path] ?? true;
     return opened[node.path] ?? (node.depth === -1 || node.total > 0);
   }
 
   function toggle(node: ChatFolder) {
     const open = !isOpen(node);
     if (filterFolds) filterFolds.set(node.path, open);
+    else if (compact) compactFolds[node.path] = open;
     else {
       opened[node.path] = open;
       remember();
@@ -255,13 +283,17 @@
     // Reveal the destination so the new folder will be visible even if its name differs from the filter.
     app.search = '';
     const top = treeOf(parent) ?? '';
-    let path = parent;
-    while (path !== top) {
-      opened[path] = true;
-      path = path.slice(0, Math.max(top.length, path.lastIndexOf('/')));
+    if (compact) {
+      compactFolds[top] = true;
+    } else {
+      let path = parent;
+      while (path !== top) {
+        opened[path] = true;
+        path = path.slice(0, Math.max(top.length, path.lastIndexOf('/')));
+      }
+      opened[top] = true;
+      remember();
     }
-    opened[top] = true;
-    remember();
     await tick();
     document.querySelector<HTMLInputElement>('.new-folder input')?.focus();
   }
@@ -372,7 +404,7 @@
   </svg>
 {/snippet}
 
-{#snippet chatRow(chat: SessionSummary, depth: number | null)}
+{#snippet chatRow(chat: SessionSummary, depth: number | null, rootPath?: string)}
   <li class="chat" data-chat={chat.sessionId} class:active={chat.sessionId === app.sessionId} style:--depth={depth ?? 0} class:flat={depth === null}>
     <a
       href={`#/s/${chat.sessionId}`}
@@ -391,6 +423,10 @@
       {#if depth === null}
         <span class="where" class:gone={chat.missing}>{@render marked(folderLabel(chat.folder), chatMatches.get(chat.sessionId)?.inPlace)}</span>
         {#if chat.missing}<span class="tag" title="This chat's folder was deleted">deleted</span>{/if}
+      {:else if compact && rootPath !== undefined && chat.folder !== rootPath}
+        {@const relative = subfolderLabel(chat.folder, rootPath)}
+        {@const start = folderLabel(chat.folder).length - relative.length}
+        <span class="where" title={folderPlace(chat.folder, app.home)}>{@render marked(relative, chatMatches.get(chat.sessionId)?.inPlace.map(i => i - start))}</span>
       {/if}
     </a>
     <span class="more"><ActionMenu label={`More for ${chat.title}`} actions={actions(chat)} chrome /></span>
@@ -540,19 +576,30 @@
 {/if}
 
 <section>
-  <div class="heading modes" role="tablist" aria-label="What the sidebar shows">
-    <button role="tab" aria-selected={!editMode} title="The chats, folder by folder" onclick={toChats}>
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
-        <path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" />
-      </svg>
-      <span>Chat mode</span>
-    </button>
-    <button role="tab" aria-selected={editMode} title="Every file in these folders, to open and edit" onclick={toEdit}>
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M10.5 2.5l3 3-7.5 7.5H3v-3z" /><path d="M9 4l3 3" />
-      </svg>
-      <span>Edit mode</span>
-    </button>
+  <div class="mode-controls">
+    {#if !editMode}
+      <button type="button" class="layout-toggle" role="switch" aria-label="Top folders only" aria-checked={compact}
+        title={compact ? 'Top folders only · Switch to the full tree' : 'Show top folders only'} onclick={toggleCompact}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 3h4l1 1.5h6.5V9H2z" />
+          {#if compact}<path d="M3 11.5h10M3 14h10" />{:else}<path d="M4 10v3h3m2 0h4" />{/if}
+        </svg>
+      </button>
+    {/if}
+    <div class="modes" role="tablist" aria-label="What the sidebar shows">
+      <button role="tab" aria-label="Chat mode" aria-selected={!editMode} title="The chats, folder by folder" onclick={toChats}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" />
+        </svg>
+        <span>Chat<span class="mode-word">{' mode'}</span></span>
+      </button>
+      <button role="tab" aria-label="Edit mode" aria-selected={editMode} title="Every file in these folders, to open and edit" onclick={toEdit}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M10.5 2.5l3 3-7.5 7.5H3v-3z" /><path d="M9 4l3 3" />
+        </svg>
+        <span>Edit<span class="mode-word">{' mode'}</span></span>
+      </button>
+    </div>
   </div>
 
   {#if editMode}
@@ -593,7 +640,7 @@
               {@render newFolderRow(0)}
             {/if}
             {#each visibleFocus.chats as chat (chat.sessionId)}
-              {@render chatRow(chat, 0)}
+              {@render chatRow(chat, 0, visibleFocus.path)}
             {/each}
             {#each visibleFocus.children as node (node.path)}
               {@render folderRow(node)}
@@ -623,7 +670,7 @@
               <path d="M1.75 6.75c0-.55.45-1 1-1h3l1.25 1.25h6.25c.55 0 1 .45 1 1v4.75c0 .55-.45 1-1 1H2.75c-.55 0-1-.45-1-1z" />
             </svg>
             <span class="label"><span class="pre">data/</span>{@render marked('sessions', visibleTree.matched)}</span>
-            {#if !rootOpen && visibleTree.total}
+            {#if (compact || !rootOpen) && visibleTree.total}
               <span class="count below" aria-label={`${visibleTree.total} chats inside`}>{visibleTree.total}</span>
             {/if}
           </button>
@@ -638,13 +685,13 @@
               {@render newFolderRow(0)}
             {/if}
             {#each visibleTree.chats as chat (chat.sessionId)}
-              {@render chatRow(chat, 0)}
+              {@render chatRow(chat, 0, visibleTree.path)}
             {/each}
             {#each visibleTree.children as node (node.path)}
               {@render folderRow(node)}
             {/each}
             {#if !visibleTree.chats.length && !visibleTree.children.length && creating !== ''}
-              <li class="none" style:--depth={0}>{query ? 'No matching items inside' : 'No folders yet. Make one with the button on this row, or start a chat.'}</li>
+              <li class="none" style:--depth={0}>{query ? 'No matching items inside' : compact ? 'No chats here yet' : 'No folders yet. Make one with the button on this row, or start a chat.'}</li>
             {/if}
           </ul>
         {/if}
@@ -681,7 +728,7 @@
             </svg>
             {#if repo}{@render repoBadge(repo)}{/if}
             <span class="label">{@render marked(label.name, top.matched)}{#if label.pre}<span class="pre in">{label.pre.replace(/\/$/, '')}</span>{/if}</span>
-            {#if !open && top.total}
+            {#if (compact || !open) && top.total}
               <span class="count below" aria-label={`${top.total} chats inside`}>{top.total}</span>
             {/if}
           </button>
@@ -703,7 +750,7 @@
         {#if open}
           <ul class="kids" style:--depth={-1}>
             {#each top.chats as chat (chat.sessionId)}
-              {@render chatRow(chat, 0)}
+              {@render chatRow(chat, 0, top.path)}
             {/each}
             {#if creating === root.path}
               {@render newFolderRow(0)}
@@ -722,6 +769,9 @@
     {/each}
     {/if}
   </ul>
+  {#if compact && fresh}
+    <p class="none" role="status">Created {folderLabel(fresh)}</p>
+  {/if}
   {#if query && (focusTree ? !visibleFocus : !visibleTree && !visibleOutside.length) && !archived.length && !active.length}
     <p class="none" role="status">No chats or folders {focusLabel ? `in ${focusLabel.name} ` : ''}match “{query}”.</p>
   {/if}
@@ -796,15 +846,23 @@
     flex: 1;
   }
 
-  /* Chat mode | Edit mode, where the heading was: two halves of one control, the picked one raised a little. */
-  .modes {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+  .mode-controls {
+    display: flex;
+    align-items: center;
     gap: 2px;
     margin: 2px 6px 10px;
     padding: 3px;
     border-radius: 9px;
     background: var(--chrome-hover);
+    container-type: inline-size;
+  }
+
+  .modes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    flex: 1;
+    min-width: 0;
   }
 
   .modes button {
@@ -834,6 +892,33 @@
 
   .modes button[aria-selected='true'] svg {
     color: var(--chrome-selected-bar);
+  }
+
+  .layout-toggle {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    padding: 0;
+    border-radius: 6px;
+    color: var(--chrome-muted);
+  }
+
+  .layout-toggle:hover,
+  .layout-toggle[aria-checked='true'] {
+    background: var(--chrome-selected);
+    color: var(--chrome-strong);
+  }
+
+  .layout-toggle[aria-checked='true'] {
+    color: var(--chrome-selected-bar);
+    box-shadow: inset 0 -2px currentColor;
+  }
+
+  @container (max-width: 215px) {
+    .modes button { padding: 0 4px; }
+    .modes .mode-word { display: none; }
   }
 
   h2 {

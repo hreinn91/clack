@@ -134,6 +134,11 @@ every chat works in a folder in there. Hidden folders (such as `.git`) and
 - Folders with chats come first, the most recently used at the top; the rest follow by
   name. Folders with chats start unfolded, the rest folded. Click a folder's name to fold
   or unfold it; the browser remembers it.
+- Use the **Top folders only** icon immediately left of **Chat mode** to list every chat in a tree directly
+  under its root, most recently updated first. A chat from a subfolder shows its relative
+  path beside the title. For example, focusing `work` groups chats from `work/api` and
+  `work/web` under **work**. The browser remembers the layout. Turning the switch off
+  restores your folder tree and its folds.
 - **New chat in a folder:** hover the folder (on a touch screen the buttons are always
   there) and click the speech-bubble button. The chat starts there straight away.
 - **New folder:** the folder button on the `data/sessions` row makes one at the top
@@ -309,9 +314,8 @@ and reading position preserved.
 
 ## Files
 
-**Files** at the top of a chat (beside **Changes**, in a Git repository) opens the files in the chat's folder,
-in the same kind of view as the changes review: the folder as a tree on the left, the
-open file on the right. Nothing in it can change a file.
+Click a file mention in a chat or choose **Open in Files** on a tool call to read
+the file. The Files view shows the folder tree on the left and the selected file on the right.
 
 ![The Files view: the folder's tree on the left with a changed file marked M, and the file on the right with two lines picked, beside Mention and Link](images/screenshot-files.png)
 
@@ -327,8 +331,7 @@ open file on the right. Nothing in it can change a file.
 - **Changes.** Files with uncommitted changes are marked in the tree with the same
   letters as in the changes review (**M**, **A**, **U**…), and a folded folder with
   changes in it has a dot. Such a file has **File** and **Changes** tabs: **Changes**
-  is its diff, as in the review. **Files** and **Changes** at the top switch between
-  this view and the review.
+  is its diff, as in the review. Use **Changes** in the Files header to open the full review.
 - **Lines.** Click a line's number to pick it, and shift-click another to pick the
   lines between. The copy button then copies just those lines.
 - **Mention.** **Mention** puts a reference to the file into your message, such as

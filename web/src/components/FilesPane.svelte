@@ -68,7 +68,7 @@
   async function close() {
     chatFiles.close();
     await tick();
-    document.querySelector<HTMLButtonElement>('#open-files')?.focus();
+    document.querySelector<HTMLButtonElement>('.pane-bar .title')?.focus();
   }
 
   async function showList() {
