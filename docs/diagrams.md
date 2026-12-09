@@ -8,7 +8,7 @@ sequence diagrams, state machines, ER and class diagrams, Gantt charts, timeline
 charts, mind maps and the rest. Ask for one ("draw how a request flows through this
 app") and the agent writes it.
 
-![A Codex reply in Clack with a diagram of Clack's architecture, and the diagram's tools: Code, Copy image, PNG and SVG](images/screenshot-diagrams.png)
+![A reply in Clack with a diagram of Clack's architecture, and the diagram's tools: Code, Copy image, PNG and SVG](images/screenshot-diagrams.png)
 
 - **In the theme's colours.** Diagrams take their colours from the theme and are drawn
   again when it changes.
@@ -53,4 +53,4 @@ extra skills folder, so nothing is written to `~/.claude`, `~/.codex` or the cha
 folder. It is listed on the [Tools page](usage-and-tools.md#tools-and-skills) with the other skills.
 
 
-![A diagram of Clack's tech stack drawn in a reply, coloured to match the theme](images/screenshot-diagrams2.png)
+![A sequence diagram of what happens when a message is sent, drawn in a reply in the theme's colours](images/screenshot-diagrams2.png)

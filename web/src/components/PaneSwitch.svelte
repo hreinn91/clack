@@ -2,6 +2,7 @@
   import { chatFiles } from '../lib/chatFiles.svelte';
   import { app } from '../lib/state.svelte';
 
+  // At the top of the Files view: the changes review, a click away (in a git repository). The review itself has no need of it.
   let { current }: { current: 'files' | 'changes' } = $props();
 
   const changes = $derived(app.meta?.gitChanges);
