@@ -6,6 +6,8 @@ The window, the Data page with its file tree and terminals, and the themes.
 
 ## The window
 
+Hover over a link to see its full destination URL. Links with a description show it above the address.
+
 The window has these parts:
 
 - **Page header:** at the top of every page, after the sidebar button, the page's own

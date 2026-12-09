@@ -13,6 +13,7 @@ import { foldEffect, foldedRanges, unfoldEffect, HighlightStyle, Language, Langu
 import { defaultKeymap, history, historyKeymap, insertNewline, standardKeymap } from '@codemirror/commands';
 import { GFM, parser } from '@lezer/markdown';
 import { tags } from '@lezer/highlight';
+import { markdownLinkTitle } from './markdown';
 import { pasteRanges, pastedText } from './pastedText';
 import { samePastes } from './drafts.svelte';
 import type { PasteRange } from '../../../shared/protocol';
@@ -162,6 +163,12 @@ function decorate(view: EditorView): DecorationSet {
           if (marks.length >= 2 && doc.sliceString(marks[0]!.from, marks[0]!.to) === '[') {
             hide(marks[0]!.from, marks[0]!.to);
             hide(marks[1]!.from, node.to);
+            // The hidden address shows on hover, the way a link's does in a reply.
+            if (node.node.getChild('URL') && marks[1]!.from > marks[0]!.to) {
+              const source = doc.sliceString(node.from, node.to);
+              const label = Decoration.mark({ attributes: { 'data-md-link': source } });
+              ranges.push(label.range(marks[0]!.to, marks[1]!.from));
+            }
           }
           break;
         }
@@ -191,7 +198,15 @@ const livePreview = ViewPlugin.fromClass(
       }
     }
   },
-  { decorations: (plugin) => plugin.decorations },
+  {
+    decorations: (plugin) => plugin.decorations,
+    eventHandlers: {
+      mouseover(event) {
+        const label = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-md-link]') : null;
+        if (label?.dataset.mdLink) label.title = markdownLinkTitle(label.dataset.mdLink);
+      },
+    },
+  },
 );
 
 const LIST = /^(\s*)((?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/;

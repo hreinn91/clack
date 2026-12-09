@@ -9,8 +9,10 @@ import './app.css';
 // Importing the theme applies it, so the first thing drawn is already in the chosen colours.
 import './lib/theme.svelte';
 import { installCodeCopy } from './lib/codeCopy';
+import { installLinkTitles } from './lib/linkTitles';
 import App from './App.svelte';
 
 // Code blocks in replies, notes and artifacts get a copy button.
 installCodeCopy();
+installLinkTitles();
 mount(App, { target: document.getElementById('app')! });

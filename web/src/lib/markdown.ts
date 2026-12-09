@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
+import { linkTitle } from './linkTitles';
 
 // Single line breaks are kept, as they are when Claude Code prints to a terminal.
 marked.setOptions({ gfm: true, breaks: true });
@@ -12,6 +13,15 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     node.setAttribute('rel', 'noopener noreferrer');
   }
 });
+
+/** Read an editor link with the same Markdown and URL rules as the rendered preview. */
+export function markdownLinkTitle(source: string): string {
+  const fragment = DOMPurify.sanitize(marked.parseInline(source, { async: false }), { RETURN_DOM_FRAGMENT: true });
+  const link = fragment?.querySelector<HTMLAnchorElement>('a[href]');
+  if (!link) return '';
+  // The sanitized fragment belongs to an inert document. Resolve against Clack's page.
+  return linkTitle(document.importNode(link, false).href, link.getAttribute('title'));
+}
 
 export function renderMarkdown(source: string): string {
   // Sanitized into a fragment, so the copy buttons go in without the HTML being parsed a second time.

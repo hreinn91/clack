@@ -59,8 +59,9 @@
     return parts.join('/') || undefined;
   }
 
-  // Pictures in a rendered Markdown file load from the chat's folder.
+  // Resolve pictures and file links against the Markdown file's own folder.
   let renderedBox = $state<HTMLElement>();
+  const localLinks = new WeakMap<HTMLAnchorElement, { ref: string; path: string }>();
   $effect(() => {
     const box = renderedBox;
     const shownFile = file;
@@ -70,22 +71,34 @@
       img.dataset.local = '';
       if (at) img.src = chatFiles.imageUrl(at, shownFile.modified);
     }
+    const links = box.querySelectorAll<HTMLAnchorElement>('a[href]');
+    if (!links.length) return;
+    const files = new Set(chatFiles.list?.files);
+    const readmes = new Map<string, string>();
+    for (const file of files) {
+      if (/\/readme\.md$/i.test(file)) readmes.set(file.toLowerCase(), file);
+    }
+    for (const link of links) {
+      const ref = localLinks.get(link)?.ref ?? link.getAttribute('href')!;
+      const at = resolveFrom(ref);
+      if (at === undefined) continue;
+      const destination = files.has(at) ? at : (readmes.get(`${at.toLowerCase()}/readme.md`) ?? at);
+      localLinks.set(link, { ref, path: destination });
+      link.href = chatFiles.link(destination);
+    }
   });
 
   /** A link to another file in the folder opens it here, instead of a page that does not exist. */
   function follow(event: MouseEvent) {
     const link = (event.target as Element | null)?.closest?.('a[href]');
-    const href = link?.getAttribute('href');
-    if (!href) return;
-    if (href.startsWith('#')) {
+    if (!(link instanceof HTMLAnchorElement)) return;
+    const local = localLinks.get(link);
+    if (local) {
       event.preventDefault();
-      return;
+      chatFiles.selected = local.path;
+    } else if (link.getAttribute('href')?.startsWith('#')) {
+      event.preventDefault();
     }
-    const at = resolveFrom(href);
-    if (at === undefined) return;
-    event.preventDefault();
-    const files = chatFiles.list?.files ?? [];
-    chatFiles.selected = files.includes(at) ? at : (files.find((f) => f.toLowerCase() === `${at}/readme.md`.toLowerCase()) ?? at);
   }
 
   /** The lines of a text, without the empty one after its last line break. */
