@@ -362,9 +362,9 @@ app.get('/api/sessions/:id/git', async (req, reply) => {
 
 // One changed file's diff, for the diff view: `area` is how the Changes list grouped it, `whole=1` for the whole file.
 app.get('/api/sessions/:id/git/diff', async (req, reply) => {
-  const q = req.query as { path?: string; from?: string; area?: string; whole?: string };
+  const q = req.query as { path?: string; from?: string; area?: string; context?: string; whole?: string };
   try {
-    return await gitDiff((req.params as { id: string }).id, { path: q.path, from: q.from, area: q.area }, q.whole === '1');
+    return await gitDiff((req.params as { id: string }).id, { path: q.path, from: q.from, area: q.area, context: q.context }, q.whole === '1');
   } catch (err) {
     return reply.code(400).send({ error: err instanceof Error ? err.message : 'The diff could not be read.' });
   }
@@ -583,7 +583,7 @@ app.get('/api/workspace/git/base', async (req) => {
 });
 app.get('/api/workspace/git/diff', async (req) => {
   const query = workspaceQuery(req);
-  return workspaceDiff(query.repo, { path: query.path, from: query.from, area: query.area }, query.whole === '1');
+  return workspaceDiff(query.repo, { path: query.path, from: query.from, area: query.area, context: query.context }, query.whole === '1');
 });
 app.put('/api/workspace/file', { bodyLimit: 12 * 1024 * 1024 }, async (req, reply) => {
   const body = (req.body ?? {}) as { path?: unknown; text?: unknown; base?: unknown };

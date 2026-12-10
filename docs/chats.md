@@ -307,11 +307,11 @@ summary opens, shortly after tool activity, when a reply ends and every 20 secon
 while the chat stays open. It disables external diff tools and filesystem monitors
 for these checks.
 
-In the working-copy editor, edit text directly or choose **Revert change** beside a block. Choose **View Git diff** for the snapshot.
+Choose **Edit working copy** to edit text directly or choose **Revert change** beside a block. Choose **View Git diff** for the snapshot.
 
 The snapshot shows removed and added lines with their old and new line numbers and the
-theme’s code colours. **Changes** shows a few lines around each edit. Click a gap or
-choose **Whole file** for more context. New files show every line as added. For files
+theme’s code colours. The review opens on the changed lines. Choose **Side by side** to align the two versions.
+Expand context above or below a change, or choose **Whole file**. New files show every line as added. For files
 in conflict, the diff highlights Git’s conflict markers. Binary files and files over
 1 MB show a notice. **Chat mode** in the sidebar returns to the conversation.
 

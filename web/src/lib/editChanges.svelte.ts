@@ -41,8 +41,10 @@ class EditChanges {
     if (app.focus !== null && !focus) return [];
     return this.statuses.map(status => {
       const changes = focus ? status.changes.filter(file => within(`${status.repo}/${file.path}`, focus)) : status.changes;
-      const tree = buildChangeTree(changes, query);
-      return { repo: status.repo, status, count: new Set(tree.files.map(file => file.path)).size, ...tree };
+      const focusedRoot = !!focus && within(focus, status.repo);
+      const rootPath = focusedRoot ? focus.slice(status.repo.length + 1) : '';
+      const tree = buildChangeTree(changes, query, rootPath);
+      return { ...tree, focusedRoot, repo: status.repo, status, count: new Set(tree.files.map(file => file.path)).size };
     }).filter(group => group.files.length || group.status.truncated);
   });
   entries = $derived(this.groups.flatMap(group => group.files.map(file => ({ repo: group.repo, file }))));

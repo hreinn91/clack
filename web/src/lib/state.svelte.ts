@@ -626,9 +626,10 @@ class AppState {
   }
 
   /** One changed file's diff. Throws, so the diff view can say what went wrong. */
-  async loadGitDiff(sessionId: string, change: GitChange, whole: boolean): Promise<GitDiff> {
+  async loadGitDiff(sessionId: string, change: GitChange, whole: boolean, context = 3): Promise<GitDiff> {
     const query = new URLSearchParams({
       path: change.path,
+      context: String(context),
       area: change.area,
       ...(change.from ? { from: change.from } : {}),
       ...(whole ? { whole: '1' } : {}),

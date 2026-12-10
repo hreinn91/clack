@@ -15,7 +15,7 @@ export type ChangeFolder = {
 };
 
 /** Keep both versions of a partially staged file. Prev/next follows the same order as the tree. */
-export function buildChangeTree(changes: GitChange[], query: string) {
+export function buildChangeTree(changes: GitChange[], query: string, rootPath = '') {
   const root: ChangeFolder = { path: '', name: '', folders: [], files: [] };
   const folders = new Map([['', root]]);
   for (const change of changes) {
@@ -43,7 +43,7 @@ export function buildChangeTree(changes: GitChange[], query: string) {
     files.push(...folder.files);
   }
   order(root);
-  return { root, files };
+  return { root: folders.get(rootPath) ?? root, files };
 }
 
 /** A chat supplies its working folder to review its repository. Without a folder, show the workspace. */

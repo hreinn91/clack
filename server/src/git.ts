@@ -221,7 +221,7 @@ function asDiff(text: string, sign: '+' | ' '): string {
  * (and `from`, for a rename) are from the repository's top folder, as the
  * Changes list has them; `whole` shows the whole file around the changes.
  */
-export async function gitFileDiff(cwd: string, change: { path: unknown; from?: unknown; area: unknown }, whole: boolean): Promise<GitDiff> {
+export async function gitFileDiff(cwd: string, change: { path: unknown; from?: unknown; area: unknown; context?: unknown }, whole: boolean): Promise<GitDiff> {
   const repo = gitRepo(cwd);
   if (!repo) throw new Error('This chat\'s folder is not in a git repository.');
   const root = repo.root;
@@ -254,6 +254,8 @@ export async function gitFileDiff(cwd: string, change: { path: unknown; from?: u
     return { ...base, diff: asDiff(data.toString('utf8'), area === 'untracked' ? '+' : ' ') };
   }
 
+  const requested = Number(change.context);
+  const context = Number.isSafeInteger(requested) ? Math.min(100_000, Math.max(0, requested)) : 3;
   const args = [
     'diff',
     ...(area === 'staged' ? ['--cached'] : []),
@@ -261,7 +263,7 @@ export async function gitFileDiff(cwd: string, change: { path: unknown; from?: u
     '--no-ext-diff',
     '--no-textconv',
     '-M',
-    `-U${whole ? 100_000 : 3}`,
+    `-U${whole ? 2_147_483_647 : context}`,
     '--',
     ...(from ? [from] : []),
     path,

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fuzzyMatch, highlight } from '../lib/fuzzy';
   import { copyText } from '../lib/clipboard';
+  import { folderPlace } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import ChangeTree from './ChangeTree.svelte';
   import { changesHref } from '../lib/gitChanges';
@@ -106,6 +107,43 @@
   }
 </script>
 
+{#snippet focusedRow(focused: string, sessions: boolean, actions: boolean)}
+  {@const group = review.location ? review.groups.find(group => group.focusedRoot) : undefined}
+  {@const branch = group?.status.branch ?? workspace.repoOf(focused)?.branch}
+  <div class="row root focused">
+    <span class="main" title={focused}>
+      <span class="chevron"></span>
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
+        <path d="M1.75 4.25c0-.7.55-1.25 1.25-1.25h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25v5.75c0 .7-.55 1.25-1.25 1.25H3c-.7 0-1.25-.55-1.25-1.25z" />
+      </svg>
+      {#if branch}
+        <span class="branch-badge" title={`Git branch ${branch}`}>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="5.5" r="1.75"/><path d="M4.5 5.25v5.5M11.5 7.25c0 2.5-2.5 3-6 3.75"/></svg>
+          <span>{branch}</span>
+        </span>
+      {/if}
+      {#if sessions}
+        <span class="label"><span class="pre">data/</span>sessions</span>
+      {:else}
+        <span class="label">{baseName(focused)}<span class="pre in">{folderPlace(workspace.folderOfPath(parentOf(focused)), app.home)}</span></span>
+      {/if}
+      {#if group}
+        <small title="Changed files">{group.count}</small>
+        {#if group.status.ahead}<small title="Commits to push">↑{group.status.ahead}</small>{/if}
+        {#if group.status.behind}<small title="Commits to pull">↓{group.status.behind}</small>{/if}
+      {:else if workspace.holdsChanges(focused)}<span class="dot" title="Something in here is changed or new"></span>{/if}
+    </span>
+    {#if actions}<span class="acts"><ActionMenu label={`More for ${baseName(focused)}`} actions={rootActions(focused, sessions).filter((action) => action.label !== 'Focus on this folder')} chrome /></span>{/if}
+    <button class="unfocus" aria-pressed="true" aria-label={`Leave focus on ${baseName(focused)}`} title="Leave focus: show every folder again" onclick={() => app.setFocus(null)}>
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+        <circle cx="8" cy="8" r="4.75" />
+        <circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none" />
+        <path d="M8 1.25v2M8 12.75v2M1.25 8h2M12.75 8h2" />
+      </svg>
+    </button>
+  </div>
+{/snippet}
+
 <div class="views" role="tablist" aria-label="Edit mode">
   <button role="tab" aria-selected={!review.location && workspace.view === 'tree'} onclick={() => switchView('tree')}>
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
@@ -142,6 +180,7 @@
 {/if}
 
 {#if review.location}
+  {#if focused && focusRoot}{@render focusedRow(focused, focusRoot.sessions && focused === focusRoot.path, false)}{/if}
   <ChangeTree />
 {:else if query}
   <ul class="found" id="sidebar-matches" role="listbox" aria-label="Files whose names match">
@@ -177,28 +216,7 @@
     {#if focused && focusRoot}
       <!-- Focus mode: the focused folder heads the tree, highlighted, with the way back to every folder on its row. -->
       <li>
-        <div class="row root focused">
-          <span class="main" title={focused}>
-            <span class="chevron"></span>
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
-              <path d="M1.75 4.25c0-.7.55-1.25 1.25-1.25h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25v5.75c0 .7-.55 1.25-1.25 1.25H3c-.7 0-1.25-.55-1.25-1.25z" />
-            </svg>
-            {#if focused === focusRoot.path && focusRoot.sessions}
-              <span class="label"><span class="pre">data/</span>sessions</span>
-            {:else}
-              <span class="label">{baseName(focused)}<span class="pre in">{workspace.shown(parentOf(focused))}</span></span>
-            {/if}
-            {#if workspace.holdsChanges(focused)}<span class="dot" title="Something in here is changed or new"></span>{/if}
-          </span>
-          <span class="acts"><ActionMenu label={`More for ${baseName(focused)}`} actions={rootActions(focused, focused === focusRoot.path && focusRoot.sessions).filter((action) => action.label !== 'Focus on this folder')} chrome /></span>
-          <button class="unfocus" aria-pressed="true" aria-label={`Leave focus on ${baseName(focused)}`} title="Leave focus: show every folder again" onclick={() => app.setFocus(null)}>
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
-              <circle cx="8" cy="8" r="4.75" />
-              <circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none" />
-              <path d="M8 1.25v2M8 12.75v2M1.25 8h2M12.75 8h2" />
-            </svg>
-          </button>
-        </div>
+        {@render focusedRow(focused, focusRoot.sessions && focused === focusRoot.path, true)}
         <FileTreeDir path={focused} depth={1} />
       </li>
     {:else}
@@ -243,6 +261,23 @@
 
 <style>
   /* Focus mode: the focused folder's row stands out, and its target button (pressed) leads back out (as in Chat mode). */
+  .branch-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex: 0 1 auto;
+    max-width: 35%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    padding: 0 5px;
+    border: 1px solid var(--chrome-border);
+    border-radius: 8px;
+    color: var(--chrome-muted);
+    font: 11px var(--mono);
+  }
+  .focused small { font: 11px var(--mono); color: var(--chrome-muted); }
+  .branch-badge span { overflow: hidden; text-overflow: ellipsis; }
   .row.focused {
     background: var(--chrome-selected);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chrome-selected-bar) 40%, transparent);

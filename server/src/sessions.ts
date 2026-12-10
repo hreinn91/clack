@@ -840,7 +840,7 @@ export async function contextDetail(sessionId: string): Promise<ContextDetail> {
 }
 
 /** One changed file's diff, in a chat's git repository. */
-export async function gitDiff(sessionId: string, change: { path: unknown; from?: unknown; area: unknown }, whole: boolean): Promise<GitDiff> {
+export async function gitDiff(sessionId: string, change: { path: unknown; from?: unknown; area: unknown; context?: unknown }, whole: boolean): Promise<GitDiff> {
   return gitFileDiff((await openSession(sessionId)).cwd, change, whole);
 }
 

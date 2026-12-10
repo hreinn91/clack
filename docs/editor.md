@@ -37,7 +37,12 @@ Select **Changes** to see uncommitted files grouped by repository and folder. Th
 filter narrows the tree by path. Folder focus applies here and in the chat’s **Changes** menu,
 including when **Review all changes** opens the chat’s repository.
 
-Select an unstaged text file to edit the working copy with its changes highlighted. **Revert change**
+Selecting a file opens its Git diff with three context lines on either side of each change.
+**Show earlier lines** and **Show later lines** reveal up to ten more lines at that edge.
+**Whole file** shows the surrounding file. Choose **Unified** or **Side by side** in the diff header.
+Clack remembers the layout in this browser.
+
+Choose **Edit working copy** to type directly in a text file. **Revert change**
 restores just that block to the version in the Git index. Typing and reverting use the editor’s
 usual autosave and **⌘Z** / **Ctrl+Z** undo. Reverting the last change leaves the editor open for undo.
 For a new file, reverting its added text leaves the empty file on disk.

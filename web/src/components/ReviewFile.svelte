@@ -13,8 +13,8 @@
   const path = $derived(repo + '/' + change.path);
   const tab = $derived(workspace.tab(path));
   const eligible = $derived(!change.binary && change.status !== 'deleted' && !change.path.endsWith('/'));
-  // A staged entry first shows the exact snapshot in the index.
-  let snapshot = $state(untrack(() => change.area === 'staged'));
+  // Open the Git snapshot first. Editing is an explicit switch to the working file.
+  let snapshot = $state(true);
   let original = $state<string | null>();
   let error = $state('');
   $effect(() => {
@@ -44,21 +44,21 @@
     if (modified !== undefined && time !== undefined && time !== modified) review.refresh?.();
     modified = time;
   });
+  async function showSnapshot() {
+    await workspace.saveNow(path);
+    if (tab && !tab.conflict && !tab.saveError && !workspace.dirty(tab)) snapshot = true;
+  }
   const baseline = $derived(change.area === 'staged' ? 'last commit' : change.area === 'conflict' ? 'local side of conflict' :
     change.area === 'untracked' ? 'empty file' : 'Git index');
 </script>
 
-{#if eligible}
+{#if editable && tab}
   <div class="toolbar">
-    {#if editable && tab}
-      <strong title={path}>{change.path}</strong>
-      <span class="base">Working copy · compared with {baseline}</span>
-      <span role="status">{tab.conflict ? 'Changed on disk' : tab.saveError ? 'Save failed' : tab.saving ? 'Saving…' : workspace.dirty(tab) ? 'Unsaved' : 'Saved'}</span>
-    {/if}
-    {#if snapshot || editable}
-      <button onclick={() => snapshot = !snapshot}>{snapshot ? 'Edit working copy' : 'View Git diff'}</button>
-    {/if}
-    {#if editable && (onprev || onnext)}
+    <strong title={path}>{change.path}</strong>
+    <span class="base">Working copy · compared with {baseline}</span>
+    <span role="status">{tab.conflict ? 'Changed on disk' : tab.saveError ? 'Save failed' : tab.saving ? 'Saving…' : workspace.dirty(tab) ? 'Unsaved' : 'Saved'}</span>
+    <button onclick={showSnapshot}>View Git diff</button>
+    {#if onprev || onnext}
       <span class="steps">
         <button aria-label="Previous file" disabled={!onprev} onclick={onprev}>‹</button>
         {place}
@@ -66,8 +66,6 @@
       </span>
     {/if}
   </div>
-{/if}
-{#if editable && tab}
   {#if tab.conflict}
     <div class="notice" role="status">The file changed on disk while you were editing.
       <button onclick={() => workspace.useDisk(path)}>Use disk version</button>
@@ -83,13 +81,14 @@
   {#if !snapshot && (error || tab?.error || tab?.file?.readOnly)}
     <p class="notice" role="status">{error || tab?.error || tab?.file?.readOnly}</p>
   {/if}
-  <FileDiff {change} {place} {onprev} {onnext} load={(c, whole) => workspace.repoDiff(repo, c, whole)} />
+  <FileDiff {change} {place} {onprev} {onnext}
+    onedit={snapshot && eligible ? () => snapshot = false : undefined}
+    load={(c, whole, context) => workspace.repoDiff(repo, c, whole, context)} />
 {/if}
 
 <style>
   .toolbar, .notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 14px; color: var(--muted); font-size: 12px; }
   .toolbar { border-bottom: 1px solid var(--border); }
-  .toolbar:empty { display: none; }
   strong { min-width: 0; overflow-wrap: anywhere; font: 600 13px var(--mono); color: var(--text); }
   .base { margin-right: auto; }
   button { padding: 3px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text); }

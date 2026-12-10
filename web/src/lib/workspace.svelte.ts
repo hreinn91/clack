@@ -271,14 +271,14 @@ class Workspace {
     return false;
   }
 
-  loadDiff(change: GitChange, whole: boolean, path: string): Promise<GitDiff> {
+  loadDiff(change: GitChange, whole: boolean, path: string, context = 3): Promise<GitDiff> {
     const status = this.repoOf(path);
     if (!status) return Promise.reject(new Error('This file is not in a git repository.'));
-    return this.repoDiff(status.repo, change, whole);
+    return this.repoDiff(status.repo, change, whole, context);
   }
 
-  repoDiff(repo: string, change: GitChange, whole: boolean): Promise<GitDiff> {
-    const query = new URLSearchParams({ repo, path: change.path, area: change.area, ...(change.from ? { from: change.from } : {}), ...(whole ? { whole: '1' } : {}) });
+  repoDiff(repo: string, change: GitChange, whole: boolean, context = 3): Promise<GitDiff> {
+    const query = new URLSearchParams({ repo, context: String(context), path: change.path, area: change.area, ...(change.from ? { from: change.from } : {}), ...(whole ? { whole: '1' } : {}) });
     return api<GitDiff>(`/api/workspace/git/diff?${query}`);
   }
 

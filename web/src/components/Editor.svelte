@@ -290,7 +290,7 @@
     {/if}
     {#if changesShown && change}
       <div class="changes">
-        <FileDiff {change} load={(c, whole) => workspace.loadDiff(c, whole, tab.path)} />
+        <FileDiff {change} load={(c, whole, context) => workspace.loadDiff(c, whole, tab.path, context)} />
       </div>
     {:else}
       <div class="editor">

@@ -349,7 +349,7 @@ export async function workspaceGit(path: unknown, focus?: unknown): Promise<Work
 }
 
 /** One file's changes in its repository, for the diff view. */
-export async function workspaceDiff(repo: unknown, change: { path: unknown; from?: unknown; area: unknown }, whole: boolean): Promise<GitDiff> {
+export async function workspaceDiff(repo: unknown, change: { path: unknown; from?: unknown; area: unknown; context?: unknown }, whole: boolean): Promise<GitDiff> {
   const { target } = await existing(repo);
   const found = gitRepo(target);
   if (!found || found.root !== target) throw new FileError(400, 'That is not the top of a git repository.');

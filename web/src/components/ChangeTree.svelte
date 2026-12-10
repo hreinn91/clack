@@ -48,22 +48,18 @@
 {/snippet}
 
 <nav class="changes" aria-label="Changed file tree" bind:this={tree}>
-  {#if review.focus}
-    <div class="scope focus" title={review.focus}>
-      <strong>Focused on {baseName(review.focus)}</strong>
-      <button onclick={() => app.setFocus(null)} aria-label="Leave folder focus" title="Leave folder focus">×</button>
-    </div>
-  {/if}
   {#if review.location?.folder}
     <a class="scope" href={changesHref()}>Show workspace changes</a>
   {/if}
   {#each review.groups as group (group.repo)}
+    {#if !group.focusedRoot}
     <div class="repo" title={group.repo}>
       <strong>{baseName(group.repo)}</strong><small title="Changed files">{group.count}</small>
       {#if group.status.branch}<span>{group.status.branch}</span>{/if}
       {#if group.status.ahead}<small title="Commits to push">↑{group.status.ahead}</small>{/if}
       {#if group.status.behind}<small title="Commits to pull">↓{group.status.behind}</small>{/if}
     </div>
+    {/if}
     {@render branch(group.repo, group.root)}
     {#if group.status.truncated}<p>Git returned a partial file list.</p>{/if}
   {/each}
@@ -76,9 +72,6 @@
   li > ul { margin-left: 9px; padding-left: 3px; border-left: 1px solid var(--chrome-border); }
   ul ul ul ul ul ul ul { margin-left: 0; padding-left: 0; border-left: 0; }
   .scope, p { display: block; margin: 8px; font-size: 12px; }
-  .focus { display: flex; align-items: center; gap: 6px; }
-  .focus strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .focus button { margin-left: auto; border: 0; background: transparent; color: inherit; font-size: 16px; }
   .scope { color: var(--chrome-text); }
   p { color: var(--chrome-muted); white-space: pre-line; }
   .repo, .folder { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 6px; }

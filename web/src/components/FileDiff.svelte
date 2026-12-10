@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { GitChange, GitDiff } from '../../../shared/protocol';
   import { highlight, parseDiff } from '../lib/diff';
-  import type { Hunk } from '../lib/diff';
+  import { INITIAL_CONTEXT, splitLines, visibleHunks, type ContextSizes } from '../lib/diffLayout';
+  import type { DiffLine, Hunk } from '../lib/diff';
   import { areaLabel } from '../lib/gitChanges';
   import { app } from '../lib/state.svelte';
 
@@ -15,10 +16,12 @@
     onprev,
     onnext,
     load,
+    onedit,
   }: {
     change: GitChange;
     /** Where the diff comes from, outside a chat (the editor); by default the open chat's repository. */
-    load?: (change: GitChange, whole: boolean) => Promise<GitDiff>;
+    load?: (change: GitChange, whole: boolean, context: number) => Promise<GitDiff>;
+    onedit?: () => void;
     /** "2 of 5", where the file is in the list. */
     place?: string;
     onprev?: () => void;
@@ -26,10 +29,24 @@
   } = $props();
 
   let whole = $state(false);
+  let sizes = $state<ContextSizes>({});
+  // Ask Git for one extra line to tell whether each edge can still expand.
+  const radius = $derived(Math.max(INITIAL_CONTEXT, ...Object.values(sizes)) + 1);
+  function expand(key: string) {
+    sizes[key] = (sizes[key] ?? INITIAL_CONTEXT) + 10;
+  }
+  function savedLayout(): boolean {
+    try { return localStorage.getItem('clack.diffLayout') === 'split'; } catch { return false; }
+  }
+  let split = $state(savedLayout());
+  function layout(sideBySide: boolean) {
+    split = sideBySide;
+    try { localStorage.setItem('clack.diffLayout', split ? 'split' : 'unified'); } catch { /* Session only. */ }
+  }
   let loading = $state(true);
   let error = $state('');
-  let diff = $state<GitDiff | null>(null);
-  let hunks = $state<Hunk[]>([]);
+  let diff = $state.raw<GitDiff | null>(null);
+  let hunks = $state.raw<Hunk[]>([]);
 
   /** New files and files in conflict are always shown whole: there is nothing around the changes to leave out. */
   const always = $derived(change.area === 'untracked' || change.area === 'conflict');
@@ -40,21 +57,24 @@
     const session = load ? 'editor' : app.sessionId;
     if (!session) return;
     const file = change;
-    const fetchDiff = load ?? ((change: GitChange, whole: boolean) => app.loadGitDiff(session, change, whole));
+    const fetchDiff = load ?? ((change: GitChange, whole: boolean, context: number) => app.loadGitDiff(session, change, whole, context));
     const key = JSON.stringify([session, file.area, file.path]);
-    const showWhole = whole;
     if (key !== shown) {
       diff = null;
       hunks = [];
+      whole = false;
+      sizes = {};
       shown = key;
     }
 
+    const showWhole = whole;
+    const context = radius;
     let current = true;
     loading = true;
     error = '';
     async function read() {
       try {
-        const answer = await fetchDiff(file, showWhole);
+        const answer = await fetchDiff(file, showWhole, context);
         if (!current) return;
         const parsed = parseDiff(answer.diff);
         await highlight(parsed, file.path);
@@ -76,17 +96,20 @@
   const added = $derived(hunks.reduce((sum, h) => sum + h.lines.filter((l) => l.kind === 'add').length, 0));
   const removed = $derived(hunks.reduce((sum, h) => sum + h.lines.filter((l) => l.kind === 'del').length, 0));
 
-  /** Lines left out before a hunk (from the line numbers), so the gap can say how many. */
-  function skipped(index: number): number {
-    const hunk = hunks[index];
-    const first = hunk?.lines.find((line) => line.new !== undefined)?.new;
-    if (first === undefined) return 0;
-    if (index === 0) return first - 1;
-    let before = 0;
-    for (const line of hunks[index - 1]!.lines) if (line.new !== undefined) before = line.new;
-    return first - before - 1;
-  }
+  const sections = $derived(visibleHunks(hunks, sizes, !!diff?.whole || always));
+  // A conflict preview contains the working file with markers, not two snapshots.
+  const comparable = $derived(change.area !== 'conflict');
+  const sideBySide = $derived(split && comparable);
+  const beforeLabel = $derived(change.area === 'staged' ? 'Last commit' : change.area === 'unstaged' ? 'Index' : 'Before');
+  const afterLabel = $derived(change.area === 'staged' ? 'Staged' : 'Working copy');
 </script>
+
+{#snippet side(line: DiffLine | undefined, before: boolean)}
+  <td class="split-no" class:divider={!before}>{(before ? line?.old : line?.new) ?? ''}</td>
+  <td class="split-code" class:add={line?.kind === 'add'} class:del={line?.kind === 'del'} class:blank={!line} class:marker={line?.marker}>
+    {#if line}<span class="prefix" aria-hidden="true">{line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ''}</span>{#if line.kind === 'note'}{line.text}{:else}{@html line.html ?? ''}{/if}{/if}
+  </td>
+{/snippet}
 
 <div class="diff">
   <div class="head">
@@ -104,9 +127,16 @@
         {#if loading && diff}<span class="spinner small" aria-label="Reading again"></span>{/if}
       </p>
     </div>
-    {#if !always}
+    {#if onedit}<button class="edit" onclick={onedit}>Edit working copy</button>{/if}
+    {#if comparable && diff && !diff.binary && !diff.tooLarge && hunks.length}
+      <div class="modes" role="group" aria-label="Diff layout">
+        <button aria-pressed={!split} class:on={!split} onclick={() => layout(false)}>Unified</button>
+        <button aria-pressed={split} class:on={split} onclick={() => layout(true)}>Side by side</button>
+      </div>
+    {/if}
+    {#if !always && hunks.length}
       <div class="modes" role="radiogroup" aria-label="How much to show">
-        <button role="radio" aria-checked={!whole} class:on={!whole} onclick={() => (whole = false)}>Changes</button>
+        <button role="radio" aria-checked={!whole} class:on={!whole} onclick={() => { sizes = {}; whole = false; }}>Changes</button>
         <button role="radio" aria-checked={whole} class:on={whole} onclick={() => (whole = true)}>Whole file</button>
       </div>
     {/if}
@@ -139,33 +169,41 @@
     <!-- Focusable so the code can be scrolled with the keyboard. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="diff-scroll syntax" tabindex="0" role="region" aria-label={`Diff of ${change.path}`}>
-      <table>
+      <table class:split={sideBySide}>
+        {#if sideBySide}
+          <colgroup><col class="number" /><col /></colgroup><colgroup><col class="number" /><col /></colgroup>
+          <thead><tr><th colspan="2" scope="colgroup">{beforeLabel}</th><th colspan="2" scope="colgroup">{afterLabel}</th></tr></thead>
+        {/if}
         <tbody>
-          {#each hunks as hunk, index (index)}
-            {#if !whole && !always}
-              {@const gap = skipped(index)}
-              <tr class="hunk">
-                <td class="no" colspan="2">
-                  {#if gap > 0}
-                    <button class="gap" title="Show the whole file" onclick={() => (whole = true)}>⋯ {gap}</button>
-                  {/if}
-                </td>
-                <td class="text" colspan="2">{hunk.header} <span class="where">{hunk.context}</span></td>
-              </tr>
+          {#each sections as hunk, index (index)}
+            {#if hunk.before || hunk.context}
+              <tr class="hunk"><td colspan="4">
+                {#if hunk.before}<button class="gap" disabled={loading} onclick={() => expand(hunk.before)}>↑ Show earlier lines</button>{/if}
+                {#if hunk.context}<span class="where">{hunk.context}</span>{/if}
+              </td></tr>
             {/if}
-            {#each hunk.lines as line, i (i)}
-              <tr class={line.kind} class:marker={line.marker}>
-                <td class="no old">{line.old ?? ''}</td>
-                <td class="no new">{line.new ?? ''}</td>
-                <td class="sign">{line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ''}</td>
-                {#if line.kind === 'note'}
-                  <td class="text">{line.text}</td>
-                {:else}
-                  <!-- highlight.js escapes the code; what it adds is only spans with classes. -->
-                  <td class="text">{@html line.html ?? ''}</td>
-                {/if}
-              </tr>
-            {/each}
+            {#if sideBySide}
+              {#each splitLines(hunk.lines) as row, i (i)}
+                <tr>{@render side(row.before, true)}{@render side(row.after, false)}</tr>
+              {/each}
+            {:else}
+              {#each hunk.lines as line, i (i)}
+                <tr class={line.kind} class:marker={line.marker}>
+                  <td class="no old">{line.old ?? ''}</td>
+                  <td class="no new">{line.new ?? ''}</td>
+                  <td class="sign">{line.kind === 'add' ? '+' : line.kind === 'del' ? '−' : ''}</td>
+                  {#if line.kind === 'note'}
+                    <td class="text">{line.text}</td>
+                  {:else}
+                    <!-- highlight.js escapes the code; what it adds is only spans with classes. -->
+                    <td class="text">{@html line.html ?? ''}</td>
+                  {/if}
+                </tr>
+              {/each}
+            {/if}
+            {#if hunk.after}
+              <tr class="hunk"><td colspan="4"><button class="gap" disabled={loading} onclick={() => expand(hunk.after)}>↓ Show later lines</button></td></tr>
+            {/if}
           {/each}
         </tbody>
       </table>
@@ -248,6 +286,14 @@
     height: 11px;
   }
 
+  .edit {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 8px;
+    background: var(--surface);
+    color: var(--text);
+  }
+  .edit:hover { background: var(--hover); }
   .modes {
     display: flex;
     flex: none;
@@ -282,7 +328,7 @@
   }
 
   .step span {
-    padding: 0 4px;
+    padding: 2px 6px;
     font-variant-numeric: tabular-nums;
   }
 
@@ -307,7 +353,7 @@
     opacity: 0.35;
   }
 
-  .note {
+  p.note {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -344,6 +390,18 @@
     border-collapse: collapse;
   }
 
+  table.split { width: 100%; min-width: 40em; table-layout: fixed; }
+  .number { width: 4.5em; }
+  th { position: sticky; top: 0; z-index: 1; background: var(--code-gutter); color: var(--code-gutter-text); font-weight: 600; text-align: left; padding: 4px 10px; }
+  th + th, .divider { border-left: 1px solid var(--code-hunk); }
+  .split-no { background: var(--code-gutter); color: var(--code-gutter-text); padding-right: 7px; text-align: right; user-select: none; }
+  .split-code { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 6px; }
+  .split-code.add { background: var(--code-add); }
+  .split-code.del { background: var(--code-del); }
+  .split-code.blank { background: var(--code-gutter); opacity: .45; }
+  .prefix { display: inline-block; width: 1.4em; text-align: center; user-select: none; }
+  .split-code.add .prefix { color: var(--code-add-sign); }
+  .split-code.del .prefix { color: var(--code-del-sign); }
   td {
     padding: 0;
     vertical-align: top;
@@ -405,7 +463,7 @@
     color: var(--code-del-sign);
   }
 
-  tr.marker {
+  tr.marker, .split-code.marker {
     background: var(--code-mark);
     font-weight: 700;
   }
@@ -418,9 +476,6 @@
   tr.hunk td {
     background: var(--code-hunk);
     color: var(--code-hunk-text);
-  }
-
-  tr.hunk .text {
     padding: 3px 16px 3px 6px;
   }
 
@@ -429,7 +484,7 @@
   }
 
   .gap {
-    padding: 0 4px;
+    padding: 2px 6px;
     border: 0;
     border-radius: 4px;
     background: none;

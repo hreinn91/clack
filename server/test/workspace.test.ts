@@ -85,6 +85,24 @@ test('in a git repository, what git ignores is marked, and the repository is nam
   await refused(ws.workspaceDiff(join(repo, 'build'), { path: 'main.ts', area: 'unstaged' }, false), 400);
 });
 
+test('compact Git diffs can request more context around a change or the whole file', async () => {
+  const repo = join(sessions, 'context');
+  const path = 'example.txt';
+  const lines = Array.from({ length: 120 }, (_, i) => `line ${i + 1}\n`);
+  put(join(repo, path), lines.join(''));
+  execFileSync('git', ['init', '-q', repo]);
+  execFileSync('git', ['-C', repo, 'add', '.']);
+  lines[59] = 'edited\n';
+  put(join(repo, path), lines.join(''));
+  const change = { path, area: 'unstaged' };
+  const compact = await ws.workspaceDiff(repo, change, false);
+  const expanded = await ws.workspaceDiff(repo, { ...change, context: '14' }, false);
+  const whole = await ws.workspaceDiff(repo, change, true);
+  assert.match(compact.diff, /@@ -57,7 \+57,7 @@/);
+  assert.match(expanded.diff, /@@ -46,29 \+46,29 @@/);
+  assert.match(whole.diff, /@@ -1,120 \+1,120 @@/);
+});
+
 test('review compares the working copy with the index or HEAD and scopes status before listing files', async () => {
   const repo = join(sessions, 'review');
   const path = 'src/a[1].txt';
