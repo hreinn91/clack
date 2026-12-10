@@ -10,7 +10,7 @@ import { existingFolder, folderLabel, insideRoots } from './folders.ts';
 import { bus, createSession, isEffort, isPermissionMode, liveSession, openSession, provideFamilyMeta, runningChats } from './sessions.ts';
 import type { LiveSession } from './sessions.ts';
 
-// Child chats: a chat (the parent) starts other chats, each with a task in a
+// Sub sessions: a chat (the parent) starts other chats, each with a task in a
 // folder Clack manages, to spread out work such as the same change in several
 // repositories. A child is a chat like any other, listed in the sidebar, which
 // the person can open and step into; it reports back with report_to_parent.
@@ -65,29 +65,37 @@ function waitingReports(parentId: string): number {
   return kids.filter(([, entry]) => entry.report && !entry.delivered).length;
 }
 
+/** The chats a chat started, as its header and the Sub sessions panel list them. */
+export function childChats(parentId: string): ChildChat[] {
+  return childrenOf(parentId).map(([id, child]): ChildChat => {
+    const session = liveSession(id);
+    return {
+      chatId: id,
+      title: session?.title ?? child.title,
+      folder: session ? folderLabel(session.cwd) : child.folder,
+      provider: child.provider,
+      ...(child.model ? { model: child.model } : {}),
+      mode: child.mode,
+      status: statusOf(id, child),
+      startedAt: child.at,
+      ...(child.report ? { report: child.report } : {}),
+    };
+  });
+}
+
+/** A parent chat's title, for the Sub sessions panel: as known now, or as its children were told. */
+export function parentTitle(parentId: string): string {
+  return titleOf(parentId) ?? childrenOf(parentId)[0]?.[1].parentTitle ?? 'Untitled';
+}
+
 provideFamilyMeta((chatId): Pick<SessionMeta, 'parent' | 'forkOf' | 'children' | 'reportsWaiting'> => {
   const out: Pick<SessionMeta, 'parent' | 'forkOf' | 'children' | 'reportsWaiting'> = {};
   const entry = childEntry(chatId);
   if (entry) out.parent = { chatId: entry.parent, title: titleOf(entry.parent) ?? entry.parentTitle };
   const fork = forkSource(chatId);
   if (fork) out.forkOf = { chatId: fork.from, title: titleOf(fork.from) ?? fork.title };
-  const kids = childrenOf(chatId);
-  if (kids.length) {
-    out.children = kids.map(([id, child]): ChildChat => {
-      const session = liveSession(id);
-      return {
-        chatId: id,
-        title: session?.title ?? child.title,
-        folder: session ? folderLabel(session.cwd) : child.folder,
-        provider: child.provider,
-        ...(child.model ? { model: child.model } : {}),
-        mode: child.mode,
-        status: statusOf(id, child),
-        startedAt: child.at,
-        ...(child.report ? { report: child.report } : {}),
-      };
-    });
-  }
+  const kids = childChats(chatId);
+  if (kids.length) out.children = kids;
   const waiting = waitingReports(chatId);
   if (waiting) out.reportsWaiting = waiting;
   return out;
@@ -104,10 +112,10 @@ async function folderFor(wanted: unknown, parent: LiveSession): Promise<string> 
   try {
     cwd = await existingFolder(wanted);
   } catch (err) {
-    throw new ChildError(`${err instanceof Error ? err.message : String(err)} Child chats can only work in folders Clack manages (data/sessions and the folders added to it).`);
+    throw new ChildError(`${err instanceof Error ? err.message : String(err)} Sub sessions can only work in folders Clack manages (data/sessions and the folders added to it).`);
   }
   if (!insideRoots(cwd)) throw new ChildError(`${wanted} is not in a folder Clack manages.`);
-  if (cwd === parent.cwd) throw new ChildError(`${wanted} is this chat's own folder: do that work here yourself, and start child chats only in other folders.`);
+  if (cwd === parent.cwd) throw new ChildError(`${wanted} is this chat's own folder: do that work here yourself, and start sub sessions only in other folders.`);
   return cwd;
 }
 
@@ -130,7 +138,7 @@ async function modelFor(wanted: unknown, parent: LiveSession): Promise<{ provide
   // A full id the list does not name ("claude-sonnet-5-5"): the agent it belongs to will say if it is wrong.
   if (/^claude-/.test(name) && backends().some((b) => b.provider === 'claude')) return { provider: 'claude', model: wanted.trim() };
   if (/^(gpt-|o\d|codex-)/.test(name) && backends().some((b) => b.provider === 'codex')) return { provider: 'codex', model: wanted.trim() };
-  throw new ChildError(`There is no model "${wanted}" here. Models child chats can use: ${known.join(', ') || 'none (no agent is signed in)'}.`);
+  throw new ChildError(`There is no model "${wanted}" here. Models sub sessions can use: ${known.join(', ') || 'none (no agent is signed in)'}.`);
 }
 
 /** How much of a plan's current window is used, in percent; 0 when it cannot be told, or the check is off (a limit of 100). */
@@ -157,7 +165,7 @@ async function planOne(raw: unknown, parent: LiveSession, n: number): Promise<Pl
   const mode = input.mode === undefined || input.mode === null || input.mode === '' ? parent.mode : input.mode;
   if (!isPermissionMode(mode)) throw new ChildError(`Chat ${n} ("${title}"): the mode is one of default, acceptEdits, plan or auto.`);
   if (STRICTNESS[mode] > STRICTNESS[parent.mode]) {
-    throw new ChildError(`Chat ${n} ("${title}") cannot run in ${MODE_NAME[mode]}: child chats never get more freedom than this chat (${MODE_NAME[parent.mode]}).`);
+    throw new ChildError(`Chat ${n} ("${title}") cannot run in ${MODE_NAME[mode]}: sub sessions never get more freedom than this chat (${MODE_NAME[parent.mode]}).`);
   }
   return { title, task, cwd, folder: folderLabel(cwd), provider, ...(model ? { model } : {}), ...(effort ? { effort: effort as EffortLevel } : {}), mode };
 }
@@ -174,20 +182,20 @@ async function startChats(parent: LiveSession, args: Record<string, unknown>): P
   if (childEntry(parent.sessionId)) {
     throw new ChildError('This chat was started by another chat, so it cannot start chats of its own. Do the work here, and say in your report what else should be done.');
   }
-  if (parent.mode === 'plan') throw new ChildError('This chat is in Plan mode: make the plan first. Child chats can be started once the person has approved it.');
+  if (parent.mode === 'plan') throw new ChildError('This chat is in Plan mode: make the plan first. Sub sessions can be started once the person has approved it.');
   const list = Array.isArray(args.chats) ? args.chats : undefined;
   if (!list?.length) throw new ChildError('Give the chats to start in "chats": a list of { folder, title, task, model?, effort?, mode? }.');
   const earlier = childrenOf(parent.sessionId);
   const limit = config.children.total;
   if (earlier.length + list.length > limit) {
-    throw new ChildError(`A chat may start ${limit} child chats in all; this one has started ${earlier.length}. Start fewer, or do some of the work here.`);
+    throw new ChildError(`A chat may start ${limit} sub sessions in all; this one has started ${earlier.length}. Start fewer, or do some of the work here.`);
   }
   const plans: Planned[] = [];
   for (const [i, raw] of list.entries()) plans.push(await planOne(raw, parent, i + 1));
   for (const provider of new Set(plans.map((plan) => plan.provider))) {
     const used = await usedPercent(provider);
     if (used >= config.children.usageStop) {
-      throw new ChildError(`The ${agent(provider)} plan has used ${used}% of its current window, and Clack starts no child chats past ${config.children.usageStop}%. Do the work here, or try again when the window starts over.`);
+      throw new ChildError(`The ${agent(provider)} plan has used ${used}% of its current window, and Clack starts no sub sessions past ${config.children.usageStop}%. Do the work here, or try again when the window starts over.`);
     }
   }
   const reason = typeof args.reason === 'string' && args.reason.trim() ? args.reason.trim().slice(0, 600) : undefined;
@@ -198,7 +206,7 @@ async function startChats(parent: LiveSession, args: Record<string, unknown>): P
       id: randomUUID(),
       toolName: 'start_chats',
       input: {},
-      title: `Start ${plans.length} child ${plans.length === 1 ? 'chat' : 'chats'}?`,
+      title: `Start ${plans.length} sub ${plans.length === 1 ? 'session' : 'sessions'}?`,
       canAlways: false,
       spawn: { chats: plans.map(({ cwd: _cwd, ...plan }) => plan), ...(reason ? { reason } : {}) },
     });
@@ -239,7 +247,7 @@ async function startChats(parent: LiveSession, args: Record<string, unknown>): P
     await child.rename(plan.title);
     made.push(id);
   }
-  parent.log('notice', `Started ${made.length} child chats: ${made.map((id) => chatName(id)).join(', ')}`);
+  parent.log('notice', `Started ${made.length} sub sessions: ${made.map((id) => chatName(id)).join(', ')}`);
   await pump();
   refresh(parent.sessionId);
 
@@ -249,7 +257,7 @@ async function startChats(parent: LiveSession, args: Record<string, unknown>): P
     return `- ${chatName(id)} (chat ${id}): "${entry.title}" in ${entry.folder}, ${entry.model ?? `${agent(entry.provider)}'s default model`}, ${MODE_NAME[entry.mode]}: ${status === 'queued' ? 'waits for a free place' : 'working'}`;
   });
   return [
-    `Started ${made.length} child ${made.length === 1 ? 'chat' : 'chats'}:`,
+    `Started ${made.length} sub ${made.length === 1 ? 'session' : 'sessions'}:`,
     ...lines,
     '',
     'They work on their own and report back. You need not wait: when you have nothing else to do, end your turn, and Clack',
@@ -277,7 +285,7 @@ export function pump(): Promise<void> {
     do {
       again = false;
       // A failure here (a chat that cannot be read, a file that cannot be written) must not take the server down.
-      await pumpOnce().catch((err: unknown) => console.warn('clack: child chats could not be started:', err instanceof Error ? err.message : err));
+      await pumpOnce().catch((err: unknown) => console.warn('clack: sub sessions could not be started:', err instanceof Error ? err.message : err));
     } while (again);
   })().finally(() => (pumping = undefined));
   return pumping;
@@ -334,7 +342,7 @@ bus.on('turn_ended', (chatId: string) => {
   try {
     turnEnded(chatId);
   } catch (err) {
-    console.warn('clack: a child chat could not be settled:', err instanceof Error ? err.message : err);
+    console.warn('clack: a sub session could not be settled:', err instanceof Error ? err.message : err);
   }
   void pump();
 });
@@ -455,14 +463,14 @@ function childIds(parentId: string, wanted: unknown): string[] {
   return names.map((name) => {
     const text = String(name).trim().toLowerCase();
     const found = kids.find(([id]) => id === text || chatName(id).toLowerCase() === text);
-    if (!found) throw new ChildError(`"${String(name)}" is not a chat this chat started. Its child chats: ${kids.map(([id]) => `${chatName(id)} (${id})`).join(', ') || 'none'}.`);
+    if (!found) throw new ChildError(`"${String(name)}" is not a chat this chat started. Its sub sessions: ${kids.map(([id]) => `${chatName(id)} (${id})`).join(', ') || 'none'}.`);
     return found[0];
   });
 }
 
 async function waitForChats(parent: LiveSession, args: Record<string, unknown>): Promise<string> {
   const ids = childIds(parent.sessionId, args.chats).filter((id) => childEntry(id));
-  if (!ids.length) return 'This chat has not started any child chats.';
+  if (!ids.length) return 'This chat has not started any sub sessions.';
   const minutes = Math.min(30, Math.max(1, typeof args.minutes === 'number' ? args.minutes : 10));
   const busy = ids.filter((id) => isBusy(id, childEntry(id)!));
   if (!busy.length) return `None of them is working.\n\n${reportsText(parent.sessionId, ids)}`;
@@ -492,7 +500,7 @@ async function waitForChats(parent: LiveSession, args: Record<string, unknown>):
 
 function listChildren(parent: LiveSession): string {
   const kids = childrenOf(parent.sessionId);
-  if (!kids.length) return 'This chat has not started any child chats.';
+  if (!kids.length) return 'This chat has not started any sub sessions.';
   return kids
     .map(([id, entry]) => {
       const status = statusOf(id, entry);
@@ -520,7 +528,7 @@ async function sendToChat(parent: LiveSession, args: Record<string, unknown>): P
   return `Sent to ${chatName(id)}. It works on it and reports back; its report is passed on to you like the others.`;
 }
 
-/** Stops child chats: queued ones are not started, working ones are stopped. `byParent` when the agent asked for it. */
+/** Stops sub sessions: queued ones are not started, working ones are stopped. `byParent` when the agent asked for it. */
 export async function stopChildren(parentId: string, wanted?: unknown, byParent = false): Promise<string[]> {
   const ids = childIds(parentId, wanted);
   const stopped: string[] = [];
@@ -564,7 +572,7 @@ function reportToParent(child: LiveSession, args: Record<string, unknown>): stri
 
 // ---- the tools ---------------------------------------------------------------------------
 
-/** Runs one of the tools for child chats, for the chat that called it. */
+/** Runs one of the tools for sub sessions, for the chat that called it. */
 export async function runFamilyTool(chatId: string, name: string, args: Record<string, unknown>): Promise<string> {
   const session = await openSession(chatId);
   switch (name) {

@@ -280,8 +280,8 @@
   const ACTIVITY_LABEL = { working: 'Working', waiting: 'Needs you', done: 'Done' } as const;
 
   /**
-   * The Active list with child chats under the chat that started them, so a
-   * chat that started five does not fill it: "Release prep · 5 child chats".
+   * The Active list with sub sessions under the chat that started them, so a
+   * chat that started five does not fill it: "Release prep · 5 sub sessions".
    * A parent is listed for its children even while it is quiet itself.
    */
   const activeRows = $derived.by(() => {
@@ -298,10 +298,10 @@
       Math.min(chat.activity ? ACTIVITY_ORDER[chat.activity] : 3, ...(kids.get(chat.sessionId) ?? []).map((kid) => ACTIVITY_ORDER[kid.activity!]));
     return rows.sort((a, b) => rank(a) - rank(b)).map((chat) => ({ chat, kids: kids.get(chat.sessionId) ?? [] }));
   });
-  /** Groups of child chats unfolded in the Active list. One with a child that needs you starts unfolded. */
+  /** Groups of sub sessions unfolded in the Active list. One with a child that needs you starts unfolded. */
   const openGroups = new SvelteMap<string, boolean>();
 
-  /** What a group of child chats is up to, in a few words: "3 working, 1 needs you". */
+  /** What a group of sub sessions is up to, in a few words: "3 working, 1 needs you". */
   function groupSum(kids: SessionSummary[]): string {
     const count = (activity: keyof typeof ACTIVITY_LABEL) => kids.filter((kid) => kid.activity === activity).length;
     return [
@@ -508,7 +508,7 @@
     <a
       href={`#/s/${chat.sessionId}`}
       aria-current={chat.sessionId === app.sessionId ? 'page' : undefined}
-      title={`${chat.title} · ${chatName(chat.sessionId)}\n${chat.activity ? ACTIVITY_LABEL[chat.activity] : `Its child chats: ${groupSum(kids)}`}${since(chat) ? ` · ${since(chat)}` : ''}\nFolder: ${chat.folder}${origin(chat)}`}
+      title={`${chat.title} · ${chatName(chat.sessionId)}\n${chat.activity ? ACTIVITY_LABEL[chat.activity] : `Its sub sessions: ${groupSum(kids)}`}${since(chat) ? ` · ${since(chat)}` : ''}\nFolder: ${chat.folder}${origin(chat)}`}
     >
       <span class="status {shown}" aria-hidden="true">
         {#if shown === 'done'}
@@ -646,9 +646,9 @@
           {@const open = openGroups.get(row.chat.sessionId) ?? row.kids.some((kid) => kid.activity === 'waiting')}
           <li class="group">
             <button class="group-toggle" aria-expanded={open} onclick={() => openGroups.set(row.chat.sessionId, !open)}
-              title={open ? 'Hide its child chats' : 'Show its child chats'}>
+              title={open ? 'Hide its sub sessions' : 'Show its sub sessions'}>
               <svg class="chevron" class:open width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M3 1.5 7.5 5 3 8.5z" /></svg>
-              {row.kids.length} child {row.kids.length === 1 ? 'chat' : 'chats'}<span class="group-sum">{groupSum(row.kids)}</span>
+              {row.kids.length} sub {row.kids.length === 1 ? 'session' : 'sessions'}<span class="group-sum">{groupSum(row.kids)}</span>
             </button>
           </li>
           {#if open}
@@ -675,8 +675,8 @@
       </button>
     {/if}
     {#if !editMode && anyChildren}
-      <button type="button" class="layout-toggle" role="switch" aria-label="Hide child chats" aria-checked={hideChildren}
-        title={hideChildren ? 'Child chats are hidden from the tree (they show in Active) · Show them' : 'Hide child chats (chats other chats started) from the tree'} onclick={toggleChildren}>
+      <button type="button" class="layout-toggle" role="switch" aria-label="Hide sub sessions" aria-checked={hideChildren}
+        title={hideChildren ? 'Sub sessions are hidden from the tree (they show in Active) · Show them' : 'Hide sub sessions (chats other chats started) from the tree'} onclick={toggleChildren}>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3.5 2.5v5.5a2 2 0 0 0 2 2H12" /><path d="m9.5 7.5 2.5 2.5-2.5 2.5" />
           {#if hideChildren}<path d="M2 14 14 2" />{/if}
@@ -1481,7 +1481,7 @@
     font-size: 12px;
   }
 
-  /* Child chats under the chat that started them, in the Active list. */
+  /* Sub sessions under the chat that started them, in the Active list. */
   .group-toggle {
     display: flex;
     align-items: center;

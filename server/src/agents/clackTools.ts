@@ -24,11 +24,11 @@ export const CLACK_TOOL_NAMES = [
   'report_to_parent',
 ] as const;
 
-/** The tools for child chats (see children.ts), which asks the person itself where it should. */
+/** The tools for sub sessions (see children.ts), which asks the person itself where it should. */
 export const FAMILY_TOOL_NAMES = ['start_chats', 'list_child_chats', 'wait_for_chats', 'send_to_chat', 'stop_chats', 'report_to_parent'] as const;
 
 /**
- * Runs the tools for child chats. Set by children.ts when it loads: this
+ * Runs the tools for sub sessions. Set by children.ts when it loads: this
  * module is loaded by the agents, before the chats it would need exist.
  */
 let familyTools: ((chatId: string, name: string, args: Record<string, unknown>) => Promise<string>) | undefined;
@@ -133,7 +133,7 @@ export const CLACK_TOOLS: {
   {
     name: 'start_chats',
     description:
-      'Start child chats: separate Clack chats, each working on its own task in another folder Clack manages (another ' +
+      'Start sub sessions: separate Clack chats, each working on its own task in another folder Clack manages (another ' +
       'repository, say), on a model you pick, which the person can open and step into, and which report back to you. For ' +
       'independent work spread over several folders, such as the same change in five repositories. Load the clack:delegate ' +
       'skill before the first time. Not for work in this folder or quick lookups: do those yourself, or use your own ' +
@@ -165,20 +165,20 @@ export const CLACK_TOOLS: {
   },
   {
     name: 'list_child_chats',
-    description: 'List the child chats this chat started: name, id, folder, model, status (queued, working, waiting for the person, done, blocked, failed, stopped) and their reports.',
+    description: 'List the sub sessions this chat started: name, id, folder, model, status (queued, working, waiting for the person, done, blocked, failed, stopped) and their reports.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
   {
     name: 'wait_for_chats',
     description:
-      'Wait until child chats you started are done (all of them, or the ones named), for up to `minutes` (10 if left out, ' +
+      'Wait until sub sessions you started are done (all of them, or the ones named), for up to `minutes` (10 if left out, ' +
       'at most 30), and get their reports. Waiting is optional: you can end your turn instead, and Clack passes their ' +
       'reports on to you in a message once all of them are done.',
     inputSchema: {
       type: 'object',
       properties: {
-        chats: { type: 'array', items: { type: 'string' }, description: 'Names or ids; all of this chat\'s child chats if left out.' },
+        chats: { type: 'array', items: { type: 'string' }, description: 'Names or ids; all of this chat\'s sub sessions if left out.' },
         minutes: { type: 'number' },
       },
     },
@@ -186,7 +186,7 @@ export const CLACK_TOOLS: {
   },
   {
     name: 'send_to_chat',
-    description: 'Send a follow-up to a child chat you started, once it is done: answer its question, or ask it for more. It works on it and reports back again.',
+    description: 'Send a follow-up to a sub session you started, once it is done: answer its question, or ask it for more. It works on it and reports back again.',
     inputSchema: {
       type: 'object',
       properties: { chat: { type: 'string', description: 'Its name or id.' }, message: { type: 'string' } },
@@ -195,7 +195,7 @@ export const CLACK_TOOLS: {
   },
   {
     name: 'stop_chats',
-    description: 'Stop child chats you started: the ones named, or all of them. Those still waiting to start are not started.',
+    description: 'Stop sub sessions you started: the ones named, or all of them. Those still waiting to start are not started.',
     inputSchema: { type: 'object', properties: { chats: { type: 'array', items: { type: 'string' }, description: 'Names or ids; all if left out.' } } },
   },
   {
@@ -220,7 +220,7 @@ export function artifactMarker(chatId: string, id: string, version: number): str
 /** Runs one of Clack's tools for a chat; the answer is text for the agent. Throws with a message it can act on. */
 export async function runClackTool(chatId: string, cwd: string, name: string, args: Record<string, unknown>): Promise<string> {
   if ((FAMILY_TOOL_NAMES as readonly string[]).includes(name)) {
-    if (!familyTools) throw new ArtifactError(503, 'Child chats are not ready yet; try again in a moment.');
+    if (!familyTools) throw new ArtifactError(503, 'Sub sessions are not ready yet; try again in a moment.');
     return familyTools(chatId, name, args);
   }
   switch (name) {

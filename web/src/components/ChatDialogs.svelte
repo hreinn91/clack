@@ -170,11 +170,11 @@
       {:else if dialog.kind === 'archive'}
         <h2>Archive this chat?</h2>
         <p>
-          <strong>{session.title}</strong> started {chatChildren.length === 1 ? 'a child chat' : `${chatChildren.length} child chats`}.
+          <strong>{session.title}</strong> started {chatChildren.length === 1 ? 'a sub session' : `${chatChildren.length} sub sessions`}.
           Archived chats are kept, out of the main list, until they are taken out or written in again.
         </p>
         <fieldset class="choice">
-          <legend>Its {chatChildren.length === 1 ? 'child chat' : 'child chats'}</legend>
+          <legend>Its {chatChildren.length === 1 ? 'sub session' : 'sub sessions'}</legend>
           <label><input type="radio" bind:group={childChoice} value="too" /> Archive {chatChildren.length === 1 ? 'it' : 'them'} too</label>
           <label><input type="radio" bind:group={childChoice} value="keep" /> Leave {chatChildren.length === 1 ? 'it' : 'them'} in the list</label>
         </fieldset>
@@ -193,7 +193,7 @@
         {/if}
         {#if chatChildren.length}
           <fieldset class="choice">
-            <legend>The {chatChildren.length === 1 ? 'chat' : `${chatChildren.length} chats`} it started</legend>
+            <legend>{chatChildren.length === 1 ? 'Its sub session' : `Its ${chatChildren.length} sub sessions`}</legend>
             <label><input type="radio" bind:group={childChoice} value="keep" /> Keep {chatChildren.length === 1 ? 'it' : 'them'}, as {chatChildren.length === 1 ? 'a chat' : 'chats'} of {chatChildren.length === 1 ? 'its' : 'their'} own</label>
             <label><input type="radio" bind:group={childChoice} value="too" /> Delete {chatChildren.length === 1 ? 'it' : 'them'} too</label>
           </fieldset>

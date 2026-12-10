@@ -42,7 +42,7 @@ export function isPlanCall(item: Item): boolean {
   return item.kind === 'tool' && !!item.planId && !item.result?.isError;
 }
 
-/** Calls whose card stays in sight outside the steps: artifacts made, child chats started, a child's report. */
+/** Calls whose card stays in sight outside the steps: artifacts made, sub sessions started, a child's report. */
 const ARTIFACT_CARD = /^mcp__clack__((create|update)_artifact|start_chats|report_to_parent)$/;
 
 /**
@@ -271,12 +271,12 @@ function describe(kind: string, calls: Tool[]): { label: string; title?: string 
     case 'chats': {
       const tool = (name: string) => calls.filter((call) => call.name.endsWith(name));
       const started = tool('start_chats').reduce((sum, call) => sum + (Array.isArray(input(call).chats) ? (input(call).chats as unknown[]).length : 0), 0);
-      if (started) return { label: `Started ${started} child ${started === 1 ? 'chat' : 'chats'}` };
+      if (started) return { label: `Started ${started} sub ${started === 1 ? 'session' : 'sessions'}` };
       if (tool('report_to_parent').length) return { label: 'Reported back to the chat that started this one' };
-      if (tool('send_to_chat').length) return { label: tool('send_to_chat').length === 1 ? 'Sent a child chat a follow-up' : 'Sent child chats follow-ups' };
-      if (tool('stop_chats').length) return { label: 'Stopped child chats' };
-      if (tool('wait_for_chats').length) return { label: 'Waited for the child chats' };
-      return { label: 'Looked at the child chats' };
+      if (tool('send_to_chat').length) return { label: tool('send_to_chat').length === 1 ? 'Sent a sub session a follow-up' : 'Sent sub sessions follow-ups' };
+      if (tool('stop_chats').length) return { label: 'Stopped sub sessions' };
+      if (tool('wait_for_chats').length) return { label: 'Waited for the sub sessions' };
+      return { label: 'Looked at the sub sessions' };
     }
     default: {
       if (kind.startsWith('mcp:')) {

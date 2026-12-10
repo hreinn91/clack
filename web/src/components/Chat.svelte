@@ -11,7 +11,7 @@
   import ChangesPanel from './ChangesPanel.svelte';
   import ContextPanel from './ContextPanel.svelte';
   import TasksPanel from './TasksPanel.svelte';
-  import ChildChatsPanel from './ChildChatsPanel.svelte';
+  import SubSessionsChip from './SubSessionsChip.svelte';
   import ChildReports from './ChildReports.svelte';
   import { chatName } from '../../../shared/names.mts';
   import TurnSteps from './TurnSteps.svelte';
@@ -124,7 +124,7 @@
 
   type Group = {
     id: string;
-    /** `parent`: a child chat's task from the chat that started it; `reports`: child chats' reports passed on. */
+    /** `parent`: a sub session's task from the chat that started it; `reports`: sub sessions' reports passed on. */
     kind: 'person' | 'model' | 'system' | 'switch' | 'parent' | 'reports';
     name: string;
     /** For the agent's turns: which agent wrote them. A chat that switched has turns from both. */
@@ -302,7 +302,7 @@
   {/if}
   <p class="where">
     {#if app.sessionId}
-      <!-- This chat's name: how its child chats and the person tell it apart from others. -->
+      <!-- This chat's name: how its sub sessions and the person tell it apart from others. -->
       <span class="callsign" title={`This chat's name is ${chatName(app.sessionId)}: chats it starts say they were started by ${chatName(app.sessionId)}.`}>{chatName(app.sessionId)}</span>
     {/if}
     {#if app.meta?.parent}
@@ -342,7 +342,7 @@
         </button>
       {/if}
       <TasksPanel />
-      <ChildChatsPanel />
+      <SubSessionsChip />
     {/if}
     {#if gone}
       <span class="archived" title="This chat's folder was deleted">Folder deleted</span>
@@ -484,7 +484,7 @@
   <!-- Reports held back near the plan's limit (or after many wake-ups today), for the person to send. -->
   <div class="held" role="status">
     <p>
-      {app.meta.reportsWaiting === 1 ? 'A child chat reported back' : `${app.meta.reportsWaiting} child chats reported back`}.
+      {app.meta.reportsWaiting === 1 ? 'A sub session reported back' : `${app.meta.reportsWaiting} sub sessions reported back`}.
       Clack held {app.meta.reportsWaiting === 1 ? 'the report' : 'their reports'} instead of starting a turn, as the plan is near its limit. Send
       {app.meta.reportsWaiting === 1 ? 'it' : 'them'} to {providerName(app.provider)} when you are ready.
     </p>
@@ -833,7 +833,7 @@
     color: var(--text);
   }
 
-  /* A child chat's task, from the chat that started it. */
+  /* A sub session's task, from the chat that started it. */
   .from-parent {
     display: inline-flex;
     justify-self: start;

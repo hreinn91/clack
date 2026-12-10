@@ -110,7 +110,7 @@ export const config = {
   /** An idle Claude Code process is shut down after this long; the chat resumes on the next prompt. */
   idleMs: Number(process.env.CLACK_IDLE_MINUTES ?? 20) * 60_000,
   /**
-   * How far a chat may go in starting child chats (see children.ts): how many
+   * How far a chat may go in starting sub sessions (see children.ts): how many
    * of its children work at once, how many it may start in all, how many
    * chats work at once in all of Clack, how many it may start at once in Auto
    * mode without asking, and the plan usage (percent of the current window)

@@ -65,8 +65,8 @@ import { ArtifactError, artifactFile, deleteArtifact, listArtifacts, settleChatA
 import { CLACK_TOOLS, runClackTool, validToolToken } from './agents/clackTools.ts';
 import { notes, prompts, NoteError } from './notes.ts';
 import { bus, contextDetail, createSession, deleteChat, deleteFolder, forgetRoot, forkChat, gitDetail, gitDiff, listSummaries, moveChat, openSession, renameChat, restoreFolder, setArchived, shutdownAll, stopTask } from './sessions.ts';
-// Loaded after the chats: child chats build on them, and register their tools with the agents' (see children.ts).
-import { sendReports, stopChildren } from './children.ts';
+// Loaded after the chats: sub sessions build on them, and register their tools with the agents' (see children.ts).
+import { childChats, parentTitle, sendReports, stopChildren } from './children.ts';
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal } from './terminal.ts';
 import { defaultPrefs } from './prefs.ts';
 import { registerWs } from './ws.ts';
@@ -392,7 +392,13 @@ app.post('/api/sessions/:id/fork', async (req, reply) => {
   }
 });
 
-// Stops a chat's child chats: the ones listed in `chats` (ids), or all of them.
+// A chat's sub sessions (the chats it started), for the Sub sessions panel, which can stay open on another chat.
+app.get('/api/sessions/:id/children', async (req) => {
+  const id = (req.params as { id: string }).id.toLowerCase();
+  return { parent: { chatId: id, title: parentTitle(id) }, children: childChats(id) };
+});
+
+// Stops a chat's sub sessions: the ones listed in `chats` (ids), or all of them.
 app.post('/api/sessions/:id/children/stop', async (req, reply) => {
   const { chats } = (req.body ?? {}) as { chats?: unknown };
   try {
@@ -403,7 +409,7 @@ app.post('/api/sessions/:id/children/stop', async (req, reply) => {
   }
 });
 
-// Passes child chats' reports, held back near the plan's limit, on to the parent's agent now.
+// Passes sub sessions' reports, held back near the plan's limit, on to the parent's agent now.
 app.post('/api/sessions/:id/children/reports', async (req, reply) => {
   try {
     await sendReports((req.params as { id: string }).id);

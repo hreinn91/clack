@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { ChildReport, EffortLevel, PermissionMode, Provider } from '../../shared/protocol.ts';
 import { config } from './config.ts';
 
-// How chats are related: the child chats a chat started (with each one's task,
+// How chats are related: the sub sessions a chat started (with each one's task,
 // whether it waits for a free place, and what it reported back), and the chat
 // a fork was made from. Kept in data/family.json, apart from chats.json, so a
 // plain chat with relatives stays a plain chat.
@@ -60,7 +60,7 @@ function write(): void {
 
 const key = (chatId: string) => chatId.toLowerCase();
 
-/** The child chat's entry, when another chat started it. */
+/** The sub session's entry, when another chat started it. */
 export function childEntry(chatId: string): ChildEntry | undefined {
   return store.children[key(chatId)];
 }
@@ -73,7 +73,7 @@ export function childrenOf(parent: string): [string, ChildEntry][] {
     .sort((a, b) => a[1].at - b[1].at);
 }
 
-/** Every child chat, for finding the ones waiting for a place. */
+/** Every sub session, for finding the ones waiting for a place. */
 export function allChildren(): [string, ChildEntry][] {
   return Object.entries(store.children).sort((a, b) => a[1].at - b[1].at);
 }

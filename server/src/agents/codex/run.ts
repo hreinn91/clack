@@ -662,9 +662,9 @@ function clackToolsConfig(chatId: string): { config?: Record<string, unknown> } 
         command: process.execPath,
         args: [TOOLS_SCRIPT],
         env: { CLACK_TOOLS_URL: `http://${host}:${config.port}/api/agent-tools`, CLACK_TOOLS_TOKEN: toolToken, CLACK_CHAT_ID: chatId },
-        // Showing the steps changes nothing, so Codex never asks before it; Clack asks before child chats are started itself.
+        // Showing the steps changes nothing, so Codex never asks before it; Clack asks before sub sessions are started itself.
         tools: Object.fromEntries(['update_steps', ...FAMILY_TOOL_NAMES].map((name) => [name, { approval_mode: 'approve' }])),
-        // Waiting for child chats (or for the person to approve them) takes minutes, not Codex's default 60 seconds.
+        // Waiting for sub sessions (or for the person to approve them) takes minutes, not Codex's default 60 seconds.
         tool_timeout_sec: 3600,
       },
     },

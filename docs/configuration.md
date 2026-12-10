@@ -19,11 +19,11 @@ Docker Compose applies `CLACK_HOST` and `CLACK_PORT` to its published port on th
 | Server | `CLACK_URL` | Auto-detected when listening on `0.0.0.0` outside Docker | The address used in sign-in QR codes, such as `http://192.168.1.20:4317`. Set it when devices use a tunnel or Docker host address. |
 | Server | `CLACK_USER_NAME` | the account's name | The name your own messages are shown under. |
 | Server | `CLACK_IDLE_MINUTES` | `20` | Minutes before an idle Claude Code process is shut down. The chat resumes on your next message. |
-| Child chats | `CLACK_CHILD_CHATS_RUNNING` | `4` | How many of one chat's [child chats](chats.md#child-chats) work at once; the rest wait their turn. |
-| Child chats | `CLACK_CHILD_CHATS_TOTAL` | `12` | How many child chats one chat may start in all. |
-| Child chats | `CLACK_CHATS_RUNNING` | `8` | How many chats may work at once in all of Clack before child chats wait (chats you write in are never held back). |
-| Child chats | `CLACK_CHILD_CHATS_AUTO` | `3` | How many child chats a chat in Auto mode may start at once without asking you. `0` always asks. |
-| Child chats | `CLACK_CHILD_CHATS_USAGE` | `85` | The plan usage (percent of the current window) past which no child chats are started. `100` turns the check off. |
+| Sub sessions | `CLACK_CHILD_CHATS_RUNNING` | `4` | How many of one chat's [sub sessions](chats.md#sub-sessions) work at once; the rest wait their turn. |
+| Sub sessions | `CLACK_CHILD_CHATS_TOTAL` | `12` | How many sub sessions one chat may start in all. |
+| Sub sessions | `CLACK_CHATS_RUNNING` | `8` | How many chats may work at once in all of Clack before sub sessions wait (chats you write in are never held back). |
+| Sub sessions | `CLACK_CHILD_CHATS_AUTO` | `3` | How many sub sessions a chat in Auto mode may start at once without asking you. `0` always asks. |
+| Sub sessions | `CLACK_CHILD_CHATS_USAGE` | `85` | The plan usage (percent of the current window) past which no sub sessions are started. `100` turns the check off. |
 | Features | `CLACK_TERMINAL` | on | `off` removes the terminals from the [Data page](interface.md#data-page) and the server. The folder tree and file previews stay. |
 | Features | `CLACK_OUTSIDE_FOLDERS` | on | `off` keeps chats in `data/sessions` only: folders on the computer can then not be added or browsed from the UI. |
 | Agents | `CLACK_CODEX` | `auto` | `off` leaves Codex out altogether. Otherwise it is listed, and shows as not available until `codex` is installed and signed in. See [Claude and Codex](agents.md). |

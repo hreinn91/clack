@@ -5,8 +5,8 @@
   import { app } from '../lib/state.svelte';
   import Markdown from './Markdown.svelte';
 
-  // Reports from child chats: the ones Clack passed on to this chat's agent
-  // (`reports`), or, in a child chat, the one it made with report_to_parent
+  // Reports from sub sessions: the ones Clack passed on to this chat's agent
+  // (`reports`), or, in a sub session, the one it made with report_to_parent
   // (`item`). Each says how the work went, with the chat a click away.
   let { reports = [], item }: { reports?: ChildReport[]; item?: Extract<Item, { kind: 'tool' }> } = $props();
 
@@ -30,7 +30,7 @@
       Reported back to
       {#if parent}<a href={`#/s/${parent.chatId}`}><strong>{chatName(parent.chatId)}</strong> · {parent.title}</a>{:else}the chat that started this one{/if}
     {:else}
-      {reports.length === 1 ? 'A child chat reported back' : `${reports.length} child chats reported back`}, and their reports were passed on:
+      {reports.length === 1 ? 'A sub session reported back' : `${reports.length} sub sessions reported back`}, and their reports were passed on:
     {/if}
   </p>
   <ul>

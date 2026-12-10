@@ -721,7 +721,7 @@ class AppState {
     }
   }
 
-  /** The chats a chat started (its child chats), as the sidebar lists them. */
+  /** The chats a chat started (its sub sessions), as the sidebar lists them. */
   childrenOf(id: string): SessionSummary[] {
     return this.sessions.filter((chat) => chat.parent === id);
   }
@@ -745,9 +745,11 @@ class AppState {
         if (this.sessionId === child.sessionId) location.hash = '#/new';
       }
     }
+    // A sub session goes back to the chat that started it (its Sub sessions panel stays open); any other to a new chat.
+    const parent = this.sessions.find((chat) => chat.sessionId === id)?.parent;
     await api(`/api/sessions/${id}${query}`, undefined, 'DELETE');
     // Leave before the list refreshes, so the page never shows a chat that is gone.
-    if (this.sessionId === id) location.hash = '#/new';
+    if (this.sessionId === id) location.hash = parent ? `#/s/${parent}` : '#/new';
     await this.loadSessions();
   }
 
@@ -762,7 +764,7 @@ class AppState {
     }
   }
 
-  /** Stops a chat's child chats: the ones given, or all of them. */
+  /** Stops a chat's sub sessions: the ones given, or all of them. */
   async stopChildren(id: string, chats?: string[]): Promise<void> {
     try {
       await api(`/api/sessions/${id}/children/stop`, { chats: chats ?? [] });
@@ -772,7 +774,7 @@ class AppState {
     }
   }
 
-  /** Passes the child chats' reports, held near the plan's limit, on to the chat's agent now. */
+  /** Passes the sub sessions' reports, held near the plan's limit, on to the chat's agent now. */
   async sendReports(id: string): Promise<void> {
     try {
       await api(`/api/sessions/${id}/children/reports`, {});

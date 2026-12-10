@@ -2,13 +2,13 @@
   import type { ChildChat } from '../../../shared/protocol';
   import { chatName } from '../../../shared/names.mts';
   import { isBusy, liveStatus, STATUS_LABEL } from '../lib/children';
-  import { modelName, providerName } from '../lib/format';
+  import { folderPlace, isOutside, modelName, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import ProviderMark from './ProviderMark.svelte';
 
-  // Child chats, one row each: their name and title, where and on what they
+  // Sub sessions, one row each: their name and title, where and on what they
   // work, how they stand, what they reported, and Open and Stop. In the chat
-  // header's Child chats list, and in the card start_chats leaves in the chat.
+  // header's Sub sessions list, and in the card start_chats leaves in the chat.
   let { children, parentId }: { children: ChildChat[]; parentId: string } = $props();
 
   let stopping = $state<Record<string, boolean>>({});
@@ -32,7 +32,7 @@
           <span class="state {status}">{#if status === 'working' || status === 'waiting'}<span class="pulse" aria-hidden="true"></span>{/if}{STATUS_LABEL[status]}</span>
         </p>
         <p class="meta" title={`Works in ${child.folder}, on ${providerName(child.provider)}, in ${MODE[child.mode]}`}>
-          <code>{child.folder}</code> · {child.model ? modelName(child.model) : providerName(child.provider)} · {MODE[child.mode]}
+          <code>{isOutside(child.folder) ? folderPlace(child.folder, app.home) : child.folder}</code> · {child.model ? modelName(child.model) : providerName(child.provider)} · {MODE[child.mode]}
         </p>
         {#if child.report && !isBusy(status)}
           <p class="report" title={child.report.summary}>{child.report.unreported ? 'Last reply: ' : ''}{child.report.summary}</p>

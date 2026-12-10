@@ -608,7 +608,7 @@ function clackTools(host: RunHost) {
       ),
       tool('list_artifacts', describe('list_artifacts'), {}, run('list_artifacts')),
       tool('read_artifact', describe('read_artifact'), { id: z.string(), version: z.number().optional() }, run('read_artifact')),
-      // Child chats (see children.ts): Clack asks the person itself before any are started.
+      // Sub sessions (see children.ts): Clack asks the person itself before any are started.
       tool(
         'start_chats',
         describe('start_chats'),

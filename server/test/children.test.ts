@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import type { PermissionRequest, ServerMessage } from '../../shared/protocol.ts';
 
-// Child chats, without any agent at work: Clack's limit on chats working at
+// Sub sessions, without any agent at work: Clack's limit on chats working at
 // once is set to none, so the children it starts stay queued and no agent
 // process is ever started. The person's answers are given as the UI would.
 
@@ -23,7 +23,7 @@ process.env.CLACK_CHILD_CHATS_TOTAL = '4';
 
 const { config } = await import('../src/config.ts');
 config.children.allRunning = 0;
-const { createSession } = await import('../src/sessions.ts');
+const { createSession, deleteChat } = await import('../src/sessions.ts');
 const { runFamilyTool } = await import('../src/children.ts');
 const family = await import('../src/family.ts');
 const { chatName } = await import('../../shared/names.mts');
@@ -76,7 +76,7 @@ test('a chat name comes from the chat id, the same every time', () => {
   assert.match(chatName(parent.sessionId), /^[A-Z][a-z]+$/);
 });
 
-test('child chats are only started where and how the parent may', async () => {
+test('sub sessions are only started where and how the parent may', async () => {
   const refuse = async (chats: unknown[], pattern: RegExp) => {
     await assert.rejects(runFamilyTool(parent.sessionId, 'start_chats', { chats }), pattern);
   };
@@ -109,7 +109,7 @@ test('the person is asked first, and can hold off or say more', async () => {
 test('approved children are started in their folders, queued for a free place', async () => {
   await parent.setMode('default');
   const started = await withAnswer(parent.sessionId, 'start_chats', { chats: two }, () => ['allow']);
-  assert.match(started.text, /Started 2 child chats/);
+  assert.match(started.text, /Started 2 sub sessions/);
   assert.match(started.text, /\[clack-children chat=[0-9a-f-]{36} ids=/);
   const kids = family.childrenOf(parent.sessionId);
   assert.equal(kids.length, 2);
@@ -139,7 +139,7 @@ test('a few in Auto mode start without asking, and the total is limited', async 
   });
   assert.equal(quiet.asked, undefined);
   assert.equal(family.childrenOf(parent.sessionId).length, 3);
-  await assert.rejects(runFamilyTool(parent.sessionId, 'start_chats', { chats: two }), /4 child chats in all/);
+  await assert.rejects(runFamilyTool(parent.sessionId, 'start_chats', { chats: two }), /4 sub sessions in all/);
 });
 
 test('children cannot start their own, and only children report back', async () => {
@@ -164,4 +164,13 @@ test('stopping children that wait for a place means they are not started', async
   assert.doesNotMatch(rest, new RegExp(chatName(second!)));
   assert.equal(family.childEntry(first!)?.stopped, true);
   await assert.rejects(runFamilyTool(parent.sessionId, 'send_to_chat', { chat: 'Nobody', message: 'Hello' }), /not a chat this chat started/);
+});
+
+test('a deleted sub session leaves its parent', async () => {
+  const before = family.childrenOf(parent.sessionId).map(([id]) => id);
+  await deleteChat(before[0]!);
+  const after = family.childrenOf(parent.sessionId).map(([id]) => id);
+  assert.deepEqual(after, before.slice(1));
+  assert.equal(family.childEntry(before[0]!), undefined);
+  assert.equal(parent.meta().children?.length, after.length);
 });

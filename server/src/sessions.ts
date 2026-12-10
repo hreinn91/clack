@@ -60,7 +60,7 @@ export const bus = new EventEmitter();
 /**
  * What a chat's header shows about its relatives (see children.ts, which sets
  * it): its parent, its children and their state. Set from outside so this
- * module does not depend on the one that starts child chats.
+ * module does not depend on the one that starts sub sessions.
  */
 let familyMeta: (chatId: string) => Pick<SessionMeta, 'parent' | 'forkOf' | 'children' | 'reportsWaiting'> = () => ({});
 export function provideFamilyMeta(fn: typeof familyMeta): void {
@@ -154,7 +154,7 @@ export class LiveSession implements RunHost {
     this.model = sameProvider ? init.prefs.model : null;
     this.effort = sameProvider ? init.prefs.effort : null;
     this.title = init.title;
-    // A child chat keeps the mode it was started in (never looser than its parent's) across restarts.
+    // A sub session keeps the mode it was started in (never looser than its parent's) across restarts.
     this.mode = childEntry(init.chatId)?.mode ?? 'auto';
     this.items = init.items ?? [];
     for (const item of this.items) if (item.kind === 'tool') this.tools.set(item.id, item);
@@ -242,7 +242,7 @@ export class LiveSession implements RunHost {
   // ---- actions from the UI -------------------------------------------------
 
   /**
-   * Sends a message to the agent. A child chat's task comes `from` the chat
+   * Sends a message to the agent. A sub session's task comes `from` the chat
    * that started it, and a parent is passed its children's `reports`: each is
    * shown as what it is, and the agent reads it with a word on what it is.
    */
@@ -295,7 +295,7 @@ export class LiveSession implements RunHost {
   /**
    * Switches model and effort, and provider before the chat has started. Takes
    * effect from the next message. `remember` makes it the choice for new chats
-   * too, as a choice in the message box does; a child chat's model does not.
+   * too, as a choice in the message box does; a sub session's model does not.
    */
   async configure(prefs: Prefs, remember = true): Promise<void> {
     const provider = prefs.provider ?? this.provider;
@@ -355,7 +355,7 @@ export class LiveSession implements RunHost {
   }
 
   /**
-   * Shows a card of Clack's own (such as the one before child chats are
+   * Shows a card of Clack's own (such as the one before sub sessions are
    * started) and waits for the person's answer. A turn that ends first
    * answers it with a deny, marked abandoned.
    */
@@ -375,7 +375,7 @@ export class LiveSession implements RunHost {
     }
   }
 
-  /** Sends the chat's header again: its relatives changed (a child chat started, finished or reported). */
+  /** Sends the chat's header again: its relatives changed (a sub session started, finished or reported). */
   refresh(): void {
     this.emitMeta();
   }
@@ -875,7 +875,7 @@ async function loadFromDisk(chatId: string): Promise<LiveSession> {
       if (item.kind === 'user') {
         // The conversation handed over at a switch is for the agent, not for reading again here.
         item.text = stripHandover(item.text).text;
-        // A child chat's task from its parent, and children's reports passed on to a parent, show as what they are.
+        // A sub session's task from its parent, and children's reports passed on to a parent, show as what they are.
         const reports = parseReports(item.text);
         if (reports) {
           item.text = '';
@@ -1010,6 +1010,8 @@ export async function setArchived(sessionId: string, archived: boolean): Promise
 /** Deletes a chat's conversation for good, on every provider it ran on. The files in its folder stay. */
 export async function deleteChat(sessionId: string): Promise<void> {
   const session = await openSession(sessionId);
+  // A sub session: the chat that started it lists one fewer in its header.
+  const parent = childEntry(sessionId)?.parent;
   await session.discard();
   live.delete(sessionId);
   for (const part of session.parts) {
@@ -1022,6 +1024,7 @@ export async function deleteChat(sessionId: string): Promise<void> {
   forgetDraft(sessionId);
   markSeen(sessionId);
   await forgetDiagrams(sessionId);
+  if (parent) liveSession(parent)?.refresh();
   bus.emit('sessions_changed');
 }
 
@@ -1098,7 +1101,7 @@ export async function listSummaries(): Promise<SessionSummary[]> {
       // A new chat whose first message is not sent yet: on the list while something is typed in it.
       const open = live.get(chatId);
       const draft = listDrafts()[chatId];
-      // A child chat waiting for its turn is listed (and kept) before its first message is sent.
+      // A sub session waiting for its turn is listed (and kept) before its first message is sent.
       const child = childEntry(chatId);
       if (!draft && !open?.items.length && !child) {
         // Made and left without a word: its record goes after a while, unless someone is in it.
@@ -1165,7 +1168,7 @@ function relationsOf(chatId: string): Pick<SessionSummary, 'parent' | 'forkOf' |
   return {
     ...(parent ? { parent } : {}),
     ...(fork ? { forkOf: fork } : {}),
-    // Its child chats' reports wait for the person to send them: it needs them, in the Active list.
+    // Its sub sessions' reports wait for the person to send them: it needs them, in the Active list.
     ...(waiting ? { reportsWaiting: waiting, activity: 'waiting' as const, activityAt: Date.now() } : {}),
   };
 }

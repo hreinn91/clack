@@ -4,7 +4,7 @@
   import { app } from '../lib/state.svelte';
   import ChildList from './ChildList.svelte';
 
-  // Where a chat started child chats (start_chats), in its conversation: the
+  // Where a chat started sub sessions (start_chats), in its conversation: the
   // chats it started, each with how it stands now, Open and Stop. When the
   // person held off, or the call failed, what came of it instead.
   let { item }: { item: Extract<Item, { kind: 'tool' }> } = $props();
@@ -26,12 +26,12 @@
       <rect x="9" y="7" width="5.25" height="3.75" rx="1" /><rect x="9" y="11.5" width="5.25" height="3.25" rx="1" />
     </svg>
     {#if marker}
-      <strong>Started {ids.length} child {ids.length === 1 ? 'chat' : 'chats'}</strong>
+      <strong>Started {ids.length} sub {ids.length === 1 ? 'session' : 'sessions'}</strong>
       {#if children.length}<span class="sum">{childrenSum(children)}</span>{/if}
     {:else if !item.result}
-      <strong>Starting {planned.length} child {planned.length === 1 ? 'chat' : 'chats'}…</strong>
+      <strong>Starting {planned.length} sub {planned.length === 1 ? 'session' : 'sessions'}…</strong>
     {:else}
-      <strong>{item.result.isError ? 'Child chats could not be started' : 'No child chats were started'}</strong>
+      <strong>{item.result.isError ? 'Sub sessions could not be started' : 'No sub sessions were started'}</strong>
     {/if}
   </p>
   {#if children.length}

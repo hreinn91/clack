@@ -36,7 +36,7 @@
       : '',
   );
 
-  /** The agent means to start child chats: Start them, Hold off, or a note back to it (which it answers with a new plan). */
+  /** The agent means to start sub sessions: Start them, Hold off, or a note back to it (which it answers with a new plan). */
   const spawn = $derived(request.spawn);
   let telling = $state(false);
   let note = $state('');
@@ -70,7 +70,7 @@
 
 <section class="card" aria-label={`${agent} needs your input`}>
   {#if spawn}
-    <h3>{agent} wants to start {spawn.chats.length === 1 ? 'a child chat' : `${spawn.chats.length} child chats`}</h3>
+    <h3>{agent} wants to start {spawn.chats.length === 1 ? 'a sub session' : `${spawn.chats.length} sub sessions`}</h3>
     <p class="desc">
       {spawn.reason ? `${spawn.reason} ` : ''}Each works on its own task in its folder, shows in the sidebar, and reports back to this
       chat. They use your plan like any chat.
@@ -293,7 +293,7 @@
     resize: vertical;
   }
 
-  /* The child chats an agent means to start, one row each. */
+  /* The sub sessions an agent means to start, one row each. */
   .plan {
     display: grid;
     gap: 6px;
