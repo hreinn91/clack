@@ -3,6 +3,7 @@
   import { tick } from 'svelte';
   import ChatPlan from './ChatPlan.svelte';
   import ChatFind from './ChatFind.svelte';
+  import { diagramsIn } from '../lib/chatDiagrams';
   import type { Item, PlanItem, Provider } from '../../../shared/protocol';
   import { authorName, dayKey, dayLabel, folderPlace, isOutside, modelName, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
@@ -241,6 +242,16 @@
 
   /** This chat's artifacts, for the button between Context and Background. */
   const chatArtifacts = $derived(artifacts.forChat(app.sessionId));
+  /** The diagrams and charts drawn in this chat's replies, which the same panel shows. */
+  const chatDiagrams = $derived(diagramsIn(app.items));
+  const chipTitle = $derived(
+    [
+      chatArtifacts.length ? `${chatArtifacts.length} ${chatArtifacts.length === 1 ? 'artifact' : 'artifacts'}` : '',
+      chatDiagrams.length ? `${chatDiagrams.length} ${chatDiagrams.length === 1 ? 'diagram' : 'diagrams'}` : '',
+    ]
+      .filter(Boolean)
+      .join(' and ') + ' in this chat, beside it',
+  );
 </script>
 
 <header class="pane-bar">
@@ -271,13 +282,23 @@
     {#if summary}<ProviderChip />{/if}
     {#if summary && !gone}
       <ContextPanel />
-      {#if chatArtifacts.length}
-        <button class="artifacts-chip" aria-pressed={artifacts.panelOpen} title="This chat's artifacts, beside the chat" onclick={() => artifacts.togglePanel(app.sessionId!)}>
-          <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
-            <rect x="2.5" y="3.5" width="15" height="13" rx="2.5" />
-            <path d="M2.5 7h15M6 10.5h4M6 13h6" />
-          </svg>
-          Artifacts <span class="n">{chatArtifacts.length}</span>
+      {#if chatArtifacts.length || chatDiagrams.length}
+        <button class="artifacts-chip" aria-pressed={artifacts.panelOpen} title={chipTitle}
+          onclick={() => artifacts.togglePanel(app.sessionId!, chatDiagrams.map((d) => d.key))}>
+          {#if chatArtifacts.length}
+            <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+              <rect x="2.5" y="3.5" width="15" height="13" rx="2.5" />
+              <path d="M2.5 7h15M6 10.5h4M6 13h6" />
+            </svg>
+            Artifacts <span class="n">{chatArtifacts.length}</span>
+          {/if}
+          {#if chatArtifacts.length && chatDiagrams.length}<span class="dot" aria-hidden="true">·</span>{/if}
+          {#if chatDiagrams.length}
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+              <rect x="1.75" y="2" width="5" height="4" rx="1" /><rect x="9.25" y="10" width="5" height="4" rx="1" /><path d="M4.25 6v3.5a1 1 0 0 0 1 1h4" stroke-linecap="round" />
+            </svg>
+            Diagrams <span class="n">{chatDiagrams.length}</span>
+          {/if}
         </button>
       {/if}
       <TasksPanel />
@@ -710,5 +731,10 @@
   .artifacts-chip .n {
     color: var(--text);
     font-weight: 700;
+  }
+
+  .artifacts-chip .dot {
+    margin: 0 1px;
+    color: var(--muted);
   }
 </style>

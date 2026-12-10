@@ -42,8 +42,9 @@ Selecting a file opens its Git diff with three context lines on either side of e
 **Whole file** shows the surrounding file. Choose **Unified** or **Side by side** in the diff header.
 Clack remembers the layout in this browser.
 
-Choose **Edit working copy** to type directly in a text file. **Revert change**
-restores just that block to the version in the Git index. Typing and reverting use the editor’s
+Choose **Edit working copy** to type directly in a text file. The **↩** at the left of
+each change (beside the lines it removed, or on its first line) restores just that change
+to the version in the Git index. Typing and reverting use the editor’s
 usual autosave and **⌘Z** / **Ctrl+Z** undo. Reverting the last change leaves the editor open for undo.
 For a new file, reverting its added text leaves the empty file on disk.
 

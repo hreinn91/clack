@@ -47,18 +47,31 @@ look or their source.
 
 ## In a chat
 
-When a chat has artifacts, an **Artifacts** chip appears in the chat's header, between
-Context and Background, with how many there are. It opens the artifacts **in the sidebar's place** on
-the left, wider than the sidebar so there is room to see them, with the chat beside them.
-The chats and the artifacts take turns: opening the artifacts puts the chats away, and
-showing the chats (the sidebar button, or Cmd/Ctrl+Shift+D) closes the artifacts. Drag
-the edge to make the panel wider or narrower; the width is remembered.
+When a chat has artifacts, or Mermaid diagrams and charts drawn in its replies, a chip
+appears in the chat's header, between Context and Background, with how many there are of
+each: **Artifacts 2 · Diagrams 3**. It opens them **in the sidebar's place** on the left,
+wider than the sidebar so there is room to see them, with the chat beside them. The chats
+and the artifacts take turns: opening the artifacts puts the chats away, and showing the
+chats (the sidebar button, or Cmd/Ctrl+Shift+D) closes the artifacts. Drag the edge to make
+the panel wider or narrower; the width is remembered.
 
-At the top of the panel, pick one of the chat's artifacts. Below that:
+The panel opens on an **overview**: everything the chat made, newest first, as cards with a
+small live picture of each (the diagram drawn small, the page itself, a document's or
+code's first lines), its name, its kind and when. **All**, **Artifacts** and **Diagrams**
+above the cards show one kind or both. A chat with only one thing opens it straight away.
+Click a card to open it in the panel; **All** at the top left goes back to the overview.
+
+An artifact opened there has:
 
 - **Version:** the latest, which follows the agent's changes as they come, or any
   earlier one, with what changed.
 - **Preview / Code**, **Copy**, **Download**, and **Open in a new window**.
+
+A diagram from a reply is drawn as in the chat, with its tools (click to zoom, **Code**,
+**Copy image**, **PNG** and **SVG**), and **Show in chat** scrolls the conversation to it,
+opening a folded step if it is in one. Diagrams from replies are not artifacts: they have
+no versions and stay part of their reply. They are listed in their chat only, not on the
+Artifacts page (Clack also keeps a copy of each, see [Diagrams](diagrams.md)).
 
 On a phone the artifacts cover the screen; the × brings the chat back.
 

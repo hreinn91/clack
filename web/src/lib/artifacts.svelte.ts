@@ -26,6 +26,14 @@ class ArtifactsState {
   loaded = $state(false);
   /** The panel is open in place of the sidebar. */
   panelOpen = $state(false);
+  /** The chat the panel was opened for: it closes when another chat is opened. */
+  panelChat = $state<string | null>(null);
+  /** The panel shows every artifact and diagram of the chat as cards, to pick from. */
+  overview = $state(false);
+  /** A diagram from the chat's replies the panel shows instead of an artifact, by its key (see chatDiagrams). */
+  diagram = $state<string | null>(null);
+  /** Which cards the overview shows. */
+  filter = $state<'all' | 'artifacts' | 'diagrams'>('all');
   /** What the panel or the Artifacts page shows; a null version follows the latest. */
   current = $state<{ chatId: string; id: string; version: number | null } | null>(null);
   /** The page as it looks, or its source. Kept in this browser. */
@@ -42,14 +50,10 @@ class ArtifactsState {
       if (seq !== this.#seq) return;
       this.all = all;
       this.loaded = true;
-      // The one being shown was deleted (here or elsewhere): show the chat's next one, or close.
+      // The one being shown was deleted (here or elsewhere): back to the overview of what is left.
       if (this.current && !this.find(this.current.chatId, this.current.id)) {
-        const next = this.forChat(this.current.chatId)[0];
-        if (next) this.current = { chatId: next.chatId, id: next.id, version: null };
-        else {
-          this.current = null;
-          this.panelOpen = false;
-        }
+        this.current = null;
+        if (!this.diagram) this.overview = true;
       }
     } catch {
       // Tried again on the next change or reconnect.
@@ -95,20 +99,41 @@ class ArtifactsState {
   /** Opens an artifact in the chat's panel (on the chat's page) or wherever it is being shown. */
   open(chatId: string, id: string, version: number | null = null): void {
     this.current = { chatId: chatId.toLowerCase(), id, version };
+    this.panelChat = chatId.toLowerCase();
+    this.diagram = null;
+    this.overview = false;
     this.panelOpen = true;
   }
 
-  /** Opens the panel on the chat's latest artifact, or closes it. */
-  togglePanel(chatId: string): void {
+  /** Opens one of the chat's diagrams in the panel. */
+  openDiagram(chatId: string, key: string): void {
+    this.panelChat = chatId.toLowerCase();
+    this.diagram = key;
+    this.overview = false;
+    this.panelOpen = true;
+  }
+
+  /** Opens the panel on the overview of the chat's artifacts and diagrams. */
+  showOverview(chatId: string): void {
+    this.panelChat = chatId.toLowerCase();
+    this.overview = true;
+    this.panelOpen = true;
+  }
+
+  /**
+   * The header chip: closes the panel, or opens it on the overview. A chat
+   * with only one thing to show opens that straight away.
+   */
+  togglePanel(chatId: string, diagrams: string[] = []): void {
     if (this.panelOpen) {
       this.panelOpen = false;
       return;
     }
-    const keep = this.current && this.current.chatId === chatId.toLowerCase() && this.find(this.current.chatId, this.current.id);
-    const first = this.forChat(chatId)[0];
-    if (!keep && !first) return;
-    if (!keep) this.current = { chatId: first!.chatId, id: first!.id, version: null };
-    this.panelOpen = true;
+    const list = this.forChat(chatId);
+    if (list.length + diagrams.length === 0) return;
+    if (list.length + diagrams.length > 1) this.showOverview(chatId);
+    else if (list.length) this.open(chatId, list[0]!.id);
+    else this.openDiagram(chatId, diagrams[0]!);
   }
 
   closePanel(): void {

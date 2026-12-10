@@ -214,7 +214,7 @@
         <li>
           <strong>Artifacts.</strong> Ask for a page, a small app, a document or a diagram to keep, and the agent makes it as
           an artifact: it opens on the left in the sidebar's place (<strong>Artifacts</strong> in the chat's
-          header, between Context and Background), with every version kept. <a href="#/artifacts">Artifacts</a> in the
+          header, between Context and Background, which also counts the diagrams and charts drawn in the chat's replies and shows them all as cards), with every version kept. <a href="#/artifacts">Artifacts</a> in the
           rail lists them all.
         </li>
         <li>

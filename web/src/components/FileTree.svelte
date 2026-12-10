@@ -160,8 +160,10 @@
   <button role="tab" aria-selected={!!review.location} title="Review uncommitted changes" onclick={() => {
     if (!review.location) { app.search = ''; location.hash = changesHref(); }
   }}>
+    <!-- Git's own picture of changes: a branch off the line of commits. -->
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
-      <path d="M2 5h6M5 2v6m4 3h5"/>
+      <circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="5" r="1.6" />
+      <path d="M4.5 5.1v5.8M11.5 6.6c0 2.7-2.4 3.7-5.6 4.6" />
     </svg>
     Changes
   </button>

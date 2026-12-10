@@ -91,11 +91,11 @@
     app.toggleSidebar(false);
   }
 
-  // Another chat has artifacts of its own: the panel closes unless they are this chat's.
+  // Another chat has artifacts and diagrams of its own: the panel closes unless it was opened for this one.
   $effect(() => {
     const id = app.sessionId;
     untrack(() => {
-      if (artifacts.panelOpen && artifacts.current?.chatId !== id?.toLowerCase()) artifacts.closePanel();
+      if (artifacts.panelOpen && artifacts.panelChat !== id?.toLowerCase()) artifacts.closePanel();
     });
   });
   let widthBeforeDrag = SIDEBAR.initial;

@@ -100,7 +100,8 @@
     </PictureViewer>
   {/if}
 {:else if item.kind === 'text'}
-  <div class:sub={item.parent}><Markdown text={item.text} /></div>
+  <!-- data-item: where the Artifacts panel finds a reply's diagrams to show them in the chat. -->
+  <div class:sub={item.parent} data-item={item.id}><Markdown text={item.text} /></div>
 {:else if item.kind === 'thinking'}
   <details class="thinking" class:sub={item.parent}>
     <summary>Thinking</summary>

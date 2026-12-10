@@ -25,6 +25,9 @@ app") and the agent writes it.
   finished, rather than redrawing half-written code.
 - **When the code has a mistake**, the code is shown with Mermaid's error instead.
 - **Notes** draw ` ```mermaid ` blocks the same way in the preview.
+- **All of a chat's diagrams** are in the chat's Artifacts panel too: **Diagrams** in the chat's
+  header opens an overview of them, with the chat's artifacts, as cards. See
+  [Artifacts in a chat](artifacts.md#in-a-chat).
 
 Mermaid is bundled with Clack and the browser only fetches it from the Clack server the
 first time a diagram is shown. It runs in its strict mode: no scripts, no click actions,

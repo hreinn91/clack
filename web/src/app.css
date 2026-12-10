@@ -476,3 +476,19 @@ button {
   background-color: var(--attention);
   color: #1b1406;
 }
+
+/* A diagram the Artifacts panel just showed in the chat: ringed for a moment. */
+.found-here {
+  border-radius: 10px;
+  animation: found-here 1.8s ease-out;
+}
+
+@keyframes found-here {
+  0%,
+  45% {
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+  100% {
+    box-shadow: 0 0 0 3px transparent;
+  }
+}

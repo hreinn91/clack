@@ -1,44 +1,65 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { artifacts, TYPE_LABEL } from '../lib/artifacts.svelte';
+  import { diagramLabel, diagramsIn, showInChat } from '../lib/chatDiagrams';
+  import { fullDate, modelName, when } from '../lib/format';
   import { app } from '../lib/state.svelte';
+  import ArtifactGallery from './ArtifactGallery.svelte';
   import ArtifactIcon from './ArtifactIcon.svelte';
   import ArtifactToolbar from './ArtifactToolbar.svelte';
   import ArtifactView from './ArtifactView.svelte';
+  import Diagram from './Diagram.svelte';
 
-  // The open chat's artifacts, on the left where the sidebar is (one or the
-  // other, never both): a list to pick from, then the artifact itself.
+  // The open chat's artifacts and the diagrams and charts drawn in its
+  // replies, on the left where the sidebar is (one or the other, never both):
+  // an overview of them all as cards, or one of them, with a way back.
 
-  const list = $derived(artifacts.forChat(app.sessionId));
-  const artifact = $derived(artifacts.current ? artifacts.find(artifacts.current.chatId, artifacts.current.id) : undefined);
-  let picking = $state(false);
+  const chatId = $derived(app.sessionId ?? '');
+  const list = $derived(artifacts.forChat(chatId));
+  const diagrams = $derived(diagramsIn(app.items));
+  const total = $derived(list.length + diagrams.length);
+  const artifact = $derived(
+    artifacts.current && artifacts.current.chatId === chatId.toLowerCase() ? artifacts.find(artifacts.current.chatId, artifacts.current.id) : undefined,
+  );
+  const diagram = $derived(artifacts.diagram ? diagrams.find((d) => d.key === artifacts.diagram) : undefined);
+  /** What the panel shows; the overview whenever what was picked is gone. */
+  const showing = $derived(artifacts.overview ? 'overview' : diagram ? 'diagram' : artifact ? 'artifact' : 'overview');
+  const heading = $derived(list.length && diagrams.length ? 'Artifacts and diagrams' : diagrams.length ? 'Diagrams' : 'Artifacts');
 
-  function pick(id: string) {
-    artifacts.open(app.sessionId!, id);
-    picking = false;
+  /** Shows the diagram in the conversation. On a phone the panel covers the chat, so it closes first. */
+  async function toChat() {
+    if (!diagram) return;
+    const target = diagram;
+    if (matchMedia('(max-width: 820px)').matches) {
+      artifacts.closePanel();
+      await tick();
+    }
+    showInChat(target);
   }
 </script>
 
-<svelte:window
-  onkeydown={(event) => {
-    if (event.key === 'Escape' && picking) picking = false;
-  }}
-/>
-
-<aside class="panel" aria-label="Artifacts">
+<aside class="panel" aria-label={heading}>
   <header>
-    <button class="picker" aria-haspopup="listbox" aria-expanded={picking} onclick={() => (picking = !picking)} disabled={list.length < 2 && !!artifact}>
-      {#if artifact}
-        <ArtifactIcon type={artifact.type} size={16} />
-        <span class="title">{artifact.title}</span>
-        <span class="kind">{TYPE_LABEL[artifact.type]}</span>
-      {:else}
-        <span class="title">Artifacts</span>
-      {/if}
-      {#if list.length > 1}
-        <span class="count">{list.length}</span>
-        <svg class="caret" width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M1.5 3 5 7.5 8.5 3z" /></svg>
-      {/if}
-    </button>
+    {#if showing === 'overview'}
+      <h2 class="heading">{heading}{#if total}<span class="count">{total}</span>{/if}</h2>
+    {:else}
+      <button class="back" title={`Back to all of this chat's ${heading.toLowerCase()}`} onclick={() => artifacts.showOverview(chatId)}>
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="2" width="5" height="5" rx="1" /><rect x="9" y="2" width="5" height="5" rx="1" /><rect x="2" y="9" width="5" height="5" rx="1" /><rect x="9" y="9" width="5" height="5" rx="1" />
+        </svg>
+        All<span class="count">{total}</span>
+      </button>
+      <span class="current">
+        {#if showing === 'diagram' && diagram}
+          <span class="title">{diagramLabel(diagram)}</span>
+          <span class="kind">{diagram.title ? diagram.kind : 'In a reply'}</span>
+        {:else if artifact}
+          <ArtifactIcon type={artifact.type} size={16} />
+          <span class="title">{artifact.title}</span>
+          <span class="kind">{TYPE_LABEL[artifact.type]}</span>
+        {/if}
+      </span>
+    {/if}
     <button class="icon-btn" aria-label="Close the artifacts and show the chats" title="Show the chats instead" onclick={() => artifacts.closePanel()}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
         <path d="M4 4l8 8M12 4l-8 8" />
@@ -46,29 +67,26 @@
     </button>
   </header>
 
-  {#if picking}
-    <ul class="list" role="listbox" aria-label="This chat's artifacts">
-      {#each list as a (a.id)}
-        <li>
-          <button role="option" aria-selected={a.id === artifact?.id} class:on={a.id === artifact?.id} onclick={() => pick(a.id)}>
-            <ArtifactIcon type={a.type} size={16} />
-            <span class="title">{a.title}</span>
-            <span class="kind">{TYPE_LABEL[a.type]}{a.versions.length > 1 ? ` · v${a.versions.at(-1)?.n}` : ''}</span>
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-
-  {#if artifact}
+  {#if showing === 'overview'}
+    <ArtifactGallery {list} {diagrams} {chatId} />
+  {:else if showing === 'diagram' && diagram}
+    <div class="bar">
+      <span class="about" title={diagram.ts ? fullDate(diagram.ts) : undefined}>
+        Drawn in a reply{diagram.ts ? `, ${when(diagram.ts)}` : ''}{diagram.model ? ` · ${modelName(diagram.model)}` : ''}
+      </span>
+      <button class="btn ghost" title="Scroll the chat to this diagram" onclick={toChat}>Show in chat</button>
+    </div>
+    <div class="drawing">
+      <!-- The same diagram as in the chat, with its tools: click to zoom, Code, Copy image, PNG and SVG. -->
+      {#key diagram.source}<Diagram source={diagram.source} />{/key}
+    </div>
+  {:else if artifact}
     <!-- The version picked is kept with the artifact being shown; none means the latest, which follows the agent's changes. -->
     <ArtifactToolbar
       {artifact}
       bind:version={() => artifacts.current?.version ?? null, (v) => artifacts.current && (artifacts.current.version = v)}
     />
     <ArtifactView {artifact} version={artifacts.current?.version ?? null} mode={artifacts.mode} />
-  {:else}
-    <p class="none">This chat has no artifacts yet. Ask the agent for a page, a document or a diagram to keep.</p>
   {/if}
 </aside>
 
@@ -85,40 +103,54 @@
   header {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-height: 50px;
-    padding: 6px 8px 6px 10px;
+    padding: 6px 8px 6px 12px;
     padding-top: calc(6px + env(safe-area-inset-top));
     border-bottom: 1px solid var(--border);
     background: var(--surface);
   }
 
-  .picker {
+  .heading {
     display: flex;
+    flex: 1;
     align-items: center;
     gap: 8px;
-    flex: 1;
     min-width: 0;
-    height: 36px;
-    padding: 0 10px;
-    border: 1px solid transparent;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 800;
+  }
+
+  .back {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 8px;
+    border: 1px solid var(--border);
     border-radius: 8px;
     background: none;
     color: inherit;
-    text-align: left;
+    font-size: 13px;
+    font-weight: 600;
   }
 
-  .picker:not(:disabled):hover {
-    border-color: var(--border);
+  .back:hover {
     background: var(--hover);
   }
 
-  .picker:disabled {
-    cursor: default;
+  .current {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
   }
 
   .title {
-    flex: 1;
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     font-weight: 800;
@@ -142,48 +174,29 @@
     line-height: 17px;
   }
 
-  .caret {
-    flex: none;
-    color: var(--muted);
-  }
-
-  .list {
-    display: grid;
-    max-height: 40%;
-    margin: 0;
-    padding: 4px;
-    overflow-y: auto;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
-    list-style: none;
-  }
-
-  .list button {
+  .bar {
     display: flex;
     align-items: center;
     gap: 8px;
-    width: 100%;
-    height: 34px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: inherit;
-    text-align: left;
+    padding: 6px 10px 6px 14px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
   }
 
-  .list button:hover,
-  .list button.on {
-    background: var(--hover);
-  }
-
-  .list .title {
-    font-weight: 600;
-  }
-
-  .none {
-    margin: 0;
-    padding: 20px;
+  .about {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
     color: var(--muted);
+    font-size: 12.5px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .drawing {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 16px;
   }
 </style>

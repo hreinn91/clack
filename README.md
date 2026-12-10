@@ -17,7 +17,7 @@ from your browser, phone or desktop app while the agents run on your server.
 - Write messages with Markdown formatted as you type, the signs showing only on the line you are editing; make the message box as tall as you like. [The interface](docs/interface.md)
 - Set several chats going and see which are working, which need you and which have a reply to read. [The Active list](docs/chats.md#the-active-list)
 - Keep Markdown notes and a library of reusable prompts you can edit in any chat. [Notes and prompt library](docs/notes.md)
-- Get pages, small apps, documents and diagrams as artifacts beside the chat, with every version kept. [Artifacts](docs/artifacts.md)
+- Get pages, small apps, documents and diagrams as artifacts beside the chat, with every version kept, and see a chat's artifacts and the diagrams and charts in its replies at a glance, as cards. [Artifacts](docs/artifacts.md)
 - Zoom into Mermaid diagrams in replies and save them as PNG or SVG. [Diagrams](docs/diagrams.md)
 - Check usage limits, see whether a chat's prompt cache is still warm, inspect available tools and review the activity log. [Usage and tools](docs/usage-and-tools.md)
 - See how you use the agents over time: tokens, cost, models, projects, tools and your busiest hours. [Stats](docs/stats.md)

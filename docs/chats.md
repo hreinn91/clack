@@ -329,7 +329,7 @@ summary opens, shortly after tool activity, when a reply ends and every 20 secon
 while the chat stays open. It disables external diff tools and filesystem monitors
 for these checks.
 
-Choose **Edit working copy** to edit text directly or choose **Revert change** beside a block. Choose **View Git diff** for the snapshot.
+Choose **Edit working copy** to edit text directly, or the **↩** at the left of a change to revert just that change. Choose **View Git diff** for the snapshot.
 
 The snapshot shows removed and added lines with their old and new line numbers and the
 theme’s code colours. The review opens on the changed lines. Choose **Side by side** to align the two versions.

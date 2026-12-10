@@ -1,6 +1,9 @@
-import { Compartment, EditorState, Prec, Transaction, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, Prec, RangeSet, Transaction, type Extension } from '@codemirror/state';
 import {
   EditorView,
+  GutterMarker,
+  gutter,
+  type BlockInfo,
   crosshairCursor,
   drawSelection,
   dropCursor,
@@ -16,7 +19,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
 import { languages } from '@codemirror/language-data';
-import { getChunks, getOriginalDoc, unifiedMergeView } from '@codemirror/merge';
+import { getChunks, getOriginalDoc, unifiedMergeView, type Chunk } from '@codemirror/merge';
 import { tags } from '@lezer/highlight';
 import { continueMarkdownList, markdownLivePreview } from './markdownEditor';
 
@@ -85,6 +88,9 @@ const look = EditorView.theme({
   '.cm-deletedChunk .cm-deletedText': { backgroundColor: tint('var(--danger)', 25) },
   '.cm-chunkButtons button': { font: '600 12px var(--font)', padding: '1px 8px', marginLeft: '4px', borderRadius: '4px', border: '1px solid var(--border-strong)', backgroundColor: 'var(--surface)', color: 'var(--text)', cursor: 'pointer' },
   '.cm-chunkButtons button:hover': { backgroundColor: 'var(--hover)' },
+  '.cm-revertGutter .cm-gutterElement': { padding: '0 1px 0 4px' },
+  '.cm-revert': { display: 'block', width: '20px', padding: '0', border: '0', borderRadius: '4px', background: 'none', color: 'var(--muted)', font: '14px/inherit var(--font)', cursor: 'pointer' },
+  '.cm-revert:hover, .cm-revert:focus-visible': { backgroundColor: 'var(--hover)', color: 'var(--text)' },
 });
 
 /** A Markdown file shown formatted reads like text: the page's own font, wrapped, without line numbers. */
@@ -236,39 +242,71 @@ export function compareWith(original: string | null): Extension {
   return unifiedMergeView({ original, mergeControls: button, gutter: true, highlightChanges: true, syntaxHighlightDeletions: true });
 }
 
-/** An editable Git comparison. Revert only this chunk, as one undoable editor transaction. */
-export function compareGit(original: string): Extension {
-  return unifiedMergeView({
-    original,
-    mergeControls(type) {
-      if (type === 'accept') return document.createElement('span');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = 'Revert change';
-      button.title = 'Restore this block in the working file';
-      button.onmousedown = event => event.preventDefault();
-      button.onclick = () => {
-        const host = button.closest<HTMLElement>('.cm-editor');
-        const view = host && EditorView.findFromDOM(host);
-        const widget = button.closest('.cm-deletedChunk');
-        if (!view || !widget || view.state.readOnly) return;
-        const pos = view.posAtDOM(widget);
-        const chunk = getChunks(view.state)?.chunks.find(chunk => chunk.fromB === pos);
-        if (!chunk) return;
-        const base = getOriginalDoc(view.state);
-        // Insert Text slices so multiline changes keep the editor’s line endings, including at EOF.
-        view.dispatch({
-          changes: chunk.changes.map(part => ({
-            from: chunk.fromB + part.fromB, to: chunk.fromB + part.toB,
-            insert: base.slice(chunk.fromA + part.fromA, chunk.fromA + part.toA),
-          })),
-          userEvent: 'revert',
-        });
-        view.focus();
-      };
-      return button;
-    },
+/** Puts one change back as the last commit has it, as a single step Undo can take back. */
+function revertChunk(view: EditorView, chunk: Chunk): void {
+  const base = getOriginalDoc(view.state);
+  // Insert Text slices so multiline changes keep the editor’s line endings, including at EOF.
+  view.dispatch({
+    changes: chunk.changes.map(part => ({
+      from: chunk.fromB + part.fromB, to: chunk.fromB + part.toB,
+      insert: base.slice(chunk.fromA + part.fromA, chunk.fromA + part.toA),
+    })),
+    userEvent: 'revert',
   });
+  view.focus();
+}
+
+/** The ↩ at the left of each change, which puts it back as the last commit has it. */
+const revertMarker = new (class extends GutterMarker {
+  toDOM() {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'cm-revert';
+    // The text form of the arrow, in the theme's colours, rather than the emoji's blue box.
+    button.textContent = '\u21A9\uFE0E';
+    button.title = 'Revert this change: put back what the last commit has here';
+    button.setAttribute('aria-label', 'Revert this change');
+    return button;
+  }
+})();
+
+/** The change a gutter row belongs to: one starting in that line, or the removed lines just before it. */
+function chunkAt(view: EditorView, line: BlockInfo): Chunk | undefined {
+  return getChunks(view.state)?.chunks.find(chunk => chunk.fromB >= line.from && chunk.fromB <= line.to);
+}
+
+/**
+ * A column left of the line numbers with a ↩ for each change: beside the
+ * lines it removed, or on its first line when it only added some.
+ */
+const revertGutter = Prec.high(gutter({
+  class: 'cm-revertGutter',
+  markers: view => {
+    if (view.state.readOnly) return RangeSet.empty;
+    const chunks = getChunks(view.state)?.chunks ?? [];
+    return RangeSet.of(chunks.filter(chunk => chunk.fromA >= chunk.toA).map(chunk => revertMarker.range(view.state.doc.lineAt(chunk.fromB).from)), true);
+  },
+  // The removed lines are drawn as a block above the change: its ↩ goes beside them.
+  widgetMarker: (view, _widget, block) => {
+    if (view.state.readOnly) return null;
+    const chunk = getChunks(view.state)?.chunks.find(chunk => chunk.fromB === block.from);
+    return chunk && chunk.fromA < chunk.toA ? revertMarker : null;
+  },
+  initialSpacer: () => revertMarker,
+  domEventHandlers: {
+    mousedown(view, line, event) {
+      if (!(event.target as Element | null)?.closest?.('.cm-revert')) return false;
+      event.preventDefault();
+      const chunk = chunkAt(view, line);
+      if (chunk && !view.state.readOnly) revertChunk(view, chunk);
+      return true;
+    },
+  },
+}));
+
+/** An editable Git comparison, each change with a ↩ at its left to revert only that change. */
+export function compareGit(original: string): Extension {
+  return [unifiedMergeView({ original, mergeControls: false }), revertGutter];
 }
 
 /** Replaces the whole text (the file was read again from disk), keeping the cursor and the scroll where they can be. */
