@@ -6,10 +6,12 @@
   import { app } from '../lib/state.svelte';
   import ChangedFileRow from './ChangedFileRow.svelte';
 
-  const summary = $derived(app.meta?.gitChanges);
+  const status = $derived(app.changesScope === app.focus ? app.changesStatus : null);
+  const repoSummary = $derived(app.meta?.gitChanges);
+  const summary = $derived(app.focus === null || !repoSummary?.files ? repoSummary : status);
+  const waiting = $derived(!!repoSummary && !summary);
   const dirty = $derived((summary?.files ?? 0) > 0);
   const open = $derived(app.changesView === 'summary');
-  const status = $derived(app.changesStatus);
   const totals = $derived(status ?? summary);
   let chip = $state<HTMLButtonElement>();
   let card = $state<HTMLElement>();
@@ -96,7 +98,7 @@
 <svelte:window onpointerdown={dismissOutside} onfocusin={dismissOutside}
   onresize={() => { if (open) position(); }} onkeydown={escape} />
 
-{#if summary}
+{#if repoSummary}
   <button
     class="chip"
     class:dirty
@@ -105,16 +107,17 @@
     aria-haspopup={dirty || open ? 'dialog' : undefined}
     aria-expanded={dirty || open ? open : undefined}
     aria-controls={open ? 'changes-summary' : undefined}
-    aria-label={label}
+    aria-label={waiting ? 'Changes in focused folder' : label}
     title={label}
-    disabled={!dirty && !open}
+    disabled={!dirty && !waiting && !open}
     onclick={toggle}
   >
     <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="8" cy="8" r="2.5" />
       <path d="M1.5 8h4M10.5 8h4" />
     </svg>
-    {#if dirty}
+    {#if waiting}<span>Changes{app.changesLoading ? '…' : ''}</span>
+    {:else if dirty && summary}
       <span>Changes</span>
       <strong>{summary.files}</strong>
       {#if summary.added}<span class="plus">+{summary.added}</span>{/if}
@@ -179,7 +182,7 @@
         {/each}
       </ul>
     {:else if !status || !status.files}
-      <p class="notice" role="status">{app.changesLoading ? 'Reading changes…' : status ? 'Working tree is clean.' : 'Git repository unavailable.'}</p>
+      <p class="notice" role="status">{app.changesLoading ? 'Reading changes…' : status ? (app.focus === null ? 'Working tree is clean.' : 'No changes in the focused folder.') : 'Git repository unavailable.'}</p>
     {/if}
     {#if !app.changesError && (app.changesLoading || status?.files)}
       <footer>

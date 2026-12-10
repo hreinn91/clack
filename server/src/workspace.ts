@@ -5,7 +5,7 @@ import type { GitDiff, WorkspaceEntry, WorkspaceFile, WorkspaceGit, WorkspaceLis
 import { config } from './config.ts';
 import { FileError, IMAGE_TYPES, imageAt, listChatFiles } from './files.ts';
 import { gitBranch, gitRepo, insideDir, isFolder, listRoots, rootOf } from './folders.ts';
-import { gitCheckIgnored, gitFileDiff, gitStatus } from './git.ts';
+import { gitCheckIgnored, gitFileDiff, gitReviewBase, gitStatus } from './git.ts';
 
 // Edit mode: the files in Clack's folders, to browse, read and change. Only
 // data/sessions and the folders added from this computer are reachable, and a
@@ -173,7 +173,7 @@ export async function readWorkspaceFile(path: unknown): Promise<WorkspaceFile> {
     file.readOnly = 'This file is too large to edit here; its start is shown.';
   } else {
     try {
-      file.text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      file.text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
     } catch {
       // Saved again as UTF-8 it would change: shown, not edited.
       file.text = new TextDecoder().decode(bytes);
@@ -339,13 +339,13 @@ export async function searchFiles(path: unknown, query: unknown, options: { case
 }
 
 /** The uncommitted changes in the git repository a folder is in, or null when it is in none. */
-export async function workspaceGit(path: unknown): Promise<WorkspaceGit | null> {
+export async function workspaceGit(path: unknown, focus?: unknown): Promise<WorkspaceGit | null> {
   const { target } = await existing(path);
   const repo = gitRepo(target);
   if (!repo) return null;
-  const status = await gitStatus(repo.root);
+  const status = await gitStatus(repo.root, typeof focus === 'string' && isAbsolute(focus) ? focus : undefined);
   if (!status) return null;
-  return { repo: repo.root, branch: gitBranch(repo.root), changes: status.changes };
+  return { repo: repo.root, branch: gitBranch(repo.root), changes: status.changes, truncated: status.truncated, ahead: status.ahead, behind: status.behind };
 }
 
 /** One file's changes in its repository, for the diff view. */
@@ -354,4 +354,19 @@ export async function workspaceDiff(repo: unknown, change: { path: unknown; from
   const found = gitRepo(target);
   if (!found || found.root !== target) throw new FileError(400, 'That is not the top of a git repository.');
   return gitFileDiff(target, change, whole);
+}
+
+
+/** The original side of an editable comparison. Only regular checkout files are edited in review. */
+export async function workspaceReviewBase(repo: unknown, path: unknown, area: unknown, from?: unknown): Promise<{ original: string | null }> {
+  const { target, real } = await existing(repo);
+  if (gitRepo(target)?.root !== target) throw new FileError(400, 'Choose a repository.');
+  function relativeFile(name: unknown): name is string {
+    return typeof name === 'string' && !name.includes('\0') && name.split('/').every(part => !!part && part !== '.' && part !== '..');
+  }
+  if (!relativeFile(path) || (from !== undefined && !relativeFile(from))) throw new FileError(400, 'Invalid file path.');
+  if (area !== 'staged' && area !== 'unstaged' && area !== 'untracked' && area !== 'conflict') throw new FileError(400, 'Unknown change area.');
+  const at = join(real, path);
+  if (await realpath(at).catch(() => null) !== at || !(await lstat(at)).isFile()) return { original: null };
+  return { original: await gitReviewBase(real, path, area, from) };
 }

@@ -4,9 +4,11 @@
   import { fileSize } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import { baseName, editHref, isMarkdown, parentOf, workspace, type Tab } from '../lib/workspace.svelte';
+  import { editChanges as review } from '../lib/editChanges.svelte';
   import ActionMenu from './ActionMenu.svelte';
   import CodeField, { forget } from './CodeField.svelte';
   import FileDiff from './FileDiff.svelte';
+  import ReviewFile from './ReviewFile.svelte';
   import SidebarToggle from './SidebarToggle.svelte';
 
   // Edit mode's main view: the open files as tabs under a header like the
@@ -27,10 +29,24 @@
   /** For a moment after the file was read again from disk. */
   let reloaded = $state(false);
 
+  const reviewing = $derived(!!review.location);
+  const position = $derived(review.selected ? review.entries.indexOf(review.selected) : -1);
+  $effect(() => {
+    if (!reviewing) return;
+    void review.sourcesKey;
+    const focus = review.focus;
+    return untrack(() => review.watch(review.sources, focus));
+  });
+
+  function step(index: number) {
+    const entry = review.entries[index];
+    if (entry) review.pick(entry.repo, entry.file);
+  }
+
   // The address says which file to show.
   $effect(() => {
     const route = app.route;
-    if (route.name !== 'edit') return;
+    if (route.name !== 'edit' || route.changes) return;
     const { path, line } = route;
     untrack(() => {
       workspace.show(path, line);
@@ -137,7 +153,16 @@
     </svg>
   </button>
   <SidebarToggle />
-  {#if tab}
+  {#if reviewing}
+    <h1>Changes</h1>
+    {#if review.selected}
+      {@const entry = review.selected}
+      <p class="where" title={entry.repo}><bdi>{workspace.shown(entry.repo)}</bdi></p>
+      {#if entry.file.status !== 'deleted' && !entry.file.path.endsWith('/')}
+        <button class="head-btn" onclick={() => { workspace.view = 'tree'; app.search = ''; workspace.open(entry.repo + '/' + entry.file.path); }}>Open in Files</button>
+      {/if}
+    {/if}
+  {:else if tab}
     {@const shown = saveState(tab)}
     <svg class="file-icon" width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">
       <path d="M3.5 1.75h5.5l3.5 3.5v9h-9z" /><path d="M9 1.75v3.5h3.5" />
@@ -164,7 +189,7 @@
   {/if}
 </header>
 
-{#if workspace.tabs.length}
+{#if workspace.tabs.length && !reviewing}
   <div class="tabs" role="tablist" aria-label="Open files">
     {#each workspace.tabs as other (other.id)}
       {@const active = other.id === tab?.id}
@@ -193,7 +218,19 @@
 {/if}
 
 <div class="body">
-  {#if !tab}
+  {#if reviewing}
+    {#if review.selected}
+      {@const entry = review.selected}
+      {#key JSON.stringify([entry.repo, entry.file.path, entry.file.area])}
+        <ReviewFile repo={entry.repo} change={entry.file}
+          place={position >= 0 ? `${position + 1} of ${review.entries.length}` : ''}
+          onprev={position > 0 ? () => step(position - 1) : undefined}
+          onnext={position + 1 < review.entries.length ? () => step(position + 1) : undefined} />
+      {/key}
+    {:else}
+      <div class="empty" role="status"><p>{review.message}</p></div>
+    {/if}
+  {:else if !tab}
     <div class="empty">
       <svg width="40" height="40" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round" aria-hidden="true">
         <path d="M3.5 1.75h5.5l3.5 3.5v9h-9z" /><path d="M9 1.75v3.5h3.5" />
@@ -263,7 +300,7 @@
   {/if}
 </div>
 
-{#if tab && file?.kind === 'text'}
+{#if !reviewing && tab && file?.kind === 'text'}
   <footer class="status">
     <span>Ln {cursor.line}, Col {cursor.column}</span>
     <span>{file.eol === 'crlf' ? 'CRLF' : 'LF'}</span>

@@ -25,6 +25,7 @@
     tab,
     formatted,
     compare,
+    git = false,
     oncursor,
   }: {
     tab: Tab;
@@ -32,6 +33,7 @@
     formatted: boolean;
     /** What is on disk, to compare the text with; null when not comparing. */
     compare: string | null;
+    git?: boolean;
     oncursor: (line: number, column: number) => void;
   } = $props();
 
@@ -142,7 +144,11 @@
   $effect(() => {
     const original = compare;
     const live = view;
-    if (lib && live && shown?.id === tab.id) live.dispatch({ effects: lib.slots.compare.reconfigure(lib.compareWith(original)) });
+    if (!lib || !live || shown?.id !== tab.id) return;
+    // Uninstall the previous baseline, including one cached in this tab’s EditorState.
+    // CodeMirror keeps existing state fields when reconfiguring an installed extension.
+    live.dispatch({ effects: lib.slots.compare.reconfigure([]) });
+    if (original !== null) live.dispatch({ effects: lib.slots.compare.reconfigure(git ? lib.compareGit(original) : lib.compareWith(original)) });
   });
 
   $effect(() => {

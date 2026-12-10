@@ -2,7 +2,10 @@
   import { fuzzyMatch, highlight } from '../lib/fuzzy';
   import { copyText } from '../lib/clipboard';
   import { app } from '../lib/state.svelte';
-  import { baseName, parentOf, workspace } from '../lib/workspace.svelte';
+  import ChangeTree from './ChangeTree.svelte';
+  import { changesHref } from '../lib/gitChanges';
+  import { editChanges as review } from '../lib/editChanges.svelte';
+  import { baseName, editHref, parentOf, workspace } from '../lib/workspace.svelte';
   import ActionMenu from './ActionMenu.svelte';
   import FileSearch from './FileSearch.svelte';
   import FileTreeDir from './FileTreeDir.svelte';
@@ -23,8 +26,19 @@
 
   async function refresh() {
     refreshing = true;
-    await workspace.refresh();
+    if (review.location) {
+      await app.loadFolders();
+      review.refresh?.();
+    } else await workspace.refresh();
     refreshing = false;
+  }
+
+  function switchView(view: 'tree' | 'search') {
+    workspace.view = view;
+    if (review.location) {
+      app.search = '';
+      location.hash = workspace.active ? editHref(workspace.active) : '#/edit';
+    }
   }
 
   // ---- focus mode: only the focused folder (app.focus) and what is inside it ----
@@ -41,7 +55,7 @@
 
   // ---- finding a file by name (the sidebar's search field) ----
   const query = $derived(app.search.trim());
-  const searching = $derived(!!query);
+  const searching = $derived(!!query && !review.location);
   let files = $state.raw<string[]>([]);
   let loadingFiles = $state(false);
   $effect(() => {
@@ -78,7 +92,7 @@
   }
 
   $effect(() => {
-    if (query) return search.connect(() => found.length, index => choose(found[index]!.path));
+    if (searching) return search.connect(() => found.length, index => choose(found[index]!.path));
   });
 
   function rootActions(path: string, sessions: boolean) {
@@ -93,19 +107,27 @@
 </script>
 
 <div class="views" role="tablist" aria-label="Edit mode">
-  <button role="tab" aria-selected={workspace.view === 'tree'} onclick={() => (workspace.view = 'tree')}>
+  <button role="tab" aria-selected={!review.location && workspace.view === 'tree'} onclick={() => switchView('tree')}>
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
       <path d="M3.5 1.75h5.5l3.5 3.5v9h-9z" /><path d="M9 1.75v3.5h3.5" />
     </svg>
     Files
   </button>
-  <button role="tab" aria-selected={workspace.view === 'search'} title="Look for text in the files (⌘⇧F)" onclick={() => (workspace.view = 'search')}>
+  <button role="tab" aria-selected={!review.location && workspace.view === 'search'} title="Look for text in the files (⌘⇧F)" onclick={() => switchView('search')}>
     <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
       <circle cx="9" cy="9" r="5.5" /><path d="M13.2 13.2 17 17" />
     </svg>
     Search
   </button>
-  <button class="refresh" aria-label="Look again for changes on disk" title="Look again for changes on disk" disabled={refreshing} onclick={() => void refresh()}>
+  <button role="tab" aria-selected={!!review.location} title="Review uncommitted changes" onclick={() => {
+    if (!review.location) { app.search = ''; location.hash = changesHref(); }
+  }}>
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+      <path d="M2 5h6M5 2v6m4 3h5"/>
+    </svg>
+    Changes
+  </button>
+  <button class="refresh" aria-label="Look again for changes on disk" title="Look again for changes on disk" disabled={refreshing || (!!review.location && review.loading)} onclick={() => void refresh()}>
     <svg class:spin={refreshing} width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" />
     </svg>
@@ -119,7 +141,9 @@
   </p>
 {/if}
 
-{#if query}
+{#if review.location}
+  <ChangeTree />
+{:else if query}
   <ul class="found" id="sidebar-matches" role="listbox" aria-label="Files whose names match">
     {#each found as match, index (match.path)}
       {@const shown = workspace.shown(match.path)}
@@ -243,20 +267,25 @@
     color: var(--chrome-strong);
   }
 
+  @container (max-width: 250px) {
+    .views button[role='tab'] svg { display: none; }
+  }
+
   .views {
+    container-type: inline-size;
     display: flex;
     align-items: center;
     gap: 2px;
     margin: 0 4px 6px;
   }
 
-  /* Files | Search: plain tabs, the picked one underlined in the theme's highlight. */
+  /* Files, Search and Changes: plain tabs, the picked one underlined in the theme's highlight. */
   .views button[role='tab'] {
     display: inline-flex;
     align-items: center;
     gap: 5px;
     height: 26px;
-    padding: 0 8px;
+    padding: 0 5px;
     border: 0;
     border-radius: 0;
     background: none;

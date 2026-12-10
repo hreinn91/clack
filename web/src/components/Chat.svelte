@@ -40,7 +40,7 @@
     planOpen = false;
   });
 
-  $effect(() => { if (!latest || app.changesOpen) planOpen = false; });
+  $effect(() => { if (!latest) planOpen = false; });
 
   let scroller = $state<HTMLElement>();
   let thread = $state<HTMLElement>();

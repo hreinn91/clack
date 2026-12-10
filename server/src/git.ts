@@ -17,15 +17,57 @@ const MAX_COUNTED_BYTES = 1024 * 1024;
 
 const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-c', 'diff.external=', '-c', 'core.quotePath=false'];
 
-function git(root: string, args: string[]): Promise<string> {
+function gitBytes(root: string, args: string[]): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     execFile(
       'git',
       [...SAFE, '-C', root, ...args],
-      { timeout: 10_000, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } },
+      { encoding: 'buffer', timeout: 10_000, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0' } },
       (err, stdout) => (err ? reject(err) : resolve(stdout)),
     );
   });
+}
+
+async function git(root: string, args: string[]): Promise<string> {
+  return (await gitBytes(root, args)).toString('utf8');
+}
+
+/** The text before the working-copy edits. Null means a text comparison is unavailable. */
+export async function gitReviewBase(repo: string, path: string, area: GitChange['area'], from?: string): Promise<string | null> {
+  // Git filters and encodings can give the checkout a different representation than the stored blob.
+  const attrs = (await git(repo, ['check-attr', '-z', 'filter', 'working-tree-encoding', 'ident', '--', path])).split('\0');
+  if (attrs.some((value, i) => i % 3 === 2 && value !== 'unspecified' && value !== 'unset')) return null;
+  let oid: string;
+  if (area === 'staged') {
+    try {
+      await git(repo, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+    } catch (error) {
+      if ((error as { code?: number }).code === 1) return ''; // First commit.
+      throw error;
+    }
+    const row = await git(repo, ['--literal-pathspecs', 'ls-tree', '-z', 'HEAD', '--', from ?? path]);
+    if (!row) return ''; // A staged addition.
+    const match = /^100(?:644|755) blob ([a-f0-9]+)\t/.exec(row);
+    if (!match) return null;
+    oid = match[1]!;
+  } else {
+    const rows = (await git(repo, ['--literal-pathspecs', 'ls-files', '--stage', '-z', '--', path])).split('\0');
+    // For conflicts the local side is stage 2. A missing side represents an added file.
+    const stage = area === 'conflict' ? '2' : '0';
+    const row = rows.find(row => row.split('\t', 1)[0]?.endsWith(' ' + stage));
+    if (!row) return '';
+    const match = /^100(?:644|755) ([a-f0-9]+) /.exec(row);
+    if (!match) return null;
+    oid = match[1]!;
+  }
+  if (Number(await git(repo, ['cat-file', '-s', oid])) > 4 * 1024 * 1024) return null;
+  const bytes = await gitBytes(repo, ['cat-file', 'blob', oid]);
+  if (bytes.includes(0)) return null;
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
 }
 
 const STATUS: Record<string, GitChange['status']> = {
@@ -75,7 +117,7 @@ async function countLines(path: string): Promise<{ added?: number; binary?: bool
 }
 
 /** The uncommitted changes in the repository a folder is in, or null when it is in none under data/sessions. */
-export async function gitStatus(cwd: string): Promise<GitStatus | null> {
+export async function gitStatus(cwd: string, focus?: string): Promise<GitStatus | null> {
   const repo = gitRepo(cwd);
   if (!repo) return null;
   const root = repo.root;
@@ -94,7 +136,7 @@ export async function gitStatus(cwd: string): Promise<GitStatus | null> {
   const stagedCounts = numstat(stagedOut);
 
   const status: GitStatus = { root: folderLabel(root), changes: [], truncated: false, files: 0, untracked: 0, added: 0, deleted: 0, checkedAt: 0 };
-  const changes: GitChange[] = [];
+  let changes: GitChange[] = [];
   const entries = statusOut.split('\0');
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]!;
@@ -134,6 +176,8 @@ export async function gitStatus(cwd: string): Promise<GitStatus | null> {
     }
   }
 
+  // Scope before counting and truncating so a busy sibling cannot crowd out focused files.
+  if (focus !== undefined) changes = changes.filter(change => insideDir(join(root, change.path), focus));
   // New files have no diff to count: their lines are counted from the files themselves.
   await Promise.all(
     changes

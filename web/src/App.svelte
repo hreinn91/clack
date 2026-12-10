@@ -1,13 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Chat from './components/Chat.svelte';
-  import ChangesPane from './components/ChangesPane.svelte';
   import FilesPane from './components/FilesPane.svelte';
   import { chatFiles } from './lib/chatFiles.svelte';
   import ChatDialogs from './components/ChatDialogs.svelte';
   import Editor from './components/Editor.svelte';
   import WorkspaceDialogs from './components/WorkspaceDialogs.svelte';
-  import { workspace } from './lib/workspace.svelte';
+  import { editHref, workspace } from './lib/workspace.svelte';
   import Data from './components/Data.svelte';
   import Debug from './components/Debug.svelte';
   import Devices from './components/Devices.svelte';
@@ -36,7 +35,6 @@
   let panel = $state<HTMLElement>();
   const STEP = 16;
 
-  let drawerOpen = $state(false);
   let dragging = $state(false);
   let windowWidth = $state(window.innerWidth);
   const phoneQuery = matchMedia('(max-width: 820px)');
@@ -50,16 +48,15 @@
    */
   const panelShown = $derived(artifacts.panelOpen && app.route.name === 'session');
 
-  const watchingChanges = $derived(app.changesView !== 'closed');
   const gitCheckedAt = $derived(app.meta?.gitChanges?.checkedAt);
   $effect(() => {
-    if (!watchingChanges) return;
+    if (app.changesView === 'closed' && (app.focus === null || !app.meta?.gitChanges?.files)) return;
     gitCheckedAt;
     void app.refreshChanges();
   });
 
-  /** The changes review or the Files view covers the chat (and the sidebar beside it). */
-  const covered = $derived(app.changesOpen || chatFiles.open);
+  /** The chat Files view covers the chat (and the sidebar beside it). */
+  const covered = $derived(chatFiles.open);
 
   // A link to a file: the Files view opens on it once its chat has opened.
   $effect(() => {
@@ -160,8 +157,7 @@
     // The same keys a chat app uses for these.
     if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && key === 'd') {
       event.preventDefault();
-      if (app.changesOpen) app.changesListHidden = !app.changesListHidden;
-      else if (chatFiles.open) chatFiles.listHidden = !chatFiles.listHidden;
+      if (chatFiles.open) chatFiles.listHidden = !chatFiles.listHidden;
       else if (panelShown) showChats();
       else app.toggleSidebar();
     } else if (key === 'k' && !event.shiftKey && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
@@ -180,7 +176,7 @@
       event.preventDefault();
       workspace.view = 'search';
       app.search = '';
-      if (app.route.name !== 'edit') location.hash = '#/edit';
+      if (app.route.name !== 'edit' || app.route.changes) location.hash = workspace.active ? editHref(workspace.active) : '#/edit';
       if (app.sidebarHidden) app.toggleSidebar(false);
     } else if (key === 's' && !event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey) && app.route.name === 'edit') {
       // Saving happens by itself; this saves now, wherever the keyboard is in Edit mode.
@@ -193,10 +189,10 @@
 
   // Picking a chat or a file on a phone should reveal it, not leave the drawer covering it.
   $effect(() => {
-    app.route;
+    const route = app.route;
     app.fileLoading;
     app.terminalId;
-    drawerOpen = false;
+    app.drawerOpen = phone && route.name === 'edit' && !!route.changes && !route.changes.file;
   });
 </script>
 
@@ -215,7 +211,7 @@
     style:--side-width={`${panelShown && !phone ? artifacts.panelWidth(windowWidth) : app.sidebarHidden ? 0 : app.sidebarWidth}px`}
   >
     <!-- On a wide screen the rail and sidebar are columns of the shell; on a phone they slide in together. -->
-    <div class="drawer" class:open={drawerOpen}>
+    <div class="drawer" class:open={app.drawerOpen}>
       <!-- Folded, the rail is a slim strip at the edge, and comes out over the sidebar when pointed at. -->
       <div class="rail-slot"><Rail /></div>
       <div class="panel" class:away={covered} inert={covered} bind:this={panel}>
@@ -242,41 +238,40 @@
       ondblclick={() => (panelShown ? artifacts.resize(Math.round(windowWidth * 0.45)) : app.resizeSidebar(SIDEBAR.initial))}
       onkeydown={gripKey}
     ></div>
-    {#if drawerOpen}
-      <button class="backdrop" aria-label="Close menu" onclick={() => (drawerOpen = false)}></button>
+    {#if app.drawerOpen}
+      <button class="backdrop" aria-label="Close menu" onclick={() => (app.drawerOpen = false)}></button>
     {/if}
     <main class:away={covered} inert={covered}>
       {#if app.route.name === 'session'}
-        <Chat onmenu={() => (drawerOpen = true)} />
+        <Chat onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'debug'}
-        <Debug onmenu={() => (drawerOpen = true)} />
+        <Debug onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'data'}
-        <Data onmenu={() => (drawerOpen = true)} />
+        <Data onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'devices'}
-        <Devices onmenu={() => (drawerOpen = true)} />
+        <Devices onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'theme'}
-        <Theme onmenu={() => (drawerOpen = true)} />
+        <Theme onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'artifacts'}
-        <Artifacts onmenu={() => (drawerOpen = true)} />
+        <Artifacts onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'stats'}
-        <Stats onmenu={() => (drawerOpen = true)} />
+        <Stats onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'help'}
-        <Help onmenu={() => (drawerOpen = true)} />
+        <Help onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'notes'}
         {#key app.route.collection}
-          <Notes notes={libraries[app.route.collection]} path={app.route.path} onmenu={() => (drawerOpen = true)} />
+          <Notes notes={libraries[app.route.collection]} path={app.route.path} onmenu={() => (app.drawerOpen = true)} />
         {/key}
       {:else if app.route.name === 'usage'}
-        <Usage onmenu={() => (drawerOpen = true)} />
+        <Usage onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'tools'}
-        <Tools onmenu={() => (drawerOpen = true)} />
+        <Tools onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'edit'}
-        <Editor onmenu={() => (drawerOpen = true)} />
+        <Editor onmenu={() => (app.drawerOpen = true)} />
       {:else}
-        <NewChat onmenu={() => (drawerOpen = true)} />
+        <NewChat onmenu={() => (app.drawerOpen = true)} />
       {/if}
     </main>
-    {#if app.changesOpen}<ChangesPane />{/if}
     {#if chatFiles.open}<FilesPane />{/if}
     <!-- On a phone the artifacts cover the screen; the menu button and the panel's × bring the chat back. -->
     {#if panelShown && phone}<div class="sheet"><ArtifactPanel /></div>{/if}

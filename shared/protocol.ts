@@ -589,6 +589,9 @@ export type WorkspaceSearch = {
 
 /** The uncommitted changes in one git repository, for colouring the tree. */
 export type WorkspaceGit = {
+  truncated?: boolean;
+  ahead?: number;
+  behind?: number;
   repo: string;
   branch?: string;
   changes: GitChange[];

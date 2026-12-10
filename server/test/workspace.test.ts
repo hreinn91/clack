@@ -85,6 +85,30 @@ test('in a git repository, what git ignores is marked, and the repository is nam
   await refused(ws.workspaceDiff(join(repo, 'build'), { path: 'main.ts', area: 'unstaged' }, false), 400);
 });
 
+test('review compares the working copy with the index or HEAD and scopes status before listing files', async () => {
+  const repo = join(sessions, 'review');
+  const path = 'src/a[1].txt';
+  const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { stdio: 'pipe' });
+  put(join(repo, path), 'original\n');
+  git('init', '-q');
+  git('add', '.');
+  assert.deepEqual(await ws.workspaceReviewBase(repo, path, 'staged'), { original: '' });
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'start');
+  put(join(repo, path), 'staged\n');
+  git('add', '.');
+  put(join(repo, path), 'working\n');
+  put(join(repo, 'src-old', 'other.txt'));
+  assert.deepEqual(await ws.workspaceReviewBase(repo, path, 'unstaged'), { original: 'staged\n' });
+  assert.deepEqual(await ws.workspaceReviewBase(repo, path, 'staged'), { original: 'original\n' });
+  assert.deepEqual(await ws.workspaceReviewBase(repo, 'src-old/other.txt', 'untracked'), { original: '' });
+  const focused = await ws.workspaceGit(repo, join(repo, 'src'));
+  assert.deepEqual(focused?.changes.map(c => [c.path, c.area]), [[path, 'staged'], [path, 'unstaged']]);
+  assert.equal((await ws.workspaceGit(repo, elsewhere))?.changes.length, 0);
+  symlinkSync(join(repo, path), join(repo, 'link'));
+  assert.deepEqual(await ws.workspaceReviewBase(repo, 'link', 'untracked'), { original: null });
+  await refused(ws.workspaceReviewBase(repo, '../outside', 'unstaged'), 400);
+});
+
 test('nothing outside the roots can be reached, also not by way of a symlink', async () => {
   put(join(notAdded, 'secret.txt'), 'no');
   put(join(data, 'notes', 'note.md'), 'not a root');

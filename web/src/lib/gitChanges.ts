@@ -45,3 +45,14 @@ export function buildChangeTree(changes: GitChange[], query: string) {
   order(root);
   return { root, files };
 }
+
+/** A chat supplies its working folder to review its repository. Without a folder, show the workspace. */
+export type ChangesLocation = { folder?: string; file?: string; area?: string };
+
+export function changesHref({ folder, file, area }: ChangesLocation = {}): string {
+  const params = new URLSearchParams({ view: 'changes' });
+  if (folder) params.set('folder', folder);
+  if (file) params.set('file', file);
+  if (area) params.set('area', area);
+  return `#/edit?${params}`;
+}

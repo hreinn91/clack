@@ -202,7 +202,7 @@
         </li>
         <li>
           <strong>Files.</strong> Click a file mention or choose <strong>Open in Files</strong> on a tool call to read a file
-          alongside its folder tree. Changed files also have a diff tab. Type in the search field to find a
+          alongside its folder tree. Choose <strong>Changes</strong> beside Files and Search to see only changed files and review their diffs. Type in the search field to find a
           file. Click line numbers to pick lines (shift-click for more), then <strong>Mention</strong> them in your message or
           copy a <strong>Link</strong> to them.
         </li>

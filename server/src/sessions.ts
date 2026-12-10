@@ -845,8 +845,10 @@ export async function gitDiff(sessionId: string, change: { path: unknown; from?:
 }
 
 /** What is changed and not committed in a chat's git repository; null when it is not in one. */
-export async function gitDetail(sessionId: string): Promise<GitStatus | null> {
-  return (await openSession(sessionId)).gitDetail();
+export async function gitDetail(sessionId: string, focus?: string): Promise<GitStatus | null> {
+  const session = await openSession(sessionId);
+  // A device's folder focus must not replace the repository totals broadcast to other devices.
+  return focus === undefined ? session.gitDetail() : gitStatus(session.cwd, resolve(config.sessionsDir, focus));
 }
 
 /** Stops one piece of background work in a chat. */

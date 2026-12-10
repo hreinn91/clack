@@ -293,25 +293,27 @@ all its lines as added. Binary files show **binary**. With more than eight files
 at the top filters them, fuzzy like the sidebar's search. Select a file to open its diff,
 or choose **Review all changes**.
 
-The review groups changed files by folder in a collapsible tree on the left. If a file
+Both actions open **Edit mode → Changes** for the chat’s repository. Folder focus limits both the dropdown and the review to files inside the focused folder.
+The sidebar groups changed files by folder in a collapsible tree. If a file
 has both staged and unstaged edits, select **Staged** or **Not staged** to see the
 corresponding diff. Filter by path (including a renamed file’s old path) or use the
 previous and next arrows to step through the matching files in tree order. On a phone,
 **Review all changes** opens the tree first. Tap a file for its full-screen diff and
-**Changed files** to return to the tree.
+use the menu button to return to the tree.
 
-The sidebar also shows how many commits are ahead of or behind the upstream branch.
+The repository heading also shows how many commits are ahead of or behind the upstream branch.
 Use the refresh button to check again. Clack checks Git when the chat or the
 summary opens, shortly after tool activity, when a reply ends and every 20 seconds
 while the chat stays open. It disables external diff tools and filesystem monitors
 for these checks.
 
-The diff shows removed and added lines with their old and new line numbers and the
+In the working-copy editor, edit text directly or choose **Revert change** beside a block. Choose **View Git diff** for the snapshot.
+
+The snapshot shows removed and added lines with their old and new line numbers and the
 theme’s code colours. **Changes** shows a few lines around each edit. Click a gap or
 choose **Whole file** for more context. New files show every line as added. For files
 in conflict, the diff highlights Git’s conflict markers. Binary files and files over
-1 MB show a notice. **Back to chat** returns to the conversation with your draft
-and reading position preserved.
+1 MB show a notice. **Chat mode** in the sidebar returns to the conversation.
 
 ## Files
 
@@ -326,7 +328,7 @@ the file. The Files view shows the folder tree on the left and the selected file
   are shown as pictures. The copy button copies the whole text. Files over 1 MB show
   their first megabyte.
 - **Finding a file.** Type in **Find a file** above the tree: letters in order find a
-  file, as in the quick switcher, so `chpane` finds `ChangesPane.svelte`. Enter opens
+  file, as in the quick switcher, so `chpanel` finds `ChangesPanel.svelte`. Enter opens
   the best match. The button at the start of the view's bar hides the tree for more room
   (Cmd+Shift+D too); the changes review has the same button and its own filter.
 - **Changes.** Files with uncommitted changes are marked in the tree with the same

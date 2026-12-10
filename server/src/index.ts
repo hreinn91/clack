@@ -49,6 +49,7 @@ import {
   workspaceGit,
   workspaceImage,
   workspaceRoots,
+  workspaceReviewBase,
 } from './workspace.ts';
 import { MAX_BACKGROUND_BYTES } from '../../shared/themes.mts';
 import { deleteTheme, listThemes, saveBackground, saveTheme, updateTheme } from './themes.ts';
@@ -352,7 +353,8 @@ app.get('/api/sessions/:id/context', async (req, reply): Promise<ContextDetail |
 // What is changed and not committed in a chat's git repository, file by file.
 app.get('/api/sessions/:id/git', async (req, reply) => {
   try {
-    return { status: await gitDetail((req.params as { id: string }).id) };
+    const { focus } = req.query as { focus?: unknown };
+    return { status: await gitDetail((req.params as { id: string }).id, typeof focus === 'string' ? focus : undefined) };
   } catch (err) {
     return reply.code(400).send({ error: err instanceof Error ? err.message : 'git could not be asked.' });
   }
@@ -574,7 +576,11 @@ app.get('/api/workspace/search', async (req) => {
   const query = workspaceQuery(req);
   return searchFiles(query.path, query.q, { caseSensitive: query.case === '1', regex: query.regex === '1' });
 });
-app.get('/api/workspace/git', async (req) => workspaceGit(workspaceQuery(req).path));
+app.get('/api/workspace/git', async (req) => workspaceGit(workspaceQuery(req).path, workspaceQuery(req).focus));
+app.get('/api/workspace/git/base', async (req) => {
+  const { repo, path, area, from } = workspaceQuery(req);
+  return workspaceReviewBase(repo, path, area, from);
+});
 app.get('/api/workspace/git/diff', async (req) => {
   const query = workspaceQuery(req);
   return workspaceDiff(query.repo, { path: query.path, from: query.from, area: query.area }, query.whole === '1');

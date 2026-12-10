@@ -24,12 +24,28 @@ goes back to the chat you had open; **Edit mode** goes back to the file you had 
   deleted here.
 - **Delete** asks first and is permanent: the file does not go to a bin. A file git knows
   of can be brought back with git.
-- **Files | Search** above the tree switches to [search in files](#search-in-files), and
-  the round arrow looks again for changes on disk.
+- **Files**, **Search**, and **Changes** switch between the full tree, [search in files](#search-in-files),
+  and the changed file tree. The round arrow refreshes the selected view.
 - **Focus on this folder** in a folder's **⋯** menu shows only that folder, as in Chat mode
   (see [Focus on one folder](chats.md#focus-on-one-folder)); the target button on its
   highlighted row brings the rest back. While focused, the file finder and search in files look only there.
 - Typing in the sidebar's search field finds files by name instead of showing the tree.
+
+## Reviewing changes
+
+Select **Changes** to see uncommitted files grouped by repository and folder. The sidebar
+filter narrows the tree by path. Folder focus applies here and in the chat’s **Changes** menu,
+including when **Review all changes** opens the chat’s repository.
+
+Select an unstaged text file to edit the working copy with its changes highlighted. **Revert change**
+restores just that block to the version in the Git index. Typing and reverting use the editor’s
+usual autosave and **⌘Z** / **Ctrl+Z** undo. Reverting the last change leaves the editor open for undo.
+For a new file, reverting its added text leaves the empty file on disk.
+
+Partially staged files have separate entries. **Staged** shows exactly what is staged. Choose
+**Edit working copy** there to compare the current file with the last commit. Edits and reverts
+write to the working file and preserve the staging area. **View Git diff** returns to the snapshot.
+Binary files, deleted files, and files that cannot be edited keep their diff preview.
 
 ## Tabs
 

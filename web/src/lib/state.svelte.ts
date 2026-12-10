@@ -33,6 +33,7 @@ import type {
   TerminalInfo,
   Upload,
 } from '../../../shared/protocol';
+import { changesHref, type ChangesLocation } from './gitChanges';
 import { api, ApiError } from './api';
 import { authorName, isOutside, within, withEffort } from './format';
 import { drafts } from './drafts.svelte';
@@ -55,7 +56,7 @@ export type Route =
   /** A note, by its path; '' for the notes overview. */
   | { name: 'notes'; collection: NoteCollection; path: string }
   /** Edit mode: a file in a folder Clack manages, by its absolute path, with a line to show. */
-  | { name: 'edit'; path?: string; line?: number };
+  | { name: 'edit'; path?: string; line?: number; changes?: ChangesLocation };
 
 /** A link to a file in a chat's folder (see chatFiles.link), waiting for the chat to open. */
 export type FileLink = { chat: string; path: string; lines?: { from: number; to: number } };
@@ -85,6 +86,11 @@ function parseRoute(): Route {
   const edit = location.hash.match(/^#\/edit(?:\?(.*))?$/);
   if (edit) {
     const query = new URLSearchParams(edit[1] ?? '');
+    if (query.get('view') === 'changes') {
+      return { name: 'edit', changes: {
+        folder: query.get('folder') || undefined, file: query.get('file') || undefined, area: query.get('area') || undefined,
+      } };
+    }
     const path = query.get('path') ?? '';
     const line = Number(query.get('line'));
     // An absolute path that does not step up; the server checks it is in a folder Clack manages.
@@ -206,15 +212,13 @@ class AppState {
   dialog = $state<{ kind: 'rename' | 'move' | 'delete'; session: SessionSummary } | null>(null);
   /** A folder in the chat tree waiting for its deletion to be confirmed: its name, as the tree has it. */
   deletingFolder = $state<string | null>(null);
-  changesView = $state<'closed' | 'summary' | 'review'>('closed');
-  changesOpen = $derived(this.changesView === 'review');
+  drawerOpen = $state(false);
+  changesView = $state<'closed' | 'summary'>('closed');
   changesStatus = $state.raw<GitStatus | null>(null);
+  changesScope = $state<string | null>(null);
   changesLoading = $state(false);
   changesError = $state('');
-  selectedChange = $state.raw<GitChange>();
   #changesRequest = 0;
-  changesFilter = $state('');
-  changesListHidden = $state(false);
 
   /** A switch of the open chat to the other agent, waiting to be confirmed. */
   switching = $state<{ provider: Provider; model: string | null; effort: EffortLevel | null } | null>(null);
@@ -585,16 +589,20 @@ class AppState {
     return api<Capabilities>(`/api/capabilities${query ? `?${query}` : ''}`);
   }
 
-  /** The summary and the full review share one snapshot, including a request still in flight. */
+  /** Read the open chat’s Git summary, ignoring replies from an earlier request. */
   async refreshChanges(): Promise<void> {
     const id = this.sessionId;
     if (!id) return;
+    const focus = this.focus;
     const request = ++this.#changesRequest;
     this.changesLoading = true;
     this.changesError = '';
     try {
-      const { status } = await api<{ status: GitStatus | null }>(`/api/sessions/${id}/git`);
-      if (request === this.#changesRequest) this.changesStatus = status;
+      const { status } = await api<{ status: GitStatus | null }>(`/api/sessions/${id}/git${focus === null ? '' : '?focus=' + encodeURIComponent(focus)}`);
+      if (request === this.#changesRequest) {
+        this.changesStatus = status;
+        this.changesScope = focus;
+      }
     } catch (err) {
       if (request === this.#changesRequest) this.changesError = err instanceof Error ? err.message : String(err);
     } finally {
@@ -603,10 +611,10 @@ class AppState {
   }
 
   openChanges(file?: GitChange): void {
-    this.selectedChange = file;
-    this.changesFilter = '';
-    this.changesListHidden = false;
-    this.changesView = 'review';
+    if (!this.meta) return;
+    this.search = '';
+    if (this.sidebarHidden) this.toggleSidebar(false);
+    location.hash = changesHref({ folder: this.meta.cwd, file: file?.path, area: file?.area });
   }
 
   closeChanges(): void {
@@ -615,7 +623,6 @@ class AppState {
     this.changesStatus = null;
     this.changesError = '';
     this.changesLoading = false;
-    this.selectedChange = undefined;
   }
 
   /** One changed file's diff. Throws, so the diff view can say what went wrong. */

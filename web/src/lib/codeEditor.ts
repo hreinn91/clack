@@ -16,7 +16,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search';
 import { languages } from '@codemirror/language-data';
-import { unifiedMergeView } from '@codemirror/merge';
+import { getChunks, getOriginalDoc, unifiedMergeView } from '@codemirror/merge';
 import { tags } from '@lezer/highlight';
 import { continueMarkdownList, markdownLivePreview } from './markdownEditor';
 
@@ -236,13 +236,49 @@ export function compareWith(original: string | null): Extension {
   return unifiedMergeView({ original, mergeControls: button, gutter: true, highlightChanges: true, syntaxHighlightDeletions: true });
 }
 
+/** An editable Git comparison. Revert only this chunk, as one undoable editor transaction. */
+export function compareGit(original: string): Extension {
+  return unifiedMergeView({
+    original,
+    mergeControls(type) {
+      if (type === 'accept') return document.createElement('span');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Revert change';
+      button.title = 'Restore this block in the working file';
+      button.onmousedown = event => event.preventDefault();
+      button.onclick = () => {
+        const host = button.closest<HTMLElement>('.cm-editor');
+        const view = host && EditorView.findFromDOM(host);
+        const widget = button.closest('.cm-deletedChunk');
+        if (!view || !widget || view.state.readOnly) return;
+        const pos = view.posAtDOM(widget);
+        const chunk = getChunks(view.state)?.chunks.find(chunk => chunk.fromB === pos);
+        if (!chunk) return;
+        const base = getOriginalDoc(view.state);
+        // Insert Text slices so multiline changes keep the editor’s line endings, including at EOF.
+        view.dispatch({
+          changes: chunk.changes.map(part => ({
+            from: chunk.fromB + part.fromB, to: chunk.fromB + part.toB,
+            insert: base.slice(chunk.fromA + part.fromA, chunk.fromA + part.toA),
+          })),
+          userEvent: 'revert',
+        });
+        view.focus();
+      };
+      return button;
+    },
+  });
+}
+
 /** Replaces the whole text (the file was read again from disk), keeping the cursor and the scroll where they can be. */
 export function replaceText(view: EditorView, text: string): void {
   const { anchor, head } = view.state.selection.main;
-  const max = text.length;
+  const doc = view.state.toText(text);
+  const max = doc.length;
   const scroll = view.scrollDOM.scrollTop;
   view.dispatch({
-    changes: { from: 0, to: view.state.doc.length, insert: text },
+    changes: { from: 0, to: view.state.doc.length, insert: doc },
     selection: { anchor: Math.min(anchor, max), head: Math.min(head, max) },
     annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
   });
