@@ -466,3 +466,13 @@ button {
     animation: none;
   }
 }
+
+/* Find in chat (ChatFind): every match tinted with the theme's attention colour, the current one in full. */
+::highlight(chat-find) {
+  background-color: color-mix(in srgb, var(--attention) 38%, transparent);
+}
+
+::highlight(chat-find-current) {
+  background-color: var(--attention);
+  color: #1b1406;
+}

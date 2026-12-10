@@ -2,6 +2,7 @@
   import SidebarToggle from './SidebarToggle.svelte';
   import { tick } from 'svelte';
   import ChatPlan from './ChatPlan.svelte';
+  import ChatFind from './ChatFind.svelte';
   import type { Item, PlanItem, Provider } from '../../../shared/protocol';
   import { authorName, dayKey, dayLabel, folderPlace, isOutside, modelName, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
@@ -65,9 +66,12 @@
   /** This chat as the sidebar lists it. */
   const summary = $derived(app.currentChat);
 
+  let finder = $state<ReturnType<typeof ChatFind>>();
+
   const actions = $derived(
     summary
       ? [
+          { label: `Find in chat (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘F' : 'Ctrl+F'})`, run: () => void finder?.show() },
           { label: 'Rename…', run: () => startRename() },
           ...(gone ? [{ label: 'Recreate folder', run: () => void app.restoreFolder(summary.sessionId) }] : []),
           { label: 'Change folder…', run: () => (app.dialog = { kind: 'move', session: summary }) },
@@ -326,6 +330,7 @@
 
 <div class="workspace">
 <div class="conversation" class:covered={planOpen && latest} inert={planOpen && !!latest}>
+<ChatFind bind:this={finder} {scroller} {thread} paused={planOpen && !!latest} />
 <div class="scroll" bind:this={scroller} {onscroll}>
   <div class="thread" bind:this={thread}>
     {#if app.opening}
@@ -425,6 +430,8 @@
 <style>
   .workspace, .conversation, .plan-reader { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
   .workspace { position: relative; }
+  /* The find bar and its marks along the scrollbar sit over the conversation. */
+  .conversation { position: relative; }
   .covered { visibility: hidden; }
   .plan-reader { position: absolute; inset: 0; background: var(--bg); }
   .reader-bar { padding: 6px 14px; border-bottom: 1px solid var(--border); }

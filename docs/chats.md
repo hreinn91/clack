@@ -239,6 +239,28 @@ tick them off as it goes. Skills and the agent's instructions are not changed. T
 extra calls cost a few tokens per turn and are never shown as calls (in Raw either),
 only as the checklist. Codex runs the tool without asking, since it changes nothing.
 
+## Finding text in a chat
+
+**⌘F** (**Ctrl+F** on Windows and Linux), or **Find in chat** in the chat's **⋯** menu,
+opens a find bar over the top right of the conversation. Text you picked in the chat
+first is filled in. Type, and every match is tinted, the current one in full, with
+**3 of 17** beside the field. Small marks along the scrollbar show where the rest are.
+
+- **Enter**, **↓** or **⌘G** goes to the next match; **Shift+Enter**, **↑** or **⌘⇧G**
+  to the one before. Both wrap around, and the arrows in the bar do the same.
+- **Aa** matches capitals exactly. Spaces in what you type match any run of spaces or
+  line breaks.
+- The list button lists every match by message (who wrote it, and when), with the words
+  around it. Click one to go there.
+- What is folded away in tool calls and thinking is left out at first, since a long tool
+  result can hold hundreds of matches. A number on the wrench button (and a link at the
+  top of the list) says how many more there are there. Press it to take them in. Going
+  to one opens the step or the tool call it is in.
+- Text in [diagrams](diagrams.md) is found too, marked **Diagram** in the list. Names,
+  times and buttons are not.
+- **Esc** closes the bar and leaves the current match selected. The bar remembers what
+  you looked for last, and keeps up with replies arriving while it is open.
+
 ## Copying code
 
 Every code block in a reply has a copy button in its top right corner. It shows when the
