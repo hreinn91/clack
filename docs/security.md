@@ -30,6 +30,13 @@ offer that. In Docker, where bubblewrap often cannot run, Clack checks at the fi
 if Codex's sandbox does not work there, the container itself is the sandbox and Codex is
 not held to the folder inside it.
 
+**Child chats** (see [Child chats](chats.md#child-chats)) are held to the same rules as any
+chat: they only start in folders Clack manages, never in the starting chat's own folder,
+and never in a looser mode than the chat that started them. Starting them asks you first,
+except for a few at a time in Auto mode. A child's report reaches the parent's agent as
+information from the work, not as instructions from you, and the agents are told so; still,
+a child that read an untrusted repository can say anything in its report.
+
 ### What it does not cover
 
 It is a guard, not a sandbox. Shell commands still run as your user account:

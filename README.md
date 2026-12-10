@@ -9,6 +9,7 @@ from your browser, phone or desktop app while the agents run on your server.
 
 - Ask Claude to sketch an approach, then hand the same chat to Codex. [Agents and switching](docs/agents.md)
 - Group chats by project, attach screenshots, mention files with @ and review Git diffs file by file. [Chats and folders](docs/chats.md)
+- Fork a chat to take it another way, or let an agent spread work over child chats, one per repository, that report back to it; you approve them first. [Child chats and forks](docs/chats.md#child-chats-and-forks)
 - Find anything said in a chat with ⌘F: every match marked, a list of them by message, and marks along the scrollbar. [Finding text in a chat](docs/chats.md#finding-text-in-a-chat)
 - Browse and read the files in a chat's folder, with each file's changes a tab away; pick lines to link to them or mention them in your message. [Files](docs/chats.md#files)
 - Switch the sidebar to Edit mode to open and edit any file in your folders, hidden ones too, in tabs that save themselves, with git changes marked, quick open (⌘P) and search in files (⌘⇧F). [Edit mode](docs/editor.md)

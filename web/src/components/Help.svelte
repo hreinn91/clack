@@ -212,6 +212,11 @@
           each step's tool calls folded under it and the answer in full, or raw, everything as it happened.
         </li>
         <li>
+          <strong>Child chats and forks.</strong> <strong>Fork</strong> (left of a chat's ⋯) copies a chat with its whole
+          conversation. An agent can start child chats in other folders, one per repository say, after you approve them;
+          they show in the sidebar marked ↳, report back, and are listed under <strong>Child chats</strong> in the parent's header.
+        </li>
+        <li>
           <strong>Artifacts.</strong> Ask for a page, a small app, a document or a diagram to keep, and the agent makes it as
           an artifact: it opens on the left in the sidebar's place (<strong>Artifacts</strong> in the chat's
           header, between Context and Background, which also counts the diagrams and charts drawn in the chat's replies and shows them all as cards), with every version kept. <a href="#/artifacts">Artifacts</a> in the

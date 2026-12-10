@@ -61,7 +61,12 @@ export type PlanItem = Stamp & PlanContent & { kind: 'plan'; id: string };
 export type Item = Stamp &
   (
     | PlanItem
-    | { kind: 'user'; id: string; text: string }
+    /**
+     * A message to the agent: typed by the person, or for a child chat its
+     * task from the chat that started it (`from`), or, in a parent, its
+     * children's reports passed on to it (`reports`).
+     */
+    | { kind: 'user'; id: string; text: string; from?: ChatRef; reports?: ChildReport[] }
     | { kind: 'text'; id: string; text: string; parent?: string }
     | { kind: 'thinking'; id: string; text: string; parent?: string }
     | {
@@ -83,6 +88,45 @@ export type Item = Stamp &
 /** Content that is still streaming in. For kind 'tool', `text` is the tool name. */
 export type Draft = { id: string; kind: 'text' | 'thinking' | 'tool'; text: string };
 
+/** Another chat, as a chat refers to it: the one that started it. */
+export type ChatRef = { chatId: string; provider: Provider; model?: string };
+
+/** How a child chat stands, for the chat that started it. */
+export type ChildStatus = 'queued' | 'working' | 'waiting' | 'done' | 'blocked' | 'failed' | 'stopped';
+
+/** What a child chat reported back (with report_to_parent), or its last reply when it did not. */
+export type ChildReport = {
+  chatId: string;
+  status: 'done' | 'blocked' | 'failed' | 'stopped';
+  summary: string;
+  /** It ended without calling report_to_parent: this is its last reply. */
+  unreported?: boolean;
+};
+
+/** A chat another chat started, as its parent lists it. */
+export type ChildChat = {
+  chatId: string;
+  title: string;
+  folder: string;
+  provider: Provider;
+  model?: string;
+  mode: PermissionMode;
+  status: ChildStatus;
+  startedAt: number;
+  report?: ChildReport & { at: number };
+};
+
+/** One chat a parent means to start, as the approval card shows it. */
+export type ChildPlan = {
+  title: string;
+  folder: string;
+  provider: Provider;
+  model?: string;
+  effort?: EffortLevel;
+  mode: PermissionMode;
+  task: string;
+};
+
 export type PermissionRequest = {
   id: string;
   toolName: string;
@@ -97,6 +141,11 @@ export type PermissionRequest = {
   alwaysLabel?: string;
   /** An MCP server asking for details: a small form instead of yes and no. */
   form?: { message: string; fields: FormField[]; url?: string };
+  /**
+   * The agent means to start child chats: the card lists them and offers
+   * Start them, Hold off, or a note back to the agent (answers.note with deny).
+   */
+  spawn?: { chats: ChildPlan[]; reason?: string };
 };
 
 /** One field of a form an MCP server asks to be filled in. */
@@ -167,6 +216,14 @@ export type SessionMeta = {
   tasks: BackgroundTask[];
   /** Uncommitted changes in the folder's git repository, counted; missing when it is not in one. */
   gitChanges?: GitSummary;
+  /** The chat that started this one, when another chat did. */
+  parent?: { chatId: string; title: string };
+  /** The chat this one was forked from. */
+  forkOf?: { chatId: string; title: string };
+  /** The chats this one started, oldest first. */
+  children?: ChildChat[];
+  /** Child chats' reports not yet passed on to the agent: held because the plan's limit was reached, or for the person to send. */
+  reportsWaiting?: number;
 };
 
 /** How much is changed and not committed in a chat's git repository. */
@@ -403,6 +460,12 @@ export type SessionSummary = {
   activity?: 'working' | 'waiting' | 'done';
   /** When the reply was asked for (working, waiting) or finished (done). */
   activityAt?: number;
+  /** The chat that started this one. */
+  parent?: string;
+  /** The chat this one was forked from. */
+  forkOf?: string;
+  /** Reports from its child chats waiting to be passed on to its agent. */
+  reportsWaiting?: number;
 };
 
 /**

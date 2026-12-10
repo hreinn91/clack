@@ -202,6 +202,74 @@ Changing a chat's folder moves the conversation's file inside Claude Code's own 
 (`~/.claude/projects`), which is not a public interface of Claude Code, so a future
 version of Claude Code could break it.
 
+## Child chats and forks
+
+**Every chat has a name**, a bird's (Wren, Kestrel, Grebe), shown in its header next to the
+agent chip and in its tooltip in the sidebar. It comes from the chat's id, so it is always
+the same. Names make it easy to tell which chat you are talking to, and which chat started
+another.
+
+### Forking a chat
+
+**Fork** (the forked-branch button left of **⋯** on a chat's row, or in the chat's **⋯**
+menu) makes a copy of the chat with its whole conversation, to take another way, and opens
+it. The copy works in the same folder on the same model; the original is left as it is.
+Each agent copies its own part of the conversation (Claude Code with `forkSession`, Codex
+with its thread fork), so the fork remembers everything the original did, and a chat that
+switched agents forks both parts. A fork says **Fork** in its header, which leads back to
+the original. Wait for the agent to finish before forking.
+
+### Child chats
+
+An agent can start **child chats**: chats of their own, each with a task in another folder
+Clack manages (another repository, say), on a model the agent picks. It is made for spread
+out work, such as the same change in five repositories: the agent starts one chat per
+repository, each works on its own and reports back, and the agent brings the reports
+together for you. Clack gives both agents the tools for it, and a skill (`clack:delegate`)
+on when to use child chats instead of their own subagents, and how to write a task a chat
+can do with nothing else to go on.
+
+- **You are asked first.** A card lists each chat: its title, folder, model and mode, and
+  its task. **Start all** starts them; **Hold off** starts none (the agent carries on
+  without them); **Tell it more…** sends the agent a note ("Use Haiku for the docs
+  repositories"), and it comes back with a new plan for you to approve. In **Auto** mode, a
+  few (3 or fewer) start without asking; more always ask.
+- **Child chats are chats like any other.** They are in the sidebar in their folders,
+  marked **↳**, with "Started by …" in their tooltip; open one to read along, answer a
+  permission card, or step in. Each opens with its task, signed by the chat that sent it
+  (its model and name). Click **Task from …** above it, or the parent's name in the header,
+  to go to that chat. The **↳** switch beside **Chat mode** hides child chats from the tree.
+- **The parent's header** has a **Child chats** chip: each child with how it stands
+  (waiting to start, working, needs you, done, blocked, failed, stopped), its folder,
+  model and mode, and what it reported, with **Stop** for one and **Stop all**. Where the
+  agent started them, the conversation shows a card with the same list, kept up to date.
+- **In the Active list** child chats are grouped under the chat that started them:
+  "Release prep · 5 child chats, 3 working, 1 needs you". Unfold the group to see each one.
+- **Reporting back.** A child ends by reporting what it did, what it found and what is
+  left (with `report_to_parent`); one that does not is taken to have reported its last
+  reply. When none of a parent's children is still at work, Clack passes their reports on
+  to the parent's agent as a message, shown as a card of reports, and the agent sums them
+  up for you. When the plan is close to its limit (or after ten such turns in a day), Clack
+  does not start that turn: the reports wait in the chat, which shows in Active as needing
+  you, with **Send reports** to pass them on when you are ready.
+
+**What keeps it in bounds:**
+
+- Child chats only start in folders Clack manages, never in the parent's own folder, and
+  never in a mode looser than the parent's: a parent in **Ask before changes** cannot start
+  children in **Auto**. A parent in **Plan only** cannot start any.
+- **One chat works in a folder at a time.** A child whose folder is busy waits its turn.
+- **Limits** (all can be changed, see [Configuration](configuration.md)): a chat's children
+  work 4 at a time (the rest wait), a chat may start 12 in all, at most 8 chats work at
+  once in all of Clack, and none are started once the plan has used 85% of its current
+  window.
+- Child chats cannot start chats of their own.
+- A child uses your plan like any chat: five children use about five times as much. A
+  cheaper model suits routine tasks, and the skill tells agents so.
+
+**Archiving or deleting** a chat that started child chats asks whether to do the same to
+them. Kept, they stay as chats of their own.
+
 ## Model and effort
 
 The message box has a model menu and an effort menu, next to the one for the permission

@@ -42,7 +42,8 @@ export function isPlanCall(item: Item): boolean {
   return item.kind === 'tool' && !!item.planId && !item.result?.isError;
 }
 
-const ARTIFACT_CARD = /^mcp__clack__(create|update)_artifact$/;
+/** Calls whose card stays in sight outside the steps: artifacts made, child chats started, a child's report. */
+const ARTIFACT_CARD = /^mcp__clack__((create|update)_artifact|start_chats|report_to_parent)$/;
 
 /**
  * Lays out one run of the agent's entries (a Message's worth). `before` is the
@@ -173,6 +174,7 @@ export function kindOf(name: string): string {
   if (name === 'Agent' || name === 'Task') return 'agent';
   if (name === 'AskUserQuestion') return 'ask';
   if (name === 'Skill') return 'skill';
+  if (/^mcp__clack__(start_chats|list_child_chats|wait_for_chats|send_to_chat|stop_chats|report_to_parent)$/.test(name)) return 'chats';
   if (name.startsWith('mcp__clack__')) return 'artifact';
   const server = name.match(/^mcp__(.+?)__/)?.[1];
   return server ? `mcp:${server}` : 'other';
@@ -265,6 +267,16 @@ function describe(kind: string, calls: Tool[]): { label: string; title?: string 
       if (made.length) return { label: `Made ${made.length === 1 && made[0] ? `“${clip(made[0], 50)}”` : names(made.map((t) => (t ? `“${t}”` : '')), 'artifact')}` };
       if (changed.length) return { label: changed.length === 1 ? 'Saved a new version of an artifact' : `Saved ${changed.length} new artifact versions` };
       return { label: 'Looked at the artifacts' };
+    }
+    case 'chats': {
+      const tool = (name: string) => calls.filter((call) => call.name.endsWith(name));
+      const started = tool('start_chats').reduce((sum, call) => sum + (Array.isArray(input(call).chats) ? (input(call).chats as unknown[]).length : 0), 0);
+      if (started) return { label: `Started ${started} child ${started === 1 ? 'chat' : 'chats'}` };
+      if (tool('report_to_parent').length) return { label: 'Reported back to the chat that started this one' };
+      if (tool('send_to_chat').length) return { label: tool('send_to_chat').length === 1 ? 'Sent a child chat a follow-up' : 'Sent child chats follow-ups' };
+      if (tool('stop_chats').length) return { label: 'Stopped child chats' };
+      if (tool('wait_for_chats').length) return { label: 'Waited for the child chats' };
+      return { label: 'Looked at the child chats' };
     }
     default: {
       if (kind.startsWith('mcp:')) {

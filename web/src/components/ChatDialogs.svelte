@@ -15,6 +15,9 @@
   /** What happens to a deleted chat's artifacts: kept, unless chosen otherwise. */
   let artifactChoice = $state<'keep' | 'delete'>('keep');
   const chatArtifacts = $derived(dialog?.kind === 'delete' ? artifacts.forChat(dialog.session.sessionId) : []);
+  /** The chats it started: deleted or archived with it, or left as chats of their own. */
+  const chatChildren = $derived(dialog && (dialog.kind === 'delete' || dialog.kind === 'archive') ? app.childrenOf(dialog.session.sessionId) : []);
+  let childChoice = $state<'keep' | 'too'>('too');
 
   // Each time a dialog opens it starts from the chat as it is now.
   $effect(() => {
@@ -23,6 +26,8 @@
     error = '';
     busy = false;
     artifactChoice = 'keep';
+    // Archiving puts its children away with it unless chosen otherwise; deleting keeps them unless chosen otherwise.
+    childChoice = dialog.kind === 'archive' ? 'too' : 'keep';
   });
 
   // The folder list may be stale (folders made or deleted elsewhere): read it again when the dialog opens.
@@ -136,14 +141,15 @@
     if (!dialog) return;
     const { kind, session } = dialog;
     if (kind === 'rename') void run(() => app.renameChat(session.sessionId, value));
-    else if (kind === 'delete') void run(() => app.deleteChat(session.sessionId, artifactChoice === 'delete'));
+    else if (kind === 'delete') void run(() => app.deleteChat(session.sessionId, artifactChoice === 'delete', childChoice === 'too'));
+    else if (kind === 'archive') void run(() => app.archiveChat(session.sessionId, true, childChoice === 'too'));
     // Moving happens when a folder is picked in the finder.
   }
 </script>
 
 {#if dialog}
   {@const session = dialog.session}
-  <Modal title={dialog.kind === 'rename' ? 'Rename chat' : dialog.kind === 'move' ? 'Change folder' : 'Delete chat'} onclose={close}>
+  <Modal title={dialog.kind === 'rename' ? 'Rename chat' : dialog.kind === 'move' ? 'Change folder' : dialog.kind === 'archive' ? 'Archive chat' : 'Delete chat'} onclose={close}>
     <form onsubmit={submit}>
       {#if dialog.kind === 'rename'}
         <h2>Rename chat</h2>
@@ -161,6 +167,17 @@
           placeholder="Find a folder, or name a new one"
           onpick={(path) => void run(() => app.moveChat(session.sessionId, path))}
         />
+      {:else if dialog.kind === 'archive'}
+        <h2>Archive this chat?</h2>
+        <p>
+          <strong>{session.title}</strong> started {chatChildren.length === 1 ? 'a child chat' : `${chatChildren.length} child chats`}.
+          Archived chats are kept, out of the main list, until they are taken out or written in again.
+        </p>
+        <fieldset class="choice">
+          <legend>Its {chatChildren.length === 1 ? 'child chat' : 'child chats'}</legend>
+          <label><input type="radio" bind:group={childChoice} value="too" /> Archive {chatChildren.length === 1 ? 'it' : 'them'} too</label>
+          <label><input type="radio" bind:group={childChoice} value="keep" /> Leave {chatChildren.length === 1 ? 'it' : 'them'} in the list</label>
+        </fieldset>
       {:else}
         <h2>Delete this chat?</h2>
         <p>
@@ -174,6 +191,13 @@
             <label><input type="radio" bind:group={artifactChoice} value="delete" /> Delete {chatArtifacts.length === 1 ? 'it' : 'them'} too</label>
           </fieldset>
         {/if}
+        {#if chatChildren.length}
+          <fieldset class="choice">
+            <legend>The {chatChildren.length === 1 ? 'chat' : `${chatChildren.length} chats`} it started</legend>
+            <label><input type="radio" bind:group={childChoice} value="keep" /> Keep {chatChildren.length === 1 ? 'it' : 'them'}, as {chatChildren.length === 1 ? 'a chat' : 'chats'} of {chatChildren.length === 1 ? 'its' : 'their'} own</label>
+            <label><input type="radio" bind:group={childChoice} value="too" /> Delete {chatChildren.length === 1 ? 'it' : 'them'} too</label>
+          </fieldset>
+        {/if}
       {/if}
 
       {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -185,6 +209,8 @@
           <button class="btn primary" disabled={busy || !value.trim() || value.trim() === session.title}>Save</button>
         {:else if dialog.kind === 'delete'}
           <button class="btn delete" disabled={busy}>Delete</button>
+        {:else if dialog.kind === 'archive'}
+          <button class="btn primary" disabled={busy}>Archive</button>
         {/if}
       </div>
     </form>

@@ -45,6 +45,12 @@ function publicUrl(): string | undefined {
   return undefined;
 }
 
+/** A whole number from the environment, at least `least`; the default when it is unset or not a number. */
+function whole(value: string | undefined, fallback: number, least = 1): number {
+  const n = Number(value?.trim());
+  return value?.trim() && Number.isInteger(n) && n >= least ? n : fallback;
+}
+
 /**
  * The account the server runs under, as a name: "hreinn" becomes "Hreinn".
  * In a container that account is the image's own, so Docker Compose passes
@@ -103,6 +109,20 @@ export const config = {
   claudePath: process.env.CLACK_CLAUDE_PATH || undefined,
   /** An idle Claude Code process is shut down after this long; the chat resumes on the next prompt. */
   idleMs: Number(process.env.CLACK_IDLE_MINUTES ?? 20) * 60_000,
+  /**
+   * How far a chat may go in starting child chats (see children.ts): how many
+   * of its children work at once, how many it may start in all, how many
+   * chats work at once in all of Clack, how many it may start at once in Auto
+   * mode without asking, and the plan usage (percent of the current window)
+   * past which none are started.
+   */
+  children: {
+    running: whole(process.env.CLACK_CHILD_CHATS_RUNNING, 4),
+    total: whole(process.env.CLACK_CHILD_CHATS_TOTAL, 12),
+    allRunning: whole(process.env.CLACK_CHATS_RUNNING, 8),
+    autoBatch: whole(process.env.CLACK_CHILD_CHATS_AUTO, 3, 0),
+    usageStop: whole(process.env.CLACK_CHILD_CHATS_USAGE, 85),
+  },
   /** Whether the UI may open shells on this computer. On unless CLACK_TERMINAL says otherwise. */
   terminal: !/^(0|off|false|no)$/i.test(process.env.CLACK_TERMINAL?.trim() ?? ''),
   /** The name the person's own messages are shown under. */

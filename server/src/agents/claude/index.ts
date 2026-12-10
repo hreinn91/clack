@@ -5,6 +5,7 @@ import { cacheFromClaude } from '../cache.ts';
 import {
   archiveSession,
   deleteSession,
+  forkSession,
   getSessionInfo,
   getSessionMessages,
   listSessions,
@@ -69,6 +70,7 @@ export const claude: AgentBackend = {
   },
 
   rename: (sessionId, title) => renameSession(sessionId, title),
+  fork: async (sessionId, title) => (await forkSession(sessionId, { title })).sessionId,
   setArchived: (sessionId, archived) => (archived ? archiveSession(sessionId) : unarchiveSession(sessionId)),
   remove: (sessionId) => deleteSession(sessionId),
 

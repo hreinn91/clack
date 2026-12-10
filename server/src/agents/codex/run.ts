@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { config } from '../../config.ts';
-import { toolToken } from '../clackTools.ts';
+import { FAMILY_TOOL_NAMES, toolToken } from '../clackTools.ts';
 import { codexReport } from '../cache.ts';
 import type {
   BackgroundTask,
@@ -662,8 +662,10 @@ function clackToolsConfig(chatId: string): { config?: Record<string, unknown> } 
         command: process.execPath,
         args: [TOOLS_SCRIPT],
         env: { CLACK_TOOLS_URL: `http://${host}:${config.port}/api/agent-tools`, CLACK_TOOLS_TOKEN: toolToken, CLACK_CHAT_ID: chatId },
-        // Showing the steps changes nothing, so Codex never asks before it.
-        tools: { update_steps: { approval_mode: 'approve' } },
+        // Showing the steps changes nothing, so Codex never asks before it; Clack asks before child chats are started itself.
+        tools: Object.fromEntries(['update_steps', ...FAMILY_TOOL_NAMES].map((name) => [name, { approval_mode: 'approve' }])),
+        // Waiting for child chats (or for the person to approve them) takes minutes, not Codex's default 60 seconds.
+        tool_timeout_sec: 3600,
       },
     },
   };

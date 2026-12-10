@@ -10,6 +10,7 @@
   import ActionMenu from './ActionMenu.svelte';
   import FileTree from './FileTree.svelte';
   import ProviderMark from './ProviderMark.svelte';
+  import { chatName } from '../../../shared/names.mts';
   import { editHref, workspace } from '../lib/workspace.svelte';
 
   let { search, fuzzy }: { search: SidebarSearch; fuzzy: boolean } = $props();
@@ -18,6 +19,28 @@
   const COMPACT_KEY = 'clack.topFoldersOnly';
   let compact = $state(localStorage.getItem(COMPACT_KEY) === 'true');
   let compactFolds = $state<Record<string, boolean>>({});
+
+  const CHILDREN_KEY = 'clack.hideChildChats';
+  /** Chats other chats started are left out of the tree (they stay in Active, under the chat that started them). */
+  let hideChildren = $state(localStorage.getItem(CHILDREN_KEY) === 'true');
+  const anyChildren = $derived(app.sessions.some((chat) => chat.parent));
+
+  function toggleChildren() {
+    hideChildren = !hideChildren;
+    try {
+      localStorage.setItem(CHILDREN_KEY, String(hideChildren));
+    } catch {
+      // Still changed for now.
+    }
+  }
+
+  /** Who a chat came from, for its tooltip: the chat that started it, or the one it was forked from. */
+  function origin(chat: SessionSummary): string {
+    const title = (id: string) => app.sessions.find((other) => other.sessionId === id)?.title;
+    if (chat.parent) return `\nStarted by ${chatName(chat.parent)}${title(chat.parent) ? ` · ${title(chat.parent)}` : ''}`;
+    if (chat.forkOf) return `\nForked from ${title(chat.forkOf) ?? 'another chat'}`;
+    return '';
+  }
 
   function toggleCompact() {
     compact = !compact;
@@ -128,7 +151,9 @@
     };
     for (const folder of app.folders) if (treeOf(folder.name) === top) ensure(folder.name);
     // A chat's folder can be missing from the list (it is cut short in huge projects), so chats add their own.
-    for (const chat of app.sessions) if (!away(chat) && treeOf(chat.folder) === top) ensure(chat.folder).chats.push(chat);
+    for (const chat of app.sessions) {
+      if (!away(chat) && !(hideChildren && chat.parent) && treeOf(chat.folder) === top) ensure(chat.folder).chats.push(chat);
+    }
 
     const finish = (node: ChatFolder) => {
       for (const child of node.children) finish(child);
@@ -254,6 +279,38 @@
 
   const ACTIVITY_LABEL = { working: 'Working', waiting: 'Needs you', done: 'Done' } as const;
 
+  /**
+   * The Active list with child chats under the chat that started them, so a
+   * chat that started five does not fill it: "Release prep · 5 child chats".
+   * A parent is listed for its children even while it is quiet itself.
+   */
+  const activeRows = $derived.by(() => {
+    const byId = new Map(app.sessions.map((chat) => [chat.sessionId, chat]));
+    const kids = new Map<string, SessionSummary[]>();
+    const rows: SessionSummary[] = [];
+    for (const chat of active) {
+      const parent = chat.parent ? byId.get(chat.parent) : undefined;
+      if (parent) kids.set(parent.sessionId, [...(kids.get(parent.sessionId) ?? []), chat]);
+      else rows.push(chat);
+    }
+    for (const id of kids.keys()) if (!rows.some((row) => row.sessionId === id)) rows.push(byId.get(id)!);
+    const rank = (chat: SessionSummary) =>
+      Math.min(chat.activity ? ACTIVITY_ORDER[chat.activity] : 3, ...(kids.get(chat.sessionId) ?? []).map((kid) => ACTIVITY_ORDER[kid.activity!]));
+    return rows.sort((a, b) => rank(a) - rank(b)).map((chat) => ({ chat, kids: kids.get(chat.sessionId) ?? [] }));
+  });
+  /** Groups of child chats unfolded in the Active list. One with a child that needs you starts unfolded. */
+  const openGroups = new SvelteMap<string, boolean>();
+
+  /** What a group of child chats is up to, in a few words: "3 working, 1 needs you". */
+  function groupSum(kids: SessionSummary[]): string {
+    const count = (activity: keyof typeof ACTIVITY_LABEL) => kids.filter((kid) => kid.activity === activity).length;
+    return [
+      count('waiting') ? `${count('waiting')} need${count('waiting') === 1 ? 's' : ''} you` : '',
+      count('working') ? `${count('working')} working` : '',
+      count('done') ? `${count('done')} done` : '',
+    ].filter(Boolean).join(', ');
+  }
+
   /** How long ago, said in a tooltip: "for 3 min", "2 h ago". */
   function since(chat: SessionSummary): string {
     if (!chat.activityAt) return '';
@@ -329,13 +386,14 @@
   function actions(chat: SessionSummary) {
     return [
       { label: 'Rename…', run: () => (app.dialog = { kind: 'rename', session: chat }) },
+      { label: 'Fork', run: () => void app.forkChat(chat.sessionId) },
       ...(chat.missing ? [{ label: 'Recreate folder', run: () => void app.restoreFolder(chat.sessionId) }] : []),
       { label: 'Change folder…', run: () => (app.dialog = { kind: 'move', session: chat }) },
       ...(chat.archived
         ? [{ label: 'Take out of archive', run: () => void app.archiveChat(chat.sessionId, false) }]
         : chat.missing
           ? []
-          : [{ label: 'Archive', run: () => void app.archiveChat(chat.sessionId, true) }]),
+          : [{ label: 'Archive', run: () => app.askArchive(chat) }]),
       { label: 'Delete…', danger: true, run: () => (app.dialog = { kind: 'delete', session: chat }) },
     ];
   }
@@ -409,7 +467,7 @@
     <a
       href={`#/s/${chat.sessionId}`}
       aria-current={chat.sessionId === app.sessionId ? 'page' : undefined}
-      title={`${chat.title}\nRuns on ${providerName(chat.provider)}${chat.model ? ` · ${modelName(chat.model)}` : ''}\nFolder: ${chat.folder}${chat.missing ? ' (deleted)' : ''} · ${ago(chat.lastModified)}`}
+      title={`${chat.title} · ${chatName(chat.sessionId)}\nRuns on ${providerName(chat.provider)}${chat.model ? ` · ${modelName(chat.model)}` : ''}\nFolder: ${chat.folder}${chat.missing ? ' (deleted)' : ''} · ${ago(chat.lastModified)}${origin(chat)}`}
     >
       <span
         class="dot"
@@ -419,6 +477,7 @@
         aria-label={chat.activity ? ACTIVITY_LABEL[chat.activity] : undefined}
       ></span>
       <span class="agent {chat.provider}" aria-label={`On ${providerName(chat.provider)}`}><ProviderMark provider={chat.provider} size={11} /></span>
+      {#if chat.parent}<span class="child-mark" aria-label="Started by another chat">↳</span>{/if}
       <span class="label" class:unread={chat.activity === 'done'}>{@render marked(chat.title, chatMatches.get(chat.sessionId)?.inName)}</span>
       {#if depth === null}
         <span class="where" class:gone={chat.missing}>{@render marked(folderLabel(chat.folder), chatMatches.get(chat.sessionId)?.inPlace)}</span>
@@ -429,7 +488,44 @@
         <span class="where" title={folderPlace(chat.folder, app.home)}>{@render marked(relative, chatMatches.get(chat.sessionId)?.inPlace.map(i => i - start))}</span>
       {/if}
     </a>
-    <span class="more"><ActionMenu label={`More for ${chat.title}`} actions={actions(chat)} chrome /></span>
+    <span class="more">
+      <!-- Fork: a copy of the chat with its whole conversation, to take another way. -->
+      <button class="tool fork" aria-label={`Fork ${chat.title}`} title="Fork: a copy of this chat, to take another way" onclick={() => void app.forkChat(chat.sessionId)}>
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+          <circle cx="4.5" cy="3.5" r="1.6" /><circle cx="11.5" cy="3.5" r="1.6" /><circle cx="8" cy="12.5" r="1.6" />
+          <path d="M4.5 5.1v1.4c0 1.4 1 2.2 2.3 2.6L8 9.4v1.5M11.5 5.1v1.4c0 1.4-1 2.2-2.3 2.6L8 9.4" />
+        </svg>
+      </button>
+      <ActionMenu label={`More for ${chat.title}`} actions={actions(chat)} chrome />
+    </span>
+  </li>
+{/snippet}
+
+{#snippet activeRow(chat: SessionSummary, child: boolean, kids: SessionSummary[] = [])}
+  <!-- A quiet parent shows how its children stand instead. -->
+  {@const shown = chat.activity ?? (kids.some((kid) => kid.activity === 'waiting') ? 'waiting' : kids.some((kid) => kid.activity === 'working') ? 'working' : 'done')}
+  <li class="chat flat activity-row" class:active={chat.sessionId === app.sessionId} class:child>
+    <a
+      href={`#/s/${chat.sessionId}`}
+      aria-current={chat.sessionId === app.sessionId ? 'page' : undefined}
+      title={`${chat.title} · ${chatName(chat.sessionId)}\n${chat.activity ? ACTIVITY_LABEL[chat.activity] : `Its child chats: ${groupSum(kids)}`}${since(chat) ? ` · ${since(chat)}` : ''}\nFolder: ${chat.folder}${origin(chat)}`}
+    >
+      <span class="status {shown}" aria-hidden="true">
+        {#if shown === 'done'}
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.5 6.5l2.25 2.25L9.5 3.75" />
+          </svg>
+        {:else if shown === 'waiting'}
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect x="5" y="1.75" width="2" height="5.5" rx="1" /><circle cx="6" cy="9.5" r="1.15" /></svg>
+        {:else}
+          <span class="spin"></span>
+        {/if}
+      </span>
+      {#if child}<span class="child-mark" aria-hidden="true">↳</span>{/if}
+      <span class="agent {chat.provider}" aria-label={`On ${providerName(chat.provider)}`}><ProviderMark provider={chat.provider} size={11} /></span>
+      <span class="label" class:unread={chat.activity === 'done'}>{@render marked(chat.title, chatMatches.get(chat.sessionId)?.inName)}</span>
+      {#if chat.activity}<span class="state {chat.activity}">{ACTIVITY_LABEL[chat.activity]}</span>{/if}
+    </a>
   </li>
 {/snippet}
 
@@ -544,29 +640,21 @@
   </button>
   {#if activeOpen}
     <ul>
-      {#each active as chat (chat.sessionId)}
-        <li class="chat flat activity-row" class:active={chat.sessionId === app.sessionId}>
-          <a
-            href={`#/s/${chat.sessionId}`}
-            aria-current={chat.sessionId === app.sessionId ? 'page' : undefined}
-            title={`${chat.title}\n${ACTIVITY_LABEL[chat.activity!]}${since(chat) ? ` · ${since(chat)}` : ''}\nFolder: ${chat.folder}`}
-          >
-            <span class="status {chat.activity}" aria-hidden="true">
-              {#if chat.activity === 'done'}
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M2.5 6.5l2.25 2.25L9.5 3.75" />
-                </svg>
-              {:else if chat.activity === 'waiting'}
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect x="5" y="1.75" width="2" height="5.5" rx="1" /><circle cx="6" cy="9.5" r="1.15" /></svg>
-              {:else}
-                <span class="spin"></span>
-              {/if}
-            </span>
-            <span class="agent {chat.provider}" aria-label={`On ${providerName(chat.provider)}`}><ProviderMark provider={chat.provider} size={11} /></span>
-            <span class="label" class:unread={chat.activity === 'done'}>{@render marked(chat.title, chatMatches.get(chat.sessionId)?.inName)}</span>
-            <span class="state {chat.activity}">{ACTIVITY_LABEL[chat.activity!]}</span>
-          </a>
-        </li>
+      {#each activeRows as row (row.chat.sessionId)}
+        {@render activeRow(row.chat, false, row.kids)}
+        {#if row.kids.length}
+          {@const open = openGroups.get(row.chat.sessionId) ?? row.kids.some((kid) => kid.activity === 'waiting')}
+          <li class="group">
+            <button class="group-toggle" aria-expanded={open} onclick={() => openGroups.set(row.chat.sessionId, !open)}
+              title={open ? 'Hide its child chats' : 'Show its child chats'}>
+              <svg class="chevron" class:open width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M3 1.5 7.5 5 3 8.5z" /></svg>
+              {row.kids.length} child {row.kids.length === 1 ? 'chat' : 'chats'}<span class="group-sum">{groupSum(row.kids)}</span>
+            </button>
+          </li>
+          {#if open}
+            {#each row.kids as kid (kid.sessionId)}{@render activeRow(kid, true)}{/each}
+          {/if}
+        {/if}
       {:else}
         <li class="none">{query ? 'No matching active chats' : 'No chats are working right now'}</li>
       {/each}
@@ -583,6 +671,15 @@
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M2 3h4l1 1.5h6.5V9H2z" />
           {#if compact}<path d="M3 11.5h10M3 14h10" />{:else}<path d="M4 10v3h3m2 0h4" />{/if}
+        </svg>
+      </button>
+    {/if}
+    {#if !editMode && anyChildren}
+      <button type="button" class="layout-toggle" role="switch" aria-label="Hide child chats" aria-checked={hideChildren}
+        title={hideChildren ? 'Child chats are hidden from the tree (they show in Active) · Show them' : 'Hide child chats (chats other chats started) from the tree'} onclick={toggleChildren}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3.5 2.5v5.5a2 2 0 0 0 2 2H12" /><path d="m9.5 7.5 2.5 2.5-2.5 2.5" />
+          {#if hideChildren}<path d="M2 14 14 2" />{/if}
         </svg>
       </button>
     {/if}
@@ -1370,6 +1467,66 @@
 
   .tool.danger:hover {
     color: var(--danger);
+  }
+
+  .more .fork {
+    display: inline-grid;
+  }
+
+  /* A chat another chat started. */
+  .child-mark {
+    flex: none;
+    margin-right: -2px;
+    color: var(--chrome-muted);
+    font-size: 12px;
+  }
+
+  /* Child chats under the chat that started them, in the Active list. */
+  .group-toggle {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
+    padding: 1px 8px 3px 34px;
+    border: 0;
+    background: none;
+    color: var(--chrome-muted);
+    font-size: 12px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .group-toggle:hover {
+    color: var(--chrome-strong);
+  }
+
+  .group-toggle .chevron {
+    flex: none;
+    transition: transform 0.1s;
+  }
+
+  .group-toggle .chevron.open {
+    transform: rotate(90deg);
+  }
+
+  .group-sum {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.85;
+  }
+
+  .group-sum::before {
+    content: '· ';
+  }
+
+  .group-sum:empty {
+    display: none;
+  }
+
+  .activity-row.child > a {
+    padding-left: 22px;
   }
 
   /* Focus mode: a slim bar saying so, with the way back. */

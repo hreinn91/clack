@@ -7,6 +7,8 @@
   import Markdown from './Markdown.svelte';
   import ToolCard from './ToolCard.svelte';
   import ArtifactCard from './ArtifactCard.svelte';
+  import ChildChatsCard from './ChildChatsCard.svelte';
+  import ChildReports from './ChildReports.svelte';
   import PictureViewer from './PictureViewer.svelte';
   import { isArtifactTool } from '../lib/artifacts.svelte';
 
@@ -109,6 +111,10 @@
   </details>
 {:else if item.kind === 'tool' && isArtifactTool(item.name)}
   <ArtifactCard {item} />
+{:else if item.kind === 'tool' && item.name === 'mcp__clack__start_chats'}
+  <ChildChatsCard {item} />
+{:else if item.kind === 'tool' && item.name === 'mcp__clack__report_to_parent' && !item.result?.isError}
+  <ChildReports {item} />
 {:else if item.kind === 'tool'}
   <ToolCard {item} />
 {:else if item.kind === 'notice'}

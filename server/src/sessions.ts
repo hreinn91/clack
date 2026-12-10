@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { resolve } from 'node:path';
 import type {
+  ChatRef,
+  ChildReport,
   CacheInfo,
   ContextDetail,
   ContextUsage,
@@ -26,6 +28,8 @@ import type {
   SessionSummary,
 } from '../../shared/protocol.ts';
 import { buildHandover, stripHandover, withHandover } from './agents/handover.ts';
+import { parseReports, reportsMessage, stripBrief, withBrief } from './agents/briefs.ts';
+import { childEntry, forgetRelations, forkSource, noteFork, updateChild } from './family.ts';
 import { backend, backends } from './agents/registry.ts';
 import type { AgentRun, RunHost, StoredSession, ToolItem } from './agents/types.ts';
 import { allRecords, chatOf, forgetChat, isEarlierSegment, noteChat, recordOf, saveSegments, segmentsOf, startChat } from './chats.ts';
@@ -47,8 +51,21 @@ import type { Prefs } from './prefs.ts';
 
 export type Listener = (msg: ServerMessage) => void;
 
-/** Emits 'sessions_changed' whenever the session list may look different. */
+/**
+ * Emits 'sessions_changed' whenever the session list may look different, and
+ * 'turn_ended' with a chat's id when its agent finishes (or stops) a reply.
+ */
 export const bus = new EventEmitter();
+
+/**
+ * What a chat's header shows about its relatives (see children.ts, which sets
+ * it): its parent, its children and their state. Set from outside so this
+ * module does not depend on the one that starts child chats.
+ */
+let familyMeta: (chatId: string) => Pick<SessionMeta, 'parent' | 'forkOf' | 'children' | 'reportsWaiting'> = () => ({});
+export function provideFamilyMeta(fn: typeof familyMeta): void {
+  familyMeta = fn;
+}
 
 const MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -107,6 +124,11 @@ export class LiveSession implements RunHost {
   /** How the reply being written ended, for Stats: stopped or failed, when a notice says so. */
   private turnOutcome: 'done' | 'stopped' | 'failed' = 'done';
 
+  /** How the last reply ended: finished, stopped, or failed. */
+  get lastOutcome(): 'done' | 'stopped' | 'failed' {
+    return this.turnOutcome;
+  }
+
   /** The providers' conversations this chat is made of, oldest first. Empty until the agent has saved anything. */
   private segments: Segment[];
   private run: AgentRun;
@@ -119,6 +141,8 @@ export class LiveSession implements RunHost {
   private tools = new Map<string, ToolItem>();
   /** After a switch: the conversation so far, sent to the new agent ahead of the next message. */
   private handover: string | undefined;
+  /** Cards Clack itself shows (not the agent's): what to do with the answer, by request id. */
+  private own = new Map<string, (decision: PermissionDecision, answers?: Record<string, string>) => void>();
 
   constructor(init: { chatId: string; cwd: string; prefs: Prefs; segments: Segment[]; items?: Item[]; title?: string }) {
     this.sessionId = init.chatId;
@@ -130,6 +154,8 @@ export class LiveSession implements RunHost {
     this.model = sameProvider ? init.prefs.model : null;
     this.effort = sameProvider ? init.prefs.effort : null;
     this.title = init.title;
+    // A child chat keeps the mode it was started in (never looser than its parent's) across restarts.
+    this.mode = childEntry(init.chatId)?.mode ?? 'auto';
     this.items = init.items ?? [];
     for (const item of this.items) if (item.kind === 'tool') this.tools.set(item.id, item);
     this.run = this.makeRun();
@@ -188,6 +214,7 @@ export class LiveSession implements RunHost {
       gitBranch: gitBranch(this.cwd),
       tasks: this.run.tasks(),
       ...(this.gitSummary ? { gitChanges: this.gitSummary } : {}),
+      ...familyMeta(this.sessionId),
     };
   }
 
@@ -214,7 +241,12 @@ export class LiveSession implements RunHost {
 
   // ---- actions from the UI -------------------------------------------------
 
-  prompt(text: string): void {
+  /**
+   * Sends a message to the agent. A child chat's task comes `from` the chat
+   * that started it, and a parent is passed its children's `reports`: each is
+   * shown as what it is, and the agent reads it with a word on what it is.
+   */
+  prompt(text: string, extra: { from?: ChatRef & { title: string }; reports?: ChildReport[] } = {}): void {
     if (this.state === 'running') throw new Error(`${agentName(this.provider)} is still working. Stop it first or wait for it to finish.`);
     if (!isFolder(this.cwd)) {
       throw new Error(`This chat's folder, ${folderLabel(this.cwd)}, was deleted. Recreate it or pick another folder to continue.`);
@@ -226,11 +258,20 @@ export class LiveSession implements RunHost {
       const said = text.split('\n\nAttached files:\n')[0]!.trim() || text;
       this.title = said.length > 80 ? `${said.slice(0, 80)}…` : said;
     }
-    this.addItem({ kind: 'user', id, text, ts: Date.now() });
+    const { from, reports } = extra;
+    this.addItem({
+      kind: 'user',
+      id,
+      text: reports ? '' : text,
+      ...(from ? { from: { chatId: from.chatId, provider: from.provider, ...(from.model ? { model: from.model } : {}) } } : {}),
+      ...(reports ? { reports } : {}),
+      ts: Date.now(),
+    });
     this.setState('running');
     this.lastActivity = Date.now();
+    const message = reports ? reportsMessage(reports) : from ? withBrief(text, from) : text;
     // Just switched: the new agent reads the conversation so far first. The chat shows only what was typed.
-    const said = this.handover ? withHandover(text, this.handover) : text;
+    const said = this.handover ? withHandover(message, this.handover) : message;
     this.handover = undefined;
     this.run.prompt(id, said).catch((err: unknown) => {
       this.notice('error', err instanceof Error ? err.message : String(err));
@@ -246,12 +287,17 @@ export class LiveSession implements RunHost {
 
   async setMode(mode: PermissionMode): Promise<void> {
     this.mode = mode;
+    if (childEntry(this.sessionId)) updateChild(this.sessionId, { mode });
     await this.run.setMode(mode);
     this.emitMeta();
   }
 
-  /** Switches model and effort, and provider before the chat has started. Takes effect from the next message. */
-  async configure(prefs: Prefs): Promise<void> {
+  /**
+   * Switches model and effort, and provider before the chat has started. Takes
+   * effect from the next message. `remember` makes it the choice for new chats
+   * too, as a choice in the message box does; a child chat's model does not.
+   */
+  async configure(prefs: Prefs, remember = true): Promise<void> {
     const provider = prefs.provider ?? this.provider;
     if (this.state === 'running') throw new Error(`Wait for ${agentName(this.provider)} to finish before changing the model or effort.`);
     if (provider !== this.provider) {
@@ -286,7 +332,8 @@ export class LiveSession implements RunHost {
       this.model = prefs.model;
       this.effort = prefs.effort;
     }
-    savePrefs(this.sessionId, { provider, model: prefs.model, effort: prefs.effort });
+    if (remember) savePrefs(this.sessionId, { provider, model: prefs.model, effort: prefs.effort });
+    else saveSessionPrefs(this.sessionId, { provider, model: prefs.model, effort: prefs.effort });
     this.log('notice', `Model set to ${prefs.model ?? 'default'}, effort ${prefs.effort ?? 'default'}`);
     this.emitMeta();
   }
@@ -294,9 +341,43 @@ export class LiveSession implements RunHost {
   resolvePermission(id: string, decision: PermissionDecision, answers?: Record<string, string>): void {
     const request = this.requests.get(id);
     if (!request) return;
+    const own = this.own.get(id);
+    if (own) {
+      this.log('permission', `${decision === 'allow' ? 'Allowed' : answers?.note ? 'Answered' : 'Held off'}: ${request.title ?? request.toolName}`);
+      this.own.delete(id);
+      this.answered(id);
+      own(decision, answers);
+      return;
+    }
     const verdict = decision === 'deny' ? 'Denied' : decision === 'always' ? 'Always allowed' : 'Allowed';
     this.log('permission', `${verdict}: ${request.toolName} ${clip(JSON.stringify(request.input), 500)}`);
     this.run.answer(id, decision, answers);
+  }
+
+  /**
+   * Shows a card of Clack's own (such as the one before child chats are
+   * started) and waits for the person's answer. A turn that ends first
+   * answers it with a deny, marked abandoned.
+   */
+  askClack(request: PermissionRequest): Promise<{ decision: PermissionDecision; answers?: Record<string, string> }> {
+    return new Promise((resolve) => {
+      this.own.set(request.id, (decision, answers) => resolve({ decision, ...(answers ? { answers } : {}) }));
+      this.ask(request);
+    });
+  }
+
+  /** Clack's own cards still open when the turn they belong to ends: no one will act on the answer. */
+  private dropOwnCards(): void {
+    for (const [id, done] of [...this.own]) {
+      this.own.delete(id);
+      this.answered(id);
+      done('deny', { abandoned: '1' });
+    }
+  }
+
+  /** Sends the chat's header again: its relatives changed (a child chat started, finished or reported). */
+  refresh(): void {
+    this.emitMeta();
   }
 
   /** Stops the agent's process. The conversation stays, and the next prompt resumes it. */
@@ -391,6 +472,7 @@ export class LiveSession implements RunHost {
 
   /** Ends the chat for good: stops its process and tells anyone looking at it. */
   async discard(): Promise<void> {
+    this.dropOwnCards();
     for (const id of [...this.requests.keys()]) this.run.answer(id, 'deny');
     await this.run.settle();
     const gone: ServerMessage = { t: 'error', sessionId: this.sessionId, message: 'This chat was deleted.' };
@@ -421,12 +503,14 @@ export class LiveSession implements RunHost {
 
   turnEnded(): void {
     this.lastActivity = Date.now();
+    this.dropOwnCards();
     this.setState('idle');
     bus.emit('sessions_changed');
     this.lookAtGitSoon(300);
   }
 
   processEnded(): void {
+    this.dropOwnCards();
     for (const id of [...this.requests.keys()]) this.answered(id);
     this.clearDrafts();
     this.setState('idle');
@@ -659,6 +743,7 @@ export class LiveSession implements RunHost {
       });
       markFinished(this.sessionId);
       bus.emit('sessions_changed');
+      bus.emit('turn_ended', this.sessionId);
     }
     this.emitMeta();
   }
@@ -675,8 +760,7 @@ const live = new Map<string, LiveSession>();
 const loading = new Map<string, Promise<LiveSession>>();
 
 /** A new chat in a folder, on the agent it should start on (see startingProvider). */
-export function createSession(cwd: string, provider?: Provider): LiveSession {
-  const chatId = randomUUID();
+export function createSession(cwd: string, provider?: Provider, chatId: string = randomUUID()): LiveSession {
   const prefs = defaultPrefs(provider);
   const session = new LiveSession({ chatId, cwd, prefs, segments: [] });
   live.set(chatId, session);
@@ -702,6 +786,16 @@ draftsBus.on('changed', (chatId: string, draft: unknown) => {
   else drafted.delete(chatId);
   if (had !== !!draft && isUnstarted(chatId)) bus.emit('sessions_changed');
 });
+
+/** A chat in memory, if it is there; nothing is read from disk. */
+export function liveSession(chatId: string): LiveSession | undefined {
+  return live.get(chatId.toLowerCase()) ?? live.get(chatId);
+}
+
+/** How many chats' agents are writing a reply right now. */
+export function runningChats(): LiveSession[] {
+  return [...live.values()].filter((session) => session.state === 'running');
+}
 
 /** Returns the session if it is already in memory, otherwise loads its transcript from disk. */
 export function openSession(sessionId: string): Promise<LiveSession> {
@@ -778,8 +872,22 @@ async function loadFromDisk(chatId: string): Promise<LiveSession> {
         { kind: 'notice', id: `${segment.sessionId}:missing`, level: 'error', text: `This part of the chat could not be read (${err instanceof Error ? err.message : String(err)}).` },
       ]);
     for (const item of part) {
-      // The conversation handed over at a switch is for the agent, not for reading again here.
-      if (item.kind === 'user') item.text = stripHandover(item.text).text;
+      if (item.kind === 'user') {
+        // The conversation handed over at a switch is for the agent, not for reading again here.
+        item.text = stripHandover(item.text).text;
+        // A child chat's task from its parent, and children's reports passed on to a parent, show as what they are.
+        const reports = parseReports(item.text);
+        if (reports) {
+          item.text = '';
+          item.reports = reports;
+        } else {
+          const brief = stripBrief(item.text);
+          if (brief.from) {
+            item.text = brief.text;
+            item.from = brief.from;
+          }
+        }
+      }
       items.push(item);
     }
     before = segment;
@@ -822,6 +930,35 @@ function cleanTitle(title: unknown): string {
   const clean = typeof title === 'string' ? title.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   if (!clean) throw new Error('A chat needs a name.');
   return clean;
+}
+
+/**
+ * A copy of a chat to take another way: each agent's part of it is copied by
+ * that agent (Claude Code's forkSession, Codex's thread/fork), so the fork has
+ * the whole conversation, works in the same folder on the same model, and the
+ * original is left as it is. Returns the new chat's id.
+ */
+export async function forkChat(chatId: string): Promise<string> {
+  const source = await openSession(chatId);
+  if (source.state === 'running') throw new Error(`Wait for ${agentName(source.provider)} to finish before forking this chat.`);
+  if (!source.parts.length) throw new Error('There is nothing in this chat to fork yet: send it a message first.');
+  const title = `${source.title ?? 'Untitled'} (fork)`.slice(0, 120);
+  const segments: Segment[] = [];
+  for (const part of source.parts) {
+    const id = await backend(part.provider).fork(part.sessionId, title);
+    segments.push({ ...part, sessionId: id });
+  }
+  // A chat of one Claude conversation goes by that conversation's id, as every such chat does; any other gets one of its own.
+  const only = segments.length === 1 && segments[0]!.provider === 'claude' ? segments[0]!.sessionId : undefined;
+  const forkId = only ?? randomUUID();
+  saveSegments(forkId, segments, { cwd: source.cwd, title });
+  saveSessionPrefs(forkId, { provider: source.provider, model: source.model, effort: source.effort });
+  // It works where the original works now, even if the conversation was started in another folder.
+  saveMovedFolder(forkId, folderLabel(source.cwd));
+  noteFork(forkId, chatId, source.title ?? 'Untitled');
+  source.log('notice', `Forked into a new chat (${forkId})`);
+  bus.emit('sessions_changed');
+  return forkId;
 }
 
 export async function renameChat(sessionId: string, title: unknown): Promise<void> {
@@ -881,6 +1018,7 @@ export async function deleteChat(sessionId: string): Promise<void> {
   }
   forgetSession(sessionId);
   forgetChat(sessionId);
+  forgetRelations(sessionId);
   forgetDraft(sessionId);
   markSeen(sessionId);
   await forgetDiagrams(sessionId);
@@ -949,6 +1087,7 @@ export async function listSummaries(): Promise<SessionSummary[]> {
       running: open?.state === 'running',
       archived: stored.archived,
       ...activityOf(chatId, open),
+      ...relationsOf(chatId),
     });
   }
   // A chat that switched agent, whose latest part its provider does not list (or not yet): from clack's own record.
@@ -959,7 +1098,9 @@ export async function listSummaries(): Promise<SessionSummary[]> {
       // A new chat whose first message is not sent yet: on the list while something is typed in it.
       const open = live.get(chatId);
       const draft = listDrafts()[chatId];
-      if (!draft && !open?.items.length) {
+      // A child chat waiting for its turn is listed (and kept) before its first message is sent.
+      const child = childEntry(chatId);
+      if (!draft && !open?.items.length && !child) {
         // Made and left without a word: its record goes after a while, unless someone is in it.
         if (!open && Date.now() - (record.createdAt ?? 0) > UNTYPED_KEPT_MS) forgetChat(chatId);
         continue;
@@ -969,13 +1110,14 @@ export async function listSummaries(): Promise<SessionSummary[]> {
       summaries.push({
         sessionId: chatId,
         provider: open?.provider ?? record.provider ?? 'claude',
-        title: open?.title ?? record.title ?? 'New chat',
+        title: open?.title ?? record.title ?? child?.title ?? 'New chat',
         folder: folderLabel(cwd),
         missing: !isFolder(cwd),
         lastModified: Math.max(draft?.at ?? 0, open?.lastActivity ?? 0, record.createdAt ?? 0),
         running: open?.state === 'running',
         archived: false,
         ...activityOf(chatId, open),
+        ...relationsOf(chatId),
       });
       continue;
     }
@@ -993,6 +1135,7 @@ export async function listSummaries(): Promise<SessionSummary[]> {
       running: open?.state === 'running',
       archived: false,
       ...activityOf(chatId, open),
+      ...relationsOf(chatId),
     });
   }
   // A brand-new chat is not on disk until its agent has answered once.
@@ -1008,9 +1151,23 @@ export async function listSummaries(): Promise<SessionSummary[]> {
       archived: false,
       missing: !isFolder(session.cwd),
       ...activityOf(session.sessionId, session),
+      ...relationsOf(session.sessionId),
     });
   }
   return summaries.sort((a, b) => b.lastModified - a.lastModified).slice(0, 200);
+}
+
+/** How a chat is related to others, for the sidebar: the chat that started it, or the one it was forked from. */
+function relationsOf(chatId: string): Pick<SessionSummary, 'parent' | 'forkOf' | 'reportsWaiting' | 'activity' | 'activityAt'> {
+  const parent = childEntry(chatId)?.parent;
+  const fork = forkSource(chatId)?.from;
+  const waiting = familyMeta(chatId).reportsWaiting;
+  return {
+    ...(parent ? { parent } : {}),
+    ...(fork ? { forkOf: fork } : {}),
+    // Its child chats' reports wait for the person to send them: it needs them, in the Active list.
+    ...(waiting ? { reportsWaiting: waiting, activity: 'waiting' as const, activityAt: Date.now() } : {}),
+  };
 }
 
 /** What a chat's agent is up to, for the Active list in the sidebar. */

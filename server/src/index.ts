@@ -64,7 +64,9 @@ import { statsReport } from './stats/index.ts';
 import { ArtifactError, artifactFile, deleteArtifact, listArtifacts, settleChatArtifacts } from './artifacts.ts';
 import { CLACK_TOOLS, runClackTool, validToolToken } from './agents/clackTools.ts';
 import { notes, prompts, NoteError } from './notes.ts';
-import { bus, contextDetail, createSession, deleteChat, deleteFolder, forgetRoot, gitDetail, gitDiff, listSummaries, moveChat, openSession, renameChat, restoreFolder, setArchived, shutdownAll, stopTask } from './sessions.ts';
+import { bus, contextDetail, createSession, deleteChat, deleteFolder, forgetRoot, forkChat, gitDetail, gitDiff, listSummaries, moveChat, openSession, renameChat, restoreFolder, setArchived, shutdownAll, stopTask } from './sessions.ts';
+// Loaded after the chats: child chats build on them, and register their tools with the agents' (see children.ts).
+import { sendReports, stopChildren } from './children.ts';
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal } from './terminal.ts';
 import { defaultPrefs } from './prefs.ts';
 import { registerWs } from './ws.ts';
@@ -378,6 +380,36 @@ app.post('/api/sessions/:id/tasks/:task/stop', async (req, reply) => {
     return { ok: true };
   } catch (err) {
     return reply.code(400).send({ error: err instanceof Error ? err.message : 'That task could not be stopped.' });
+  }
+});
+
+// A copy of a chat to take another way, with its whole conversation. Answers with the new chat's id.
+app.post('/api/sessions/:id/fork', async (req, reply) => {
+  try {
+    return { sessionId: await forkChat((req.params as { id: string }).id) };
+  } catch (err) {
+    return reply.code(400).send({ error: err instanceof Error ? err.message : 'The chat could not be forked.' });
+  }
+});
+
+// Stops a chat's child chats: the ones listed in `chats` (ids), or all of them.
+app.post('/api/sessions/:id/children/stop', async (req, reply) => {
+  const { chats } = (req.body ?? {}) as { chats?: unknown };
+  try {
+    const stopped = await stopChildren((req.params as { id: string }).id, Array.isArray(chats) && chats.length ? chats : undefined);
+    return { stopped };
+  } catch (err) {
+    return reply.code(400).send({ error: err instanceof Error ? err.message : 'They could not be stopped.' });
+  }
+});
+
+// Passes child chats' reports, held back near the plan's limit, on to the parent's agent now.
+app.post('/api/sessions/:id/children/reports', async (req, reply) => {
+  try {
+    await sendReports((req.params as { id: string }).id);
+    return { ok: true };
+  } catch (err) {
+    return reply.code(400).send({ error: err instanceof Error ? err.message : 'The reports could not be sent.' });
   }
 });
 

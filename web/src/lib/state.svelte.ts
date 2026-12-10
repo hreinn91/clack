@@ -209,7 +209,7 @@ class AppState {
   /** Whether the quick switcher (Cmd+K) is showing. */
   paletteOpen = $state(false);
   /** A question about one chat that is waiting for an answer: its new name, its new folder, or whether to delete it. */
-  dialog = $state<{ kind: 'rename' | 'move' | 'delete'; session: SessionSummary } | null>(null);
+  dialog = $state<{ kind: 'rename' | 'move' | 'delete' | 'archive'; session: SessionSummary } | null>(null);
   /** A folder in the chat tree waiting for its deletion to be confirmed: its name, as the tree has it. */
   deletingFolder = $state<string | null>(null);
   drawerOpen = $state(false);
@@ -710,21 +710,75 @@ class AppState {
       .sort((a, b) => b.modified - a.modified);
   }
 
-  async archiveChat(id: string, archived: boolean): Promise<void> {
+  /** Archives a chat, or takes it out; `withChildren` does the same to the chats it started. */
+  async archiveChat(id: string, archived: boolean, withChildren = false): Promise<void> {
     try {
-      await api(`/api/sessions/${id}`, { archived }, 'PATCH');
+      const ids = [id, ...(withChildren ? this.childrenOf(id).filter((chat) => chat.archived !== archived).map((chat) => chat.sessionId) : [])];
+      for (const chat of ids) await api(`/api/sessions/${chat}`, { archived }, 'PATCH');
       await this.loadSessions();
     } catch (err) {
       this.#fail(err);
     }
   }
 
-  /** Deletes a chat; its artifacts are kept (for the Artifacts page) unless `withArtifacts`. */
-  async deleteChat(id: string, withArtifacts = false): Promise<void> {
-    await api(`/api/sessions/${id}${withArtifacts ? '?artifacts=delete' : ''}`, undefined, 'DELETE');
+  /** The chats a chat started (its child chats), as the sidebar lists them. */
+  childrenOf(id: string): SessionSummary[] {
+    return this.sessions.filter((chat) => chat.parent === id);
+  }
+
+  /** Archive from a menu: a chat that started chats asks what to do with them first. */
+  askArchive(chat: SessionSummary): void {
+    if (this.childrenOf(chat.sessionId).some((child) => !child.archived)) this.dialog = { kind: 'archive', session: chat };
+    else void this.archiveChat(chat.sessionId, true);
+  }
+
+  /**
+   * Deletes a chat; its artifacts are kept (for the Artifacts page) unless
+   * `withArtifacts`. `withChildren` deletes the chats it started too (their
+   * artifacts kept or not the same way); otherwise they stay, as chats of their own.
+   */
+  async deleteChat(id: string, withArtifacts = false, withChildren = false): Promise<void> {
+    const query = withArtifacts ? '?artifacts=delete' : '';
+    if (withChildren) {
+      for (const child of this.childrenOf(id)) {
+        await api(`/api/sessions/${child.sessionId}${query}`, undefined, 'DELETE');
+        if (this.sessionId === child.sessionId) location.hash = '#/new';
+      }
+    }
+    await api(`/api/sessions/${id}${query}`, undefined, 'DELETE');
     // Leave before the list refreshes, so the page never shows a chat that is gone.
     if (this.sessionId === id) location.hash = '#/new';
     await this.loadSessions();
+  }
+
+  /** A copy of a chat with its whole conversation, to take another way. Opens it. */
+  async forkChat(id: string): Promise<void> {
+    try {
+      const { sessionId } = await api<{ sessionId: string }>(`/api/sessions/${id}/fork`, {});
+      await this.loadSessions();
+      location.hash = `#/s/${sessionId}`;
+    } catch (err) {
+      this.#fail(err);
+    }
+  }
+
+  /** Stops a chat's child chats: the ones given, or all of them. */
+  async stopChildren(id: string, chats?: string[]): Promise<void> {
+    try {
+      await api(`/api/sessions/${id}/children/stop`, { chats: chats ?? [] });
+      await this.loadSessions();
+    } catch (err) {
+      this.#fail(err);
+    }
+  }
+
+  /** Passes the child chats' reports, held near the plan's limit, on to the chat's agent now. */
+  async sendReports(id: string): Promise<void> {
+    try {
+      await api(`/api/sessions/${id}/children/reports`, {});
+    } catch (err) {
+      this.#fail(err);
+    }
   }
 
   /** Starts a chat in a folder under data/sessions, creating the folder if the name is new. */

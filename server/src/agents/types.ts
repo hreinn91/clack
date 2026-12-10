@@ -168,6 +168,8 @@ export interface AgentBackend {
   /** The prompt cache as of a saved conversation's last request, from the provider's own log. */
   cacheHistory?(sessionId: string): Promise<CacheInfo | undefined>;
   rename(sessionId: string, title: string): Promise<void>;
+  /** A copy of a saved conversation under a new id, with the title given; the original is left as it is. */
+  fork(sessionId: string, title: string): Promise<string>;
   setArchived(sessionId: string, archived: boolean): Promise<void>;
   remove(sessionId: string): Promise<void>;
   /** A run for a chat: a saved conversation to resume, or a new one (`sessionId` is a wish, where the provider takes one). */

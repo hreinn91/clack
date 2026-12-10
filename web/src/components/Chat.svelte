@@ -11,6 +11,9 @@
   import ChangesPanel from './ChangesPanel.svelte';
   import ContextPanel from './ContextPanel.svelte';
   import TasksPanel from './TasksPanel.svelte';
+  import ChildChatsPanel from './ChildChatsPanel.svelte';
+  import ChildReports from './ChildReports.svelte';
+  import { chatName } from '../../../shared/names.mts';
   import TurnSteps from './TurnSteps.svelte';
   import { isPlanCall } from '../lib/steps';
   import { artifacts } from '../lib/artifacts.svelte';
@@ -74,13 +77,14 @@
       ? [
           { label: `Find in chat (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘F' : 'Ctrl+F'})`, run: () => void finder?.show() },
           { label: 'Rename…', run: () => startRename() },
+          ...(gone || !app.items.length ? [] : [{ label: 'Fork', run: () => void app.forkChat(summary.sessionId) }]),
           ...(gone ? [{ label: 'Recreate folder', run: () => void app.restoreFolder(summary.sessionId) }] : []),
           { label: 'Change folder…', run: () => (app.dialog = { kind: 'move', session: summary }) },
           ...(summary.archived
             ? [{ label: 'Take out of archive', run: () => void app.archiveChat(summary.sessionId, false) }]
             : gone
               ? []
-              : [{ label: 'Archive', run: () => void app.archiveChat(summary.sessionId, true) }]),
+              : [{ label: 'Archive', run: () => app.askArchive(summary) }]),
           { label: 'Delete…', danger: true, run: () => (app.dialog = { kind: 'delete', session: summary }) },
         ]
       : [],
@@ -120,7 +124,8 @@
 
   type Group = {
     id: string;
-    kind: 'person' | 'model' | 'system' | 'switch';
+    /** `parent`: a child chat's task from the chat that started it; `reports`: child chats' reports passed on. */
+    kind: 'person' | 'model' | 'system' | 'switch' | 'parent' | 'reports';
     name: string;
     /** For the agent's turns: which agent wrote them. A chat that switched has turns from both. */
     provider: Provider;
@@ -148,11 +153,22 @@
       if (isPlanCall(item) && !stepsView) continue;
       if (item.kind === 'plan' && !item.steps.length && !item.markdown) continue;
       if (item.kind === 'divider') provider = item.to;
-      const kind = item.kind === 'user' ? 'person' : item.kind === 'notice' ? 'system' : item.kind === 'divider' ? 'switch' : 'model';
+      const kind =
+        item.kind === 'user'
+          ? item.from
+            ? 'parent'
+            : item.reports
+              ? 'reports'
+              : 'person'
+          : item.kind === 'notice'
+            ? 'system'
+            : item.kind === 'divider'
+              ? 'switch'
+              : 'model';
       const last = out.at(-1);
       // Raw shows a plan as a message of its own; Steps keeps it with the turn's work.
       const apart = !stepsView && (item.kind === 'plan' || last?.items[0]?.kind === 'plan');
-      if (last?.kind === kind && kind !== 'switch' && kind !== 'person' && !apart) {
+      if (last?.kind === kind && kind !== 'switch' && kind !== 'person' && kind !== 'parent' && kind !== 'reports' && !apart) {
         last.items.push(item);
         continue;
       }
@@ -173,8 +189,14 @@
       });
     }
     for (const group of out) {
+      const first = group.items[0];
       if (group.kind === 'person') group.name = app.userName;
-      else if (group.kind === 'system') group.name = 'clack';
+      else if (group.kind === 'system' || group.kind === 'reports') group.name = 'clack';
+      else if (group.kind === 'parent' && first?.kind === 'user' && first.from) {
+        // Signed by the chat that sent it: its model, and its name.
+        group.provider = first.from.provider;
+        group.name = `${first.from.model ? modelName(first.from.model) : providerName(first.from.provider)} · ${chatName(first.from.chatId)}`;
+      }
       else {
         // A subagent's entries carry no signature, so this is always the model the person is talking to.
         const signed = group.items.find((item) => item.model);
@@ -279,6 +301,24 @@
     <h1><button class="title" title={`${title} · Rename chat`} onclick={startRename}>{title}</button></h1>
   {/if}
   <p class="where">
+    {#if app.sessionId}
+      <!-- This chat's name: how its child chats and the person tell it apart from others. -->
+      <span class="callsign" title={`This chat's name is ${chatName(app.sessionId)}: chats it starts say they were started by ${chatName(app.sessionId)}.`}>{chatName(app.sessionId)}</span>
+    {/if}
+    {#if app.meta?.parent}
+      <a class="family" href={`#/s/${app.meta.parent.chatId}`} title={`Started by ${chatName(app.meta.parent.chatId)} · ${app.meta.parent.title}. Open that chat.`}>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M4 7l4-4 4 4" /></svg>
+        {chatName(app.meta.parent.chatId)}
+      </a>
+    {:else if app.meta?.forkOf}
+      <a class="family" href={`#/s/${app.meta.forkOf.chatId}`} title={`A fork of ${app.meta.forkOf.title}. Open that chat.`}>
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+          <circle cx="4.5" cy="3.5" r="1.6" /><circle cx="11.5" cy="3.5" r="1.6" /><circle cx="8" cy="12.5" r="1.6" />
+          <path d="M4.5 5.1v1.4c0 1.4 1 2.2 2.3 2.6L8 9.4v1.5M11.5 5.1v1.4c0 1.4-1 2.2-2.3 2.6L8 9.4" />
+        </svg>
+        Fork
+      </a>
+    {/if}
     {#if summary}<ProviderChip />{/if}
     {#if summary && !gone}
       <ContextPanel />
@@ -302,6 +342,7 @@
         </button>
       {/if}
       <TasksPanel />
+      <ChildChatsPanel />
     {/if}
     {#if gone}
       <span class="archived" title="This chat's folder was deleted">Folder deleted</span>
@@ -382,6 +423,25 @@
             <small>The chat moved to {providerName(item.to)} here, and it was handed the conversation so far.</small>
           </div>
         {/if}
+      {:else if group.kind === 'parent'}
+        {@const item = group.items[0]}
+        {#if item?.kind === 'user' && item.from}
+          <Message kind="model" name={group.name} ts={group.ts} provider={group.provider} copyText={item.text}>
+            <!-- The task a parent chat gave this one: a click away from the chat that sent it. -->
+            <a class="from-parent" href={`#/s/${item.from.chatId}`} title="Open the chat that started this one">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M4 7l4-4 4 4" /></svg>
+              Task from <strong>{chatName(item.from.chatId)}</strong>{app.meta?.parent?.chatId === item.from.chatId ? ` · ${app.meta.parent.title}` : ''}
+            </a>
+            <div class="task"><Markdown text={item.text} /></div>
+          </Message>
+        {/if}
+      {:else if group.kind === 'reports'}
+        {@const item = group.items[0]}
+        {#if item?.kind === 'user' && item.reports}
+          <Message kind="system" name="clack" ts={group.ts}>
+            <ChildReports reports={item.reports} />
+          </Message>
+        {/if}
       {:else}
         <Message kind={group.kind} name={group.name} ts={group.ts} provider={group.provider}
           copyText={messageText(group, group.kind === 'model' && index === groups.length - 1 ? streamingText : '')}>
@@ -419,6 +479,18 @@
     {/if}
   </div>
 </div>
+
+{#if app.meta?.reportsWaiting && !app.running}
+  <!-- Reports held back near the plan's limit (or after many wake-ups today), for the person to send. -->
+  <div class="held" role="status">
+    <p>
+      {app.meta.reportsWaiting === 1 ? 'A child chat reported back' : `${app.meta.reportsWaiting} child chats reported back`}.
+      Clack held {app.meta.reportsWaiting === 1 ? 'the report' : 'their reports'} instead of starting a turn, as the plan is near its limit. Send
+      {app.meta.reportsWaiting === 1 ? 'it' : 'them'} to {providerName(app.provider)} when you are ready.
+    </p>
+    <button class="btn primary" onclick={() => app.sessionId && void app.sendReports(app.sessionId)}>Send {app.meta.reportsWaiting === 1 ? 'report' : 'reports'}</button>
+  </div>
+{/if}
 
 {#if gone && summary}
   <div class="gone" role="status">
@@ -731,6 +803,71 @@
   .artifacts-chip .n {
     color: var(--text);
     font-weight: 700;
+  }
+
+  /* This chat's name, and the chat it came from. */
+  .callsign {
+    margin-right: 2px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .family {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 6px;
+    padding: 2px 6px 2px 5px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    color: inherit;
+    font-size: 12px;
+    text-decoration: none;
+    vertical-align: middle;
+  }
+
+  .family:hover {
+    border-color: var(--border-strong);
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  /* A child chat's task, from the chat that started it. */
+  .from-parent {
+    display: inline-flex;
+    justify-self: start;
+    width: fit-content;
+    align-items: center;
+    gap: 5px;
+    margin: 0 0 4px;
+    padding: 2px 8px 2px 6px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--text);
+    font-size: 12.5px;
+    text-decoration: none;
+  }
+
+  .from-parent:hover {
+    text-decoration: underline;
+  }
+
+  .held {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 16px 8px;
+    padding: 10px 14px;
+    border: 1px solid color-mix(in srgb, var(--attention) 50%, var(--border));
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--attention) 10%, var(--surface));
+  }
+
+  .held p {
+    flex: 1;
+    margin: 0;
+    font-size: 13.5px;
   }
 
   .artifacts-chip .dot {

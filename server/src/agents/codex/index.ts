@@ -175,6 +175,13 @@ export const codex: AgentBackend = {
     await appServer.request('thread/name/set', { threadId: sessionId, name: title });
   },
 
+  fork: async (sessionId, title) => {
+    // Kept on disk like any thread (not ephemeral), so the fork can be carried on later.
+    const answer = await appServer.request<{ thread: { id: string } }>('thread/fork', { threadId: sessionId, ephemeral: false });
+    await appServer.request('thread/name/set', { threadId: answer.thread.id, name: title }).catch(() => undefined);
+    return answer.thread.id;
+  },
+
   setArchived: async (sessionId, archived) => {
     await appServer.request(archived ? 'thread/archive' : 'thread/unarchive', { threadId: sessionId });
   },

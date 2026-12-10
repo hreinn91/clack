@@ -10,7 +10,31 @@ import { stepsFromInput } from './types.ts';
 // and show the person the steps of the work under way (update_steps), which
 // the chat draws as a checklist (the chat's plan, see agents/*/plans).
 
-export const CLACK_TOOL_NAMES = ['update_steps', 'create_artifact', 'update_artifact', 'list_artifacts', 'read_artifact'] as const;
+export const CLACK_TOOL_NAMES = [
+  'update_steps',
+  'create_artifact',
+  'update_artifact',
+  'list_artifacts',
+  'read_artifact',
+  'start_chats',
+  'list_child_chats',
+  'wait_for_chats',
+  'send_to_chat',
+  'stop_chats',
+  'report_to_parent',
+] as const;
+
+/** The tools for child chats (see children.ts), which asks the person itself where it should. */
+export const FAMILY_TOOL_NAMES = ['start_chats', 'list_child_chats', 'wait_for_chats', 'send_to_chat', 'stop_chats', 'report_to_parent'] as const;
+
+/**
+ * Runs the tools for child chats. Set by children.ts when it loads: this
+ * module is loaded by the agents, before the chats it would need exist.
+ */
+let familyTools: ((chatId: string, name: string, args: Record<string, unknown>) => Promise<string>) | undefined;
+export function provideFamilyTools(run: typeof familyTools): void {
+  familyTools = run;
+}
 export type ClackToolName = (typeof CLACK_TOOL_NAMES)[number];
 
 /** Describes the tools the same way for both agents (JSON Schema, as MCP wants it). */
@@ -106,6 +130,86 @@ export const CLACK_TOOLS: {
       required: ['id'],
     },
   },
+  {
+    name: 'start_chats',
+    description:
+      'Start child chats: separate Clack chats, each working on its own task in another folder Clack manages (another ' +
+      'repository, say), on a model you pick, which the person can open and step into, and which report back to you. For ' +
+      'independent work spread over several folders, such as the same change in five repositories. Load the clack:delegate ' +
+      'skill before the first time. Not for work in this folder or quick lookups: do those yourself, or use your own ' +
+      'subagents. A child gets only the task you write, so write it out in full. The person is asked first, unless this ' +
+      'chat is in Auto mode and you start only a few. Returns each chat\'s name and id.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        chats: {
+          type: 'array',
+          description: 'The chats to start, one per folder.',
+          items: {
+            type: 'object',
+            properties: {
+              folder: { type: 'string', description: 'The folder it works in, as the sidebar shows it (a name under data/sessions) or its whole path. Not this chat\'s own folder.' },
+              title: { type: 'string', description: 'A few words the person will know it by.' },
+              task: { type: 'string', description: 'Everything it needs: the goal, where to look, constraints, what done means, and what to report.' },
+              model: { type: 'string', description: 'A model by name or id ("sonnet", "haiku", "gpt-6.2-sol"). A cheaper one suits routine work. This chat\'s own model if left out.' },
+              effort: { type: 'string', description: 'Effort level, such as low, medium or high, if the model takes one.' },
+              mode: { type: 'string', enum: ['default', 'acceptEdits', 'plan', 'auto'], description: 'At most this chat\'s own mode, which it gets if left out.' },
+            },
+            required: ['folder', 'title', 'task'],
+          },
+        },
+        reason: { type: 'string', description: 'One or two sentences for the person: why split the work this way.' },
+      },
+      required: ['chats'],
+    },
+  },
+  {
+    name: 'list_child_chats',
+    description: 'List the child chats this chat started: name, id, folder, model, status (queued, working, waiting for the person, done, blocked, failed, stopped) and their reports.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'wait_for_chats',
+    description:
+      'Wait until child chats you started are done (all of them, or the ones named), for up to `minutes` (10 if left out, ' +
+      'at most 30), and get their reports. Waiting is optional: you can end your turn instead, and Clack passes their ' +
+      'reports on to you in a message once all of them are done.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        chats: { type: 'array', items: { type: 'string' }, description: 'Names or ids; all of this chat\'s child chats if left out.' },
+        minutes: { type: 'number' },
+      },
+    },
+    annotations: { readOnlyHint: true },
+  },
+  {
+    name: 'send_to_chat',
+    description: 'Send a follow-up to a child chat you started, once it is done: answer its question, or ask it for more. It works on it and reports back again.',
+    inputSchema: {
+      type: 'object',
+      properties: { chat: { type: 'string', description: 'Its name or id.' }, message: { type: 'string' } },
+      required: ['chat', 'message'],
+    },
+  },
+  {
+    name: 'stop_chats',
+    description: 'Stop child chats you started: the ones named, or all of them. Those still waiting to start are not started.',
+    inputSchema: { type: 'object', properties: { chats: { type: 'array', items: { type: 'string' }, description: 'Names or ids; all if left out.' } } },
+  },
+  {
+    name: 'report_to_parent',
+    description:
+      'Only in a chat another chat started: report back to that chat once, when you are done or cannot go on, then end ' +
+      'your turn. status: done, blocked (you need something you do not have) or failed. summary: what you did, what you ' +
+      'found, what changed (files, branches, commits), and what is left, in a few short paragraphs or a list.',
+    inputSchema: {
+      type: 'object',
+      properties: { status: { type: 'string', enum: ['done', 'blocked', 'failed'] }, summary: { type: 'string' } },
+      required: ['status', 'summary'],
+    },
+  },
 ];
 
 /** A line the UI reads to show the artifact's card in the chat. */
@@ -115,6 +219,10 @@ export function artifactMarker(chatId: string, id: string, version: number): str
 
 /** Runs one of Clack's tools for a chat; the answer is text for the agent. Throws with a message it can act on. */
 export async function runClackTool(chatId: string, cwd: string, name: string, args: Record<string, unknown>): Promise<string> {
+  if ((FAMILY_TOOL_NAMES as readonly string[]).includes(name)) {
+    if (!familyTools) throw new ArtifactError(503, 'Child chats are not ready yet; try again in a moment.');
+    return familyTools(chatId, name, args);
+  }
   switch (name) {
     case 'create_artifact': {
       const meta = await createArtifact(chatId, cwd, args);

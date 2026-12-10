@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { PermissionRequest } from '../../../shared/protocol';
-  import { providerName } from '../lib/format';
+  import { modelName, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import ToolInput from './ToolInput.svelte';
 
@@ -36,6 +36,12 @@
       : '',
   );
 
+  /** The agent means to start child chats: Start them, Hold off, or a note back to it (which it answers with a new plan). */
+  const spawn = $derived(request.spawn);
+  let telling = $state(false);
+  let note = $state('');
+  const MODE: Record<string, string> = { default: 'Ask before changes', acceptEdits: 'Accept file edits', plan: 'Plan only', auto: 'Auto' };
+
   let picked = $state<Record<number, string[]>>({});
   let typed = $state<Record<number, string>>({});
 
@@ -63,7 +69,44 @@
 </script>
 
 <section class="card" aria-label={`${agent} needs your input`}>
-  {#if form}
+  {#if spawn}
+    <h3>{agent} wants to start {spawn.chats.length === 1 ? 'a child chat' : `${spawn.chats.length} child chats`}</h3>
+    <p class="desc">
+      {spawn.reason ? `${spawn.reason} ` : ''}Each works on its own task in its folder, shows in the sidebar, and reports back to this
+      chat. They use your plan like any chat.
+    </p>
+    <ol class="plan">
+      {#each spawn.chats as chat, i (i)}
+        <li>
+          <p class="plan-head"><strong>{chat.title}</strong> <code>{chat.folder}</code></p>
+          <p class="plan-meta">
+            {chat.model ? modelName(chat.model) : `${providerName(chat.provider)}'s default model`}{chat.effort ? ` · ${chat.effort} effort` : ''} · {MODE[chat.mode]}
+          </p>
+          <details>
+            <summary>The task</summary>
+            <p class="task">{chat.task}</p>
+          </details>
+        </li>
+      {/each}
+    </ol>
+    {#if telling}
+      <label class="field">
+        <span>What should {agent} change before starting them?</span>
+        <!-- svelte-ignore a11y_autofocus -->
+        <textarea rows="3" bind:value={note} autofocus placeholder="Use Haiku for the docs repos, and leave out billing-service."></textarea>
+      </label>
+      <div class="actions">
+        <button class="btn" onclick={() => (telling = false)}>Back</button>
+        <button class="btn primary" disabled={!note.trim()} onclick={() => app.decide(request.id, 'deny', { note: note.trim() })}>Send to {agent}</button>
+      </div>
+    {:else}
+      <div class="actions">
+        <button class="btn" title="Start none of them; the agent carries on without them" onclick={() => app.decide(request.id, 'deny')}>Hold off</button>
+        <button class="btn" title="Tell the agent what to change; it comes back with a new plan for you to approve" onclick={() => (telling = true)}>Tell it more…</button>
+        <button class="btn primary" onclick={() => app.decide(request.id, 'allow')}>Start {spawn.chats.length === 1 ? 'it' : `all ${spawn.chats.length}`}</button>
+      </div>
+    {/if}
+  {:else if form}
     <h3>{request.title ?? 'Some details are needed'}</h3>
     {#if form.message}<p class="desc">{form.message}</p>{/if}
     {#if form.url}
@@ -238,6 +281,67 @@
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 8px;
+  }
+
+  textarea {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.4 var(--font);
+    resize: vertical;
+  }
+
+  /* The child chats an agent means to start, one row each. */
+  .plan {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .plan li {
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+  }
+
+  .plan p {
+    margin: 0;
+  }
+
+  .plan-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .plan-head code {
+    font-size: 12.5px;
+  }
+
+  .plan-meta {
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .plan summary {
+    margin-top: 2px;
+    color: var(--link);
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+
+  .task {
+    margin-top: 4px !important;
+    max-height: 220px;
+    overflow: auto;
+    font-size: 13px;
+    white-space: pre-wrap;
   }
 
   @media (max-width: 520px) {

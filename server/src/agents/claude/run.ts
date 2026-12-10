@@ -608,6 +608,30 @@ function clackTools(host: RunHost) {
       ),
       tool('list_artifacts', describe('list_artifacts'), {}, run('list_artifacts')),
       tool('read_artifact', describe('read_artifact'), { id: z.string(), version: z.number().optional() }, run('read_artifact')),
+      // Child chats (see children.ts): Clack asks the person itself before any are started.
+      tool(
+        'start_chats',
+        describe('start_chats'),
+        {
+          chats: z.array(
+            z.object({
+              folder: z.string(),
+              title: z.string(),
+              task: z.string(),
+              model: z.string().optional(),
+              effort: z.string().optional(),
+              mode: z.enum(['default', 'acceptEdits', 'plan', 'auto']).optional(),
+            }),
+          ),
+          reason: z.string().optional(),
+        },
+        run('start_chats'),
+      ),
+      tool('list_child_chats', describe('list_child_chats'), {}, run('list_child_chats')),
+      tool('wait_for_chats', describe('wait_for_chats'), { chats: z.array(z.string()).optional(), minutes: z.number().optional() }, run('wait_for_chats')),
+      tool('send_to_chat', describe('send_to_chat'), { chat: z.string(), message: z.string() }, run('send_to_chat')),
+      tool('stop_chats', describe('stop_chats'), { chats: z.array(z.string()).optional() }, run('stop_chats')),
+      tool('report_to_parent', describe('report_to_parent'), { status: z.enum(['done', 'blocked', 'failed']), summary: z.string() }, run('report_to_parent')),
     ],
   });
 }
