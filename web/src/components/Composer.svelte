@@ -593,7 +593,6 @@
         />
         {#if modelOptions.length}
           <Picker label="Model" value={key(app.provider, modelValue)} options={modelOptions} disabled={!canConfigure} onpick={pickModel}>
-            {#snippet lead()}<ProviderMark provider={app.provider} size={13} />{/snippet}
             {#snippet groupLead(group)}<ProviderMark provider={group.startsWith('Codex') ? 'codex' : 'claude'} size={12} />{/snippet}
           </Picker>
           {#if efforts.length}

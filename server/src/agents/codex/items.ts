@@ -132,10 +132,12 @@ export function itemsOf(item: ThreadItem, stamp: Stamp = {}): Item[] {
   }
 }
 
-/** A saved thread's turns as a transcript, signed with the model the thread ran. */
-export function itemsFromTurns(turns: Turn[], model: string | null, effort: string | null, saved: Record<string, PlanItem> = {}): Item[] {
+/** Only a single-turn thread can safely use the thread-wide model as its historical author. */
+export function itemsFromTurns(turns: Turn[], model: string | null, effort: string | null, saved: Record<string, PlanItem> = {}, authors?: Map<string, Stamp>): Item[] {
   const items: Item[] = [];
+  const fallback: Stamp = turns.length === 1 ? { ...(model ? { model } : {}), ...(effort ? { effort } : {}) } : {};
   for (const turn of turns) {
+    const author = authors?.get(turn.id) ?? fallback;
     const turnTs = turn.startedAt ? turn.startedAt * 1000 : undefined;
     const id = planId('codex', turn.id);
     let plan = saved[id];
@@ -143,10 +145,7 @@ export function itemsFromTurns(turns: Turn[], model: string | null, effort: stri
     for (const item of turn.items) {
       const ts = item.completedAtMs ?? item.startedAtMs ?? turnTs;
       const stamp: Stamp = { ...(ts ? { ts } : {}) };
-      if (item.type !== 'userMessage') {
-        if (model) stamp.model = model;
-        if (effort) stamp.effort = effort;
-      }
+      if (item.type !== 'userMessage') Object.assign(stamp, author);
       if (item.type === 'plan' && item.text.trim()) {
         plan = { ...stamp, ...plan, kind: 'plan', id, steps: plan?.steps ?? [], markdown: item.text };
         if (at === -1) at = items.length;

@@ -3,6 +3,7 @@
 
 /** The agent a chat runs on: Claude Code (Anthropic) or Codex (OpenAI). */
 export type Provider = 'claude' | 'codex';
+export type Persona = { name: string; portrait: number };
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export type SessionState = 'idle' | 'running';
 /**
@@ -41,7 +42,7 @@ export type ProviderModels = {
  * entries, the model that wrote it and the effort it ran at. All of it is
  * missing where the saved conversation does not say.
  */
-export type Stamp = { ts?: number; model?: string; effort?: EffortLevel };
+export type Stamp = { ts?: number; model?: string; effort?: EffortLevel; persona?: Persona };
 
 export type PlanStep = {
   label: string;
@@ -89,7 +90,7 @@ export type Item = Stamp &
 export type Draft = { id: string; kind: 'text' | 'thinking' | 'tool'; text: string };
 
 /** Another chat, as a chat refers to it: the one that started it. */
-export type ChatRef = { chatId: string; provider: Provider; model?: string };
+export type ChatRef = { chatId: string; provider: Provider; model?: string; persona?: Persona };
 
 /** How a child chat stands, for the chat that started it. */
 export type ChildStatus = 'queued' | 'working' | 'waiting' | 'done' | 'blocked' | 'failed' | 'stopped';
@@ -203,6 +204,7 @@ export type SessionMeta = {
   effort: EffortLevel | null;
   /** The model the agent reports it is actually running, once it has started. */
   activeModel?: string;
+  persona?: Persona;
   title?: string;
   /** How full the model's context window is, as of the last finished turn. Unknown until a turn has run. */
   context?: ContextUsage;

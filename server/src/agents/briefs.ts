@@ -16,9 +16,10 @@ const MODEL = /^[\w.:@/[\]-]{1,80}$/;
 /** A sub session's first message: who started it and what is expected of it, then its task. */
 export function withBrief(task: string, from: ChatRef & { title: string }): string {
   const model = from.model && MODEL.test(from.model) ? ` model="${from.model}"` : '';
+  const portrait = from.persona ? ` persona="${from.persona.name}" portrait="${from.persona.portrait}"` : '';
   const name = chatName(from.chatId);
   return [
-    `${FROM_OPEN} chat="${from.chatId}" provider="${from.provider}"${model}>`,
+    `${FROM_OPEN} chat="${from.chatId}" provider="${from.provider}"${model}${portrait}>`,
     `This chat was started by another Clack chat, ${name} ("${from.title.replace(/\s+/g, ' ').slice(0, 120)}"), which hands you the task below.`,
     'Work on it on your own, in this folder; the person can read along and may step in. You have none of the other',
     "chat's conversation: the task is all you are given. When you are done, or cannot go on, call the report_to_parent",
@@ -31,9 +32,10 @@ export function withBrief(task: string, from: ChatRef & { title: string }): stri
 
 /** A message without its brief block, and the chat that sent it, when it had one. */
 export function stripBrief(text: string): { text: string; from?: ChatRef } {
-  const head = new RegExp(`^${FROM_OPEN} chat="([0-9a-f-]{36})" provider="(claude|codex)"(?: model="([^"]*)")?>[\\s\\S]*?${FROM_CLOSE}\\s*`, 'i').exec(text);
+  const head = new RegExp(`^${FROM_OPEN} chat="([0-9a-f-]{36})" provider="(claude|codex)"(?: model="([^"]*)")?(?: persona="([a-z ]{1,40})" portrait="([0-9]{1,3})")?>[\\s\\S]*?${FROM_CLOSE}\\s*`, 'i').exec(text);
   if (!head) return { text };
   const from: ChatRef = { chatId: head[1]!.toLowerCase(), provider: head[2] as Provider, ...(head[3] ? { model: head[3] } : {}) };
+  if (head[4] && head[5]) from.persona = { name: head[4], portrait: Number(head[5]) };
   return { text: text.slice(head[0].length), from };
 }
 

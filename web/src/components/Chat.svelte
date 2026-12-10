@@ -4,7 +4,7 @@
   import ChatPlan from './ChatPlan.svelte';
   import ChatFind from './ChatFind.svelte';
   import { diagramsIn } from '../lib/chatDiagrams';
-  import type { Item, PlanItem, Provider } from '../../../shared/protocol';
+  import type { Item, Persona, PlanItem, Provider } from '../../../shared/protocol';
   import { authorName, dayKey, dayLabel, folderPlace, isOutside, modelName, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import ActionMenu from './ActionMenu.svelte';
@@ -13,7 +13,6 @@
   import TasksPanel from './TasksPanel.svelte';
   import SubSessionsChip from './SubSessionsChip.svelte';
   import ChildReports from './ChildReports.svelte';
-  import { chatName } from '../../../shared/names.mts';
   import TurnSteps from './TurnSteps.svelte';
   import { isPlanCall } from '../lib/steps';
   import { artifacts } from '../lib/artifacts.svelte';
@@ -129,6 +128,8 @@
     name: string;
     /** For the agent's turns: which agent wrote them. A chat that switched has turns from both. */
     provider: Provider;
+    model?: string;
+    persona?: Persona;
     ts?: number;
     /** Set on the first group of a calendar day. */
     day?: string;
@@ -147,6 +148,7 @@
     let day = '';
     // The agent before the first switch, if the chat ever switched; otherwise the one it runs on.
     let provider: Provider = app.items.find((item) => item.kind === 'divider')?.from ?? app.provider;
+    let turnModel: string | undefined;
     for (const item of app.items) {
       // Calls that only update the checklist are shown through it. The Steps
       // view keeps them with the turn: a step starts after one of them.
@@ -166,13 +168,17 @@
               ? 'switch'
               : 'model';
       const last = out.at(-1);
+      if (item.kind === 'user' || item.kind === 'divider') turnModel = undefined;
+      if (kind === 'model' && item.model) turnModel = item.model;
+      const model = kind === 'model' ? turnModel : undefined;
       // Raw shows a plan as a message of its own; Steps keeps it with the turn's work.
       const apart = !stepsView && (item.kind === 'plan' || last?.items[0]?.kind === 'plan');
-      if (last?.kind === kind && kind !== 'switch' && kind !== 'person' && kind !== 'parent' && kind !== 'reports' && !apart) {
+      if (last?.kind === kind && kind !== 'switch' && kind !== 'person' && kind !== 'parent' && kind !== 'reports' && !apart && last.persona?.name === item.persona?.name && last.persona?.portrait === item.persona?.portrait && (!last.model || last.model === model)) {
+        last.model ??= model;
         last.items.push(item);
         continue;
       }
-      const group: Group = { id: item.id, kind, name: '', provider, ts: item.ts, items: [item] };
+      const group: Group = { id: item.id, kind, name: '', provider, model, persona: item.persona, ts: item.ts, items: [item] };
       if (item.ts && dayKey(item.ts) !== day) {
         day = dayKey(item.ts);
         group.day = dayLabel(item.ts);
@@ -193,16 +199,12 @@
       if (group.kind === 'person') group.name = app.userName;
       else if (group.kind === 'system' || group.kind === 'reports') group.name = 'clack';
       else if (group.kind === 'parent' && first?.kind === 'user' && first.from) {
-        // Signed by the chat that sent it: its model, and its name.
         group.provider = first.from.provider;
-        group.name = `${first.from.model ? modelName(first.from.model) : providerName(first.from.provider)} · ${chatName(first.from.chatId)}`;
+        group.name = first.from.model ? modelName(first.from.model) : providerName(first.from.provider);
+        group.persona = first.from.persona;
       }
       else {
-        // A subagent's entries carry no signature, so this is always the model the person is talking to.
-        const signed = group.items.find((item) => item.model);
-        group.name = signed
-          ? authorName(signed.model, group.items.find((item) => item.effort)?.effort, group.provider)
-          : providerName(group.provider);
+        group.name = authorName(group.model, group.items.find((item) => item.effort)?.effort, group.provider);
       }
     }
     return out;
@@ -210,7 +212,10 @@
 
   // Streaming text, the working indicator and questions for the person all belong to Claude's current turn.
   const live = $derived(app.running || app.drafts.length > 0 || app.pending.length > 0);
-  const lastIsModel = $derived(groups.at(-1)?.kind === 'model');
+  const lastIsModel = $derived.by(() => {
+    const last = groups.at(-1);
+    return last?.kind === 'model' && last.provider === app.provider && last.persona?.name === app.persona?.name && last.persona?.portrait === app.persona?.portrait;
+  });
 
   const streamingText = $derived(app.drafts.filter(draft => draft.kind === 'text').map(draft => draft.text).join('\n\n'));
 
@@ -301,14 +306,10 @@
     <h1><button class="title" title={`${title} · Rename chat`} onclick={startRename}>{title}</button></h1>
   {/if}
   <p class="where">
-    {#if app.sessionId}
-      <!-- This chat's name: how its sub sessions and the person tell it apart from others. -->
-      <span class="callsign" title={`This chat's name is ${chatName(app.sessionId)}: chats it starts say they were started by ${chatName(app.sessionId)}.`}>{chatName(app.sessionId)}</span>
-    {/if}
     {#if app.meta?.parent}
-      <a class="family" href={`#/s/${app.meta.parent.chatId}`} title={`Started by ${chatName(app.meta.parent.chatId)} · ${app.meta.parent.title}. Open that chat.`}>
+      <a class="family" href={`#/s/${app.meta.parent.chatId}`} title={`Open parent chat · ${app.meta.parent.title}`}>
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M4 7l4-4 4 4" /></svg>
-        {chatName(app.meta.parent.chatId)}
+        Parent chat
       </a>
     {:else if app.meta?.forkOf}
       <a class="family" href={`#/s/${app.meta.forkOf.chatId}`} title={`A fork of ${app.meta.forkOf.title}. Open that chat.`}>
@@ -426,11 +427,11 @@
       {:else if group.kind === 'parent'}
         {@const item = group.items[0]}
         {#if item?.kind === 'user' && item.from}
-          <Message kind="model" name={group.name} ts={group.ts} provider={group.provider} copyText={item.text}>
+          <Message kind="model" name={group.name} ts={group.ts} provider={group.provider} persona={group.persona} copyText={item.text}>
             <!-- The task a parent chat gave this one: a click away from the chat that sent it. -->
             <a class="from-parent" href={`#/s/${item.from.chatId}`} title="Open the chat that started this one">
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M4 7l4-4 4 4" /></svg>
-              Task from <strong>{chatName(item.from.chatId)}</strong>{app.meta?.parent?.chatId === item.from.chatId ? ` · ${app.meta.parent.title}` : ''}
+              Parent chat{app.meta?.parent?.chatId === item.from.chatId ? ` · ${app.meta.parent.title}` : ''}
             </a>
             <div class="task"><Markdown text={item.text} /></div>
           </Message>
@@ -443,10 +444,11 @@
           </Message>
         {/if}
       {:else}
-        <Message kind={group.kind} name={group.name} ts={group.ts} provider={group.provider}
-          copyText={messageText(group, group.kind === 'model' && index === groups.length - 1 ? streamingText : '')}>
+        {@const current = live && lastIsModel && index === groups.length - 1}
+        <Message kind={group.kind} name={current && !group.model ? app.modelName : group.name} ts={group.ts} provider={group.provider} persona={group.persona ?? (current ? app.persona : undefined)}
+          copyText={messageText(group, current ? streamingText : '')}>
           {#if stepsView && group.kind === 'model'}
-            <TurnSteps items={group.items} before={groups[index - 1]?.items.at(-1)?.id} live={live && index === groups.length - 1}
+            <TurnSteps items={group.items} before={groups[index - 1]?.items.at(-1)?.id} live={current}
               agent={providerName(group.provider)} />
           {:else}
             {#each group.items as item (item.id)}
@@ -457,7 +459,7 @@
               {/if}
             {/each}
           {/if}
-          {#if live && group.kind === 'model' && index === groups.length - 1}
+          {#if current}
             {@render liveOutput()}
           {/if}
         </Message>
@@ -466,7 +468,7 @@
 
     {#if live && !lastIsModel}
       <!-- Nothing finished to take a name from yet, so this is signed with who is expected to answer. -->
-      <Message kind="model" name={app.modelName} provider={app.provider} copyText={streamingText}>
+      <Message kind="model" name={app.modelName} provider={app.provider} persona={app.persona} copyText={streamingText}>
         {@render liveOutput()}
       </Message>
     {/if}
@@ -802,14 +804,6 @@
 
   .artifacts-chip .n {
     color: var(--text);
-    font-weight: 700;
-  }
-
-  /* This chat's name, and the chat it came from. */
-  .callsign {
-    margin-right: 2px;
-    color: var(--muted);
-    font-size: 12px;
     font-weight: 700;
   }
 

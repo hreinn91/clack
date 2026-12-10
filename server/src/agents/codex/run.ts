@@ -88,6 +88,7 @@ export class CodexRun implements AgentRun {
   private onDisk: boolean;
   private host: RunHost;
   private turnId: string | undefined;
+  private turnModel: string | undefined;
   private interrupting = false;
   /** Streaming drafts, by Codex item id. */
   private drafts = new Map<string, string>();
@@ -157,12 +158,10 @@ export class CodexRun implements AgentRun {
       this.threadId = started.thread.id;
       appServer.listen(this.threadId, this.listener);
       this.loaded = true;
-      this.host.setActiveModel(started.model);
     } else if (!this.loaded) {
       appServer.listen(this.threadId, this.listener);
-      const resumed = await appServer.request<{ model: string }>('thread/resume', { threadId: this.threadId, excludeTurns: true, ...common });
+      await appServer.request('thread/resume', { threadId: this.threadId, excludeTurns: true, ...common });
       this.loaded = true;
-      this.host.setActiveModel(resumed.model);
     }
     return this.threadId;
   }
@@ -174,6 +173,8 @@ export class CodexRun implements AgentRun {
     const input: UserInput[] = [{ type: 'text', text, text_elements: [] }];
     for (const path of attachedPictures(text, host.cwd, host.chatId)) input.push({ type: 'localImage', path });
     const model = await this.model();
+    this.turnModel = model;
+    host.setActiveModel(model);
     this.interrupting = false;
     const started = await appServer.request<{ turn: Turn }>('turn/start', {
       threadId,
@@ -284,7 +285,7 @@ export class CodexRun implements AgentRun {
 
   private stamp(): Stamp {
     const stamp: Stamp = { ts: Date.now() };
-    const model = this.host.model ?? undefined;
+    const model = this.turnModel ?? this.host.model;
     if (model) stamp.model = model;
     if (this.host.effort) stamp.effort = this.host.effort;
     return stamp;
@@ -385,7 +386,8 @@ export class CodexRun implements AgentRun {
       }
 
       case 'model/rerouted':
-        host.setActiveModel(String(params.toModel));
+        this.turnModel = String(params.toModel);
+        host.setActiveModel(this.turnModel);
         host.notice('info', `Codex moved this turn to ${String(params.toModel)}.`);
         break;
 

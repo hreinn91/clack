@@ -3,15 +3,17 @@
   import { colorFor, distinctColors, initials } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import ProviderMark from './ProviderMark.svelte';
+  import portraits from '../assets/personas.gif';
+  import morePortraits from '../assets/personas-2.gif';
 
-  // 'person' and 'folder' show letters, 'model' its agent's sign (Claude's
-  // spark, Codex's prompt), 'system' a plain grey tile.
+  // Models with a known persona have a portrait. Older unsigned replies use the provider mark.
   let {
     kind,
     label,
     size = 36,
     provider = 'claude',
-  }: { kind: 'person' | 'folder' | 'model' | 'system'; label: string; size?: number; provider?: Provider } = $props();
+    portrait,
+  }: { kind: 'person' | 'folder' | 'model' | 'system'; label: string; size?: number; provider?: Provider; portrait?: number } = $props();
 
   /** Each agent's models in colours of their own, by the word that names the model's family. */
   const MODEL_COLORS: Record<Provider, Record<string, string>> = {
@@ -48,7 +50,10 @@
   style:background={color || undefined}
   aria-hidden="true"
 >
-  {#if picture}
+  {#if kind === 'model' && portrait !== undefined}
+    <span class="portrait" style:background-image={`url(${portrait < 16 ? portraits : morePortraits})`}
+      style:background-position={`${(portrait % 4) * 100 / 3}% ${(Math.floor(portrait / 4) % 4) * 100 / 3}%`}></span>
+  {:else if picture}
     <img src={picture} alt="" onerror={() => (broken = app.avatar)} />
   {:else if kind === 'model'}
     <ProviderMark {provider} size={Math.round(size * 0.6)} />
@@ -81,6 +86,13 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+
+  .portrait {
+    width: 100%;
+    height: 100%;
+    background-size: 400% 400%;
+    image-rendering: pixelated;
   }
 
   .avatar.system {

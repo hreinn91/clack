@@ -16,6 +16,7 @@ import type {
   LogKind,
   PlanContent,
   PlanItem,
+  Persona,
   Stamp,
   PermissionDecision,
   PermissionMode,
@@ -27,6 +28,7 @@ import type {
   SessionState,
   SessionSummary,
 } from '../../shared/protocol.ts';
+import { importPersonas, isReply, restoreReplyPersonas, selectPersona, type PersonaRoster } from './personas.ts';
 import { buildHandover, stripHandover, withHandover } from './agents/handover.ts';
 import { parseReports, reportsMessage, stripBrief, withBrief } from './agents/briefs.ts';
 import { childEntry, forgetRelations, forkSource, noteFork, updateChild } from './family.ts';
@@ -42,7 +44,7 @@ import { config } from './config.ts';
 import { ensureFolder, existingFolder, folderLabel, gitBranch, insideDir, insideRoots, isFolder, recreateFolder, removeFolder, removeRoot } from './folders.ts';
 import { gitFileDiff, gitStatus } from './git.ts';
 import { log } from './log.ts';
-import { defaultPrefs, forgetSession, movedFolder, prefsFor, saveMovedFolder, savePrefs, saveSessionPrefs } from './prefs.ts';
+import { defaultPrefs, forgetSession, movedFolder, personasFor, prefsFor, saveMovedFolder, savePersonas, savePrefs, saveSessionPrefs } from './prefs.ts';
 import { draftsBus, forgetDraft, listDrafts } from './drafts.ts';
 import { markFinished, markSeen, unreadSince } from './unread.ts';
 import { recordTurn } from './stats/turns.ts';
@@ -111,6 +113,7 @@ export class LiveSession implements RunHost {
   effort: EffortLevel | null;
   /** The model the agent reports, which is how "default" gets a name. */
   activeModel: string | undefined;
+  private readonly personas: PersonaRoster;
   title: string | undefined;
   /** How full the context window was when the last turn ended. */
   context: ContextUsage | undefined;
@@ -157,8 +160,20 @@ export class LiveSession implements RunHost {
     // A sub session keeps the mode it was started in (never looser than its parent's) across restarts.
     this.mode = childEntry(init.chatId)?.mode ?? 'auto';
     this.items = init.items ?? [];
-    for (const item of this.items) if (item.kind === 'tool') this.tools.set(item.id, item);
+    const stored = personasFor(init.chatId);
+    this.personas = stored ?? importPersonas(this.items, this.provider, this.model);
+    restoreReplyPersonas(this.items, this.personas);
+    for (const item of this.items) {
+      if (item.kind === 'tool') this.tools.set(item.id, item);
+      this.signParent(item);
+    }
+    if (!init.segments.length && !prefsFor(init.chatId)) saveSessionPrefs(init.chatId, init.prefs, this.personas);
+    else if (!stored) savePersonas(init.chatId, this.personas);
     this.run = this.makeRun();
+  }
+
+  get persona(): Persona {
+    return this.personas.at(-1)!.persona;
   }
 
   get chatId(): string {
@@ -207,6 +222,7 @@ export class LiveSession implements RunHost {
       model: this.model,
       effort: this.effort,
       activeModel: this.activeModel,
+      persona: this.persona,
       title: this.title,
       context: this.context,
       ...(this.cache ? { cache: this.cache } : {}),
@@ -263,7 +279,7 @@ export class LiveSession implements RunHost {
       kind: 'user',
       id,
       text: reports ? '' : text,
-      ...(from ? { from: { chatId: from.chatId, provider: from.provider, ...(from.model ? { model: from.model } : {}) } } : {}),
+      ...(from ? { from: { chatId: from.chatId, provider: from.provider, persona: from.persona, ...(from.model ? { model: from.model } : {}) } } : {}),
       ...(reports ? { reports } : {}),
       ts: Date.now(),
     });
@@ -300,7 +316,8 @@ export class LiveSession implements RunHost {
   async configure(prefs: Prefs, remember = true): Promise<void> {
     const provider = prefs.provider ?? this.provider;
     if (this.state === 'running') throw new Error(`Wait for ${agentName(this.provider)} to finish before changing the model or effort.`);
-    if (provider !== this.provider) {
+    const switching = provider !== this.provider;
+    if (switching) {
       const started = this.savedOnDisk || this.items.some((item) => item.kind === 'user');
       const from = this.provider;
       const fromModel = this.activeModel ?? this.model ?? undefined;
@@ -328,12 +345,16 @@ export class LiveSession implements RunHost {
       }
     } else {
       await this.run.configure(prefs.model, prefs.effort);
-      if (prefs.model !== this.model) this.activeModel = undefined;
+      if (prefs.model !== this.model) {
+        this.activeModel = undefined;
+        selectPersona(this.personas);
+      }
       this.model = prefs.model;
       this.effort = prefs.effort;
     }
-    if (remember) savePrefs(this.sessionId, { provider, model: prefs.model, effort: prefs.effort });
-    else saveSessionPrefs(this.sessionId, { provider, model: prefs.model, effort: prefs.effort });
+    if (switching) selectPersona(this.personas);
+    const save = remember ? savePrefs : saveSessionPrefs;
+    save(this.sessionId, { provider, model: prefs.model, effort: prefs.effort }, this.personas);
     this.log('notice', `Model set to ${prefs.model ?? 'default'}, effort ${prefs.effort ?? 'default'}`);
     this.emitMeta();
   }
@@ -600,7 +621,26 @@ export class LiveSession implements RunHost {
     this.emit({ t: 'drafts_clear' });
   }
 
+  private signParent(item: Item): void {
+    if (item.kind !== 'user' || !item.from) return;
+    const from = item.from;
+    if (!from.persona && item.ts !== undefined) {
+      const ts = item.ts;
+      from.persona = personasFor(from.chatId)?.findLast(entry => entry.since <= ts)?.persona;
+    }
+  }
+
   addItem(item: Item, replaces?: string): void {
+    this.signParent(item);
+    if (isReply(item)) {
+      const current = this.personas.at(-1)!;
+      const parent = 'parent' in item && item.parent ? this.tools.get(item.parent) : undefined;
+      item.persona = parent?.persona ?? current.persona;
+      if (!current.firstItem && item.persona === current.persona) {
+        current.firstItem = item.id;
+        savePersonas(this.sessionId, this.personas);
+      }
+    }
     this.items.push(item);
     if (item.kind === 'tool') this.tools.set(item.id, item);
     // Everything added here is new activity; history loaded from disk never passes through.
@@ -618,6 +658,7 @@ export class LiveSession implements RunHost {
   updateItem(item: Item): void {
     const index = this.items.findIndex((existing) => existing.id === item.id);
     if (index === -1) return this.addItem(item);
+    item.persona ??= this.items[index]!.persona;
     this.items[index] = item;
     if (item.kind === 'tool') this.tools.set(item.id, item);
     this.emit({ t: 'item', item, replaces: item.id });
@@ -952,7 +993,9 @@ export async function forkChat(chatId: string): Promise<string> {
   const only = segments.length === 1 && segments[0]!.provider === 'claude' ? segments[0]!.sessionId : undefined;
   const forkId = only ?? randomUUID();
   saveSegments(forkId, segments, { cwd: source.cwd, title });
-  saveSessionPrefs(forkId, { provider: source.provider, model: source.model, effort: source.effort });
+  const personas = structuredClone(personasFor(chatId) ?? []);
+  selectPersona(personas);
+  saveSessionPrefs(forkId, { provider: source.provider, model: source.model, effort: source.effort }, personas);
   // It works where the original works now, even if the conversation was started in another folder.
   saveMovedFolder(forkId, folderLabel(source.cwd));
   noteFork(forkId, chatId, source.title ?? 'Untitled');
@@ -1105,7 +1148,10 @@ export async function listSummaries(): Promise<SessionSummary[]> {
       const child = childEntry(chatId);
       if (!draft && !open?.items.length && !child) {
         // Made and left without a word: its record goes after a while, unless someone is in it.
-        if (!open && Date.now() - (record.createdAt ?? 0) > UNTYPED_KEPT_MS) forgetChat(chatId);
+        if (!open && Date.now() - (record.createdAt ?? 0) > UNTYPED_KEPT_MS) {
+          forgetSession(chatId);
+          forgetChat(chatId);
+        }
         continue;
       }
       seen.add(chatId);

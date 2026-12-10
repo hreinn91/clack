@@ -204,10 +204,7 @@ version of Claude Code could break it.
 
 ## Sub sessions and forks
 
-**Every chat has a name**, a bird's (Wren, Kestrel, Grebe), shown in its header next to the
-agent chip and in its tooltip in the sidebar. It comes from the chat's id, so it is always
-the same. Names make it easy to tell which chat you are talking to, and which chat started
-another.
+Sub sessions have stable bird names that agents can use to address them when delegating work.
 
 ### Forking a chat
 
@@ -237,7 +234,7 @@ can do with nothing else to go on.
 - **Sub sessions are chats like any other.** They are in the sidebar in their folders,
   marked **↳**, with "Started by …" in their tooltip; open one to read along, answer a
   permission card, or step in. Each opens with its task, signed by the chat that sent it
-  (its model and name). Click **Task from …** above it, or the parent's name in the header,
+  (its model and persona when available). Click **Parent chat** above it or in the header
   to go to that chat. The **↳** switch beside **Chat mode** hides sub sessions from the tree.
 - **The parent's header** has a **Sub sessions** chip. It opens a panel on the left, in
   the sidebar's place (like the artifacts), with a card for each sub session: its name and
@@ -283,6 +280,11 @@ The message box has a model menu and an effort menu, next to the one for the per
 mode. Each opens as a list of every choice, with a line saying what it is for. The model menu groups available models by agent. A choice applies from the
 next message, is remembered for that chat, and becomes the starting point for new chats.
 "Default" leaves the choice to the selected agent.
+
+Starting a chat draws a random arcade fighter name and portrait for the assistant.
+Switch models and a new fighter takes over, even when you return to an earlier model.
+Changing effort keeps the current fighter. Each reply shows who wrote it, and those
+portraits stay with the conversation across devices.
 
 ## Steps and Raw
 

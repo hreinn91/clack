@@ -1,6 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ChildReport, EffortLevel, PermissionMode, Provider } from '../../shared/protocol.ts';
+import type { ChildReport, EffortLevel, PermissionMode, Persona, Provider } from '../../shared/protocol.ts';
 import { config } from './config.ts';
 
 // How chats are related: the sub sessions a chat started (with each one's task,
@@ -14,6 +14,7 @@ export type ChildEntry = {
   parentTitle: string;
   parentProvider: Provider;
   parentModel?: string;
+  parentPersona?: Persona;
   /** When the parent started it. */
   at: number;
   title: string;

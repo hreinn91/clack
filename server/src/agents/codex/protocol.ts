@@ -33,6 +33,7 @@ export type Thread = {
   preview: string;
   ephemeral: boolean;
   modelProvider: string;
+  path?: string | null;
   model: string | null;
   reasoningEffort: ReasoningEffort | null;
   /** Seconds since epoch. */

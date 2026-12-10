@@ -3,7 +3,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import type { Provider } from '../../../shared/protocol.ts';
+import type { Provider, Stamp } from '../../../shared/protocol.ts';
 
 // What Claude Code and Codex have written on this computer, read for the Stats
 // page. Only numbers, names and times are taken out: when something happened,
@@ -73,6 +73,34 @@ async function eachLine(path: string, wanted: (line: string) => boolean, take: (
     }
     if (entry && typeof entry === 'object' && !Array.isArray(entry)) take(entry as Record<string, unknown>);
   }
+}
+
+/** The app-server returns the current thread model. Its rollout keeps the model and effort of individual turns. */
+export async function codexTurnAuthors(path: string): Promise<Map<string, Stamp>> {
+  const authors = new Map<string, Stamp>();
+  let active: string | undefined;
+  let upcoming: Stamp | undefined;
+  // Older rollouts put the turn ID on the adjacent task_started event.
+  await eachLine(path, (line) => /"(turn_context|task_started|task_complete|turn_aborted)"/.test(line), (entry) => {
+    const data = entry.payload as { type?: string; turn_id?: string; model?: string; effort?: string } | undefined;
+    if (!data) return;
+    if (entry.type === 'turn_context' && typeof data.model === 'string') {
+      const author = { model: data.model, ...(typeof data.effort === 'string' ? { effort: data.effort } : {}) };
+      const id = data.turn_id ?? active;
+      if (id) authors.set(id, author);
+      else upcoming = author;
+    } else if (entry.type === 'event_msg') {
+      if (data.type === 'task_started') {
+        active = data.turn_id;
+        if (active && upcoming) authors.set(active, upcoming);
+        upcoming = undefined;
+      } else if (data.type === 'task_complete' || data.type === 'turn_aborted') {
+        active = undefined;
+        upcoming = undefined;
+      }
+    }
+  });
+  return authors;
 }
 
 /** A message the person typed, as opposed to a tool's result or something Claude Code added itself. */

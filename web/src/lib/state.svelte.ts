@@ -348,9 +348,11 @@ class AppState {
     if (meta?.activeModel) return authorName(meta.activeModel, meta.effort);
     const picked = meta?.model ? this.models.find((m) => m.provider === meta.provider && m.value === meta.model)?.label : undefined;
     if (picked) return withEffort(picked, meta?.effort);
-    let last: string | undefined;
-    for (const item of this.items) if (item.model) last = item.model;
-    return authorName(last, meta?.effort, this.provider);
+    return authorName(meta?.model ?? undefined, meta?.effort, this.provider);
+  }
+
+  get persona() {
+    return this.meta?.persona;
   }
 
   /** Sets the sidebar's width, kept within its limits. Resizing a hidden sidebar brings it back. */

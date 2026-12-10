@@ -46,7 +46,7 @@ affects setup, requirements or the feature overview. Put screenshots in `docs/im
 | `server/src/notes.ts` | Notes as markdown files in `data/notes`: the tree, saving, renaming, moving, deleting and the `.md` / `.zip` export |
 | `server/src/drafts.ts` | Each chat's unsent message, kept on the server across devices and restarts |
 | `server/src/plans.ts` | Plan checklists saved per turn, for chats read back later |
-| `server/src/prefs.ts` | Each chat's model and effort, and where moved chats work now |
+| `server/src/prefs.ts` | Each chat's model, effort, persona assignments and folder moves |
 | `server/src/files.ts`, `server/src/terminal.ts` | The Data page: folder listings and file previews held to the data directory, and the shells behind its terminals |
 | `server/src/uploads.ts`, `server/src/avatar.ts` | Attached files, and your picture |
 | `server/src/log.ts` | The activity log on disk and for the Logs page, sign-in activity included |

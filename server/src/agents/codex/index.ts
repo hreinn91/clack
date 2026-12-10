@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { readPlans } from '../../plans.ts';
-import { codexRoots, transcriptFiles } from '../../stats/sources.ts';
+import { codexRoots, codexTurnAuthors, transcriptFiles } from '../../stats/sources.ts';
 import { cacheFromCodex } from '../cache.ts';
 import type { Capabilities, Item } from '../../../../shared/protocol.ts';
 import { config } from '../../config.ts';
@@ -159,7 +159,8 @@ export const codex: AgentBackend = {
       cursor = answer.nextCursor;
       if (!cursor) break;
     }
-    return itemsFromTurns(turns, thread.model, thread.reasoningEffort, readPlans('codex', sessionId));
+    const authors = thread.path ? await codexTurnAuthors(thread.path).catch(() => undefined) : undefined;
+    return itemsFromTurns(turns, thread.model, thread.reasoningEffort, readPlans('codex', sessionId), authors);
   },
 
   async cacheHistory(sessionId) {

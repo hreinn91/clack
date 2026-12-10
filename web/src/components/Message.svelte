@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { Provider } from '../../../shared/protocol';
+  import type { Persona, Provider } from '../../../shared/protocol';
   import { clock, fullDate } from '../lib/format';
   import Avatar from './Avatar.svelte';
   import CopyButton from './CopyButton.svelte';
@@ -11,16 +11,17 @@
     name,
     ts,
     provider = 'claude',
+    persona,
     children,
     copyText = '',
-  }: { kind: 'person' | 'model' | 'system'; name: string; ts?: number; provider?: Provider; children: Snippet; copyText?: string } = $props();
+  }: { kind: 'person' | 'model' | 'system'; name: string; ts?: number; provider?: Provider; persona?: Persona; children: Snippet; copyText?: string } = $props();
   /** How the last copy went: the button stays in sight while it says so. */
   let result = $state<'' | 'ok' | 'failed'>('');
 </script>
 
 <article class="message">
   <div class="gutter">
-    <Avatar {kind} label={name} {provider} />
+    <Avatar {kind} label={name} {provider} portrait={persona?.portrait} />
     {#if copyText}
       <span class="copy" class:shown={result !== ''}>
         <CopyButton text={copyText} label={kind === 'person' ? 'Copy prompt' : 'Copy response'} bind:result />
@@ -29,7 +30,8 @@
   </div>
   <div class="main">
     <header>
-      <span class="name">{name}</span>
+      <span class="name">{persona?.name ?? name}</span>
+      {#if persona}<span class="model">{name}</span>{/if}
       {#if ts}<time datetime={new Date(ts).toISOString()} title={fullDate(ts)}>{clock(ts)}</time>{/if}
       {#if result === 'failed'}<span class="failed" aria-hidden="true">Copy failed</span>{/if}
     </header>
@@ -55,7 +57,8 @@
   header {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    flex-wrap: wrap;
+    gap: 0 8px;
     /* Lines the name up with the top of the picture. */
     margin-top: -3px;
   }
@@ -100,7 +103,7 @@
     font-weight: 900;
   }
 
-  time {
+  .model, time {
     color: var(--muted);
     font-size: 12px;
     white-space: nowrap;

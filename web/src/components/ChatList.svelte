@@ -467,7 +467,7 @@
     <a
       href={`#/s/${chat.sessionId}`}
       aria-current={chat.sessionId === app.sessionId ? 'page' : undefined}
-      title={`${chat.title} · ${chatName(chat.sessionId)}\nRuns on ${providerName(chat.provider)}${chat.model ? ` · ${modelName(chat.model)}` : ''}\nFolder: ${chat.folder}${chat.missing ? ' (deleted)' : ''} · ${ago(chat.lastModified)}${origin(chat)}`}
+      title={`${chat.title}\nRuns on ${providerName(chat.provider)}${chat.model ? ` · ${modelName(chat.model)}` : ''}\nFolder: ${chat.folder}${chat.missing ? ' (deleted)' : ''} · ${ago(chat.lastModified)}${origin(chat)}`}
     >
       <span
         class="dot"
@@ -508,7 +508,7 @@
     <a
       href={`#/s/${chat.sessionId}`}
       aria-current={chat.sessionId === app.sessionId ? 'page' : undefined}
-      title={`${chat.title} · ${chatName(chat.sessionId)}\n${chat.activity ? ACTIVITY_LABEL[chat.activity] : `Its sub sessions: ${groupSum(kids)}`}${since(chat) ? ` · ${since(chat)}` : ''}\nFolder: ${chat.folder}${origin(chat)}`}
+      title={`${chat.title}\n${chat.activity ? ACTIVITY_LABEL[chat.activity] : `Its sub sessions: ${groupSum(kids)}`}${since(chat) ? ` · ${since(chat)}` : ''}\nFolder: ${chat.folder}${origin(chat)}`}
     >
       <span class="status {shown}" aria-hidden="true">
         {#if shown === 'done'}

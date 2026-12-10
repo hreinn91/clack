@@ -230,6 +230,7 @@ async function startChats(parent: LiveSession, args: Record<string, unknown>): P
       parent: parent.sessionId,
       parentTitle: parent.title ?? 'Untitled',
       parentProvider: parent.provider,
+      parentPersona: parent.persona,
       ...(parentModel ? { parentModel } : {}),
       at: Date.now(),
       title: plan.title,
@@ -308,7 +309,7 @@ async function pumpOnce(): Promise<void> {
     if (busyFolders.has(child.cwd)) continue;
     try {
       child.prompt(entry.task, {
-        from: { chatId: entry.parent, provider: entry.parentProvider, ...(entry.parentModel ? { model: entry.parentModel } : {}), title: titleOf(entry.parent) ?? entry.parentTitle },
+        from: { chatId: entry.parent, provider: entry.parentProvider, persona: entry.parentPersona, ...(entry.parentModel ? { model: entry.parentModel } : {}), title: titleOf(entry.parent) ?? entry.parentTitle },
       });
     } catch (err) {
       updateChild(id, {
@@ -522,7 +523,7 @@ async function sendToChat(parent: LiveSession, args: Record<string, unknown>): P
   if (runningChats().some((session) => session.cwd === child.cwd)) throw new ChildError(`Another chat is working in ${folderLabel(child.cwd)} right now; try again when it is done.`);
   updateChild(id, { stopped: undefined, delivered: undefined });
   child.prompt(message, {
-    from: { chatId: parent.sessionId, provider: parent.provider, ...(parent.activeModel ?? parent.model ? { model: (parent.activeModel ?? parent.model)! } : {}), title: parent.title ?? 'Untitled' },
+    from: { chatId: parent.sessionId, provider: parent.provider, persona: parent.persona, ...(parent.activeModel ?? parent.model ? { model: (parent.activeModel ?? parent.model)! } : {}), title: parent.title ?? 'Untitled' },
   });
   refresh(parent.sessionId);
   return `Sent to ${chatName(id)}. It works on it and reports back; its report is passed on to you like the others.`;
