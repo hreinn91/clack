@@ -33,6 +33,7 @@
   const color = $derived.by(() => {
     if (kind === 'system') return '';
     if (kind !== 'model') return colorFor(label);
+    if (portrait !== undefined) return '';
     const colors = MODEL_COLORS[provider];
     const family = Object.keys(colors).find((name) => label.toLowerCase().includes(name));
     const own = family ? colors[family]! : OTHER_MODEL[provider];
