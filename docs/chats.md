@@ -204,7 +204,10 @@ version of Claude Code could break it.
 
 ## Sub sessions and forks
 
-Sub sessions have stable bird names that agents can use to address them when delegating work.
+A chat goes by the name of the fighter at work in it (see [Model and effort](#model-and-effort)):
+the sub session cards, its reports and the sidebar's tooltips use that name and portrait, and
+agents can address a sub session by it (or by its id). A chat and the sub sessions it starts
+never share a name or a portrait.
 
 ### Forking a chat
 

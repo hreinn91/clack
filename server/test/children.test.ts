@@ -26,9 +26,11 @@ config.children.allRunning = 0;
 const { createSession, deleteChat } = await import('../src/sessions.ts');
 const { runFamilyTool } = await import('../src/children.ts');
 const family = await import('../src/family.ts');
-const { chatName } = await import('../../shared/names.mts');
+const { chatName, PERSONA_NAMES } = await import('../../shared/names.mts');
+const { nameOf } = await import('../src/children.ts');
+const { personaOf } = await import('../src/sessions.ts');
 const { parseReports, reportsMessage, stripBrief, withBrief } = await import('../src/agents/briefs.ts');
-after(() => rmSync(base, { recursive: true, force: true }));
+after(() => rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }));
 
 /** Runs a tool and answers the card it shows, if it shows one, the way the person would. */
 async function withAnswer(chatId: string, name: string, args: Record<string, unknown>, answer?: (request: PermissionRequest) => [Parameters<typeof parent.resolvePermission>[1], Record<string, string>?]) {
@@ -58,22 +60,27 @@ const two = [
 ];
 
 test('what passes between the chats is read back as what it is', () => {
-  const sent = withBrief('Do the thing in full.', { chatId: parent.sessionId, provider: 'claude', model: 'claude-opus-5-5', title: 'Release prep' });
-  assert.match(sent, new RegExp(chatName(parent.sessionId)));
-  assert.deepEqual(stripBrief(sent), { text: 'Do the thing in full.', from: { chatId: parent.sessionId, provider: 'claude', model: 'claude-opus-5-5' } });
+  const persona = { name: 'Vela Volt', portrait: 7 };
+  const sent = withBrief('Do the thing in full.', { chatId: parent.sessionId, provider: 'claude', model: 'claude-opus-5-5', persona, title: 'Release prep' });
+  // The sub session is told who started it by the persona's name.
+  assert.match(sent, /another Clack chat, Vela Volt/);
+  assert.deepEqual(stripBrief(sent), { text: 'Do the thing in full.', from: { chatId: parent.sessionId, provider: 'claude', model: 'claude-opus-5-5', persona } });
   assert.deepEqual(stripBrief('Just a message'), { text: 'Just a message' });
 
   const reports = [
-    { chatId: '11111111-1111-4111-8111-111111111111', status: 'done' as const, summary: '## Done\nBumped it; tests pass.' },
-    { chatId: '22222222-2222-4222-8222-222222222222', status: 'blocked' as const, summary: 'No access to the registry.', unreported: true },
+    { chatId: '11111111-1111-4111-8111-111111111111', status: 'done' as const, summary: '## Done\nBumped it; tests pass.', name: 'Kira Kick' },
+    { chatId: '22222222-2222-4222-8222-222222222222', status: 'blocked' as const, summary: 'No access to the registry.', unreported: true, name: 'Jett Jackal' },
   ];
   assert.deepEqual(parseReports(reportsMessage(reports)), reports);
   assert.equal(parseReports('Nothing here'), undefined);
 });
 
-test('a chat name comes from the chat id, the same every time', () => {
-  assert.equal(chatName(parent.sessionId), chatName(parent.sessionId.toUpperCase()));
-  assert.match(chatName(parent.sessionId), /^[A-Z][a-z]+$/);
+test('a chat goes by its persona, and one without a persona gets a name from its id', () => {
+  assert.equal(nameOf(parent.sessionId), parent.persona.name);
+  assert.ok(PERSONA_NAMES.includes(parent.persona.name));
+  const unknown = '33333333-3333-4333-8333-333333333333';
+  assert.equal(chatName(unknown), chatName(unknown.toUpperCase()));
+  assert.ok(PERSONA_NAMES.includes(nameOf(unknown)));
 });
 
 test('sub sessions are only started where and how the parent may', async () => {
@@ -113,8 +120,9 @@ test('approved children are started in their folders, queued for a free place', 
   assert.match(started.text, /\[clack-children chat=[0-9a-f-]{36} ids=/);
   const kids = family.childrenOf(parent.sessionId);
   assert.equal(kids.length, 2);
-  const names = new Set([chatName(parent.sessionId), ...kids.map(([id]) => chatName(id))]);
-  assert.equal(names.size, 3, 'the parent and its children have different names');
+  const relatives = [parent.sessionId, ...kids.map(([id]) => id)].map((id) => personaOf(id)!);
+  assert.equal(new Set(relatives.map((persona) => persona.name)).size, 3, 'the parent and its sub sessions have different names');
+  assert.equal(new Set(relatives.map((persona) => persona.portrait)).size, 3, 'and different portraits');
   for (const [, entry] of kids) {
     assert.equal(entry.queued, true);
     assert.equal(entry.mode, 'default', 'a child gets its parent mode');
@@ -125,7 +133,7 @@ test('approved children are started in their folders, queued for a free place', 
 
   const list = await runFamilyTool(parent.sessionId, 'list_child_chats', {});
   assert.match(list, /queued/);
-  assert.match(list, new RegExp(chatName(kids[0]![0])));
+  assert.match(list, new RegExp(nameOf(kids[0]![0])));
 
   // The header lists them.
   assert.equal(parent.meta().children?.length, 2);
@@ -147,21 +155,21 @@ test('children cannot start their own, and only children report back', async () 
   await assert.rejects(runFamilyTool(child, 'start_chats', { chats: two }), /cannot start chats of its own/);
   await assert.rejects(runFamilyTool(parent.sessionId, 'report_to_parent', { status: 'done', summary: 'x' }), /no parent/);
   const reported = await runFamilyTool(child, 'report_to_parent', { status: 'blocked', summary: 'The registry needs a token.' });
-  assert.match(reported, new RegExp(chatName(parent.sessionId)));
+  assert.match(reported, new RegExp(nameOf(parent.sessionId)));
   assert.equal(family.childEntry(child)?.report?.status, 'blocked');
   assert.equal(family.childEntry(child)?.delivered, false);
 });
 
 test('stopping children that wait for a place means they are not started', async () => {
   const [first, second] = family.childrenOf(parent.sessionId).map(([id]) => id);
-  const one = await runFamilyTool(parent.sessionId, 'stop_chats', { chats: [chatName(second!)] });
-  assert.match(one, new RegExp(`Stopped: ${chatName(second!)}`));
+  const one = await runFamilyTool(parent.sessionId, 'stop_chats', { chats: [nameOf(second!)] });
+  assert.match(one, new RegExp(`Stopped: ${nameOf(second!)}`));
   assert.equal(family.childEntry(second!)?.queued, undefined);
   assert.equal(family.childEntry(second!)?.stopped, true);
   // The agent that stopped it knows: nothing is passed on to it about this one.
   assert.equal(family.childEntry(second!)?.delivered, true);
   const rest = await runFamilyTool(parent.sessionId, 'stop_chats', {});
-  assert.doesNotMatch(rest, new RegExp(chatName(second!)));
+  assert.doesNotMatch(rest, new RegExp(nameOf(second!)));
   assert.equal(family.childEntry(first!)?.stopped, true);
   await assert.rejects(runFamilyTool(parent.sessionId, 'send_to_chat', { chat: 'Nobody', message: 'Hello' }), /not a chat this chat started/);
 });

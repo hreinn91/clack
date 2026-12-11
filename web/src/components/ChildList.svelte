@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { ChildChat } from '../../../shared/protocol';
-  import { chatName } from '../../../shared/names.mts';
-  import { isBusy, liveStatus, STATUS_LABEL } from '../lib/children';
+  import { isBusy, liveStatus, nameOf, personaOf, STATUS_LABEL } from '../lib/children';
   import { folderPlace, isOutside, modelName, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
-  import ProviderMark from './ProviderMark.svelte';
+  import Avatar from './Avatar.svelte';
 
   // Sub sessions, one row each: their name and title, where and on what they
   // work, how they stand, what they reported, and Open and Stop. In the chat
@@ -25,10 +24,11 @@
   {#each children as child (child.chatId)}
     {@const status = liveStatus(child)}
     <li class="child">
-      <span class="mark {child.provider}"><ProviderMark provider={child.provider} size={14} /></span>
+      <!-- The persona at work in it: its portrait, as on its replies. -->
+      <Avatar kind="model" label={nameOf(child.chatId, child.persona)} provider={child.provider} portrait={personaOf(child.chatId, child.persona)?.portrait} size={28} />
       <div class="body">
         <p class="head">
-          <a href={`#/s/${child.chatId}`} title="Open this chat"><strong>{chatName(child.chatId)}</strong> · {child.title}</a>
+          <a href={`#/s/${child.chatId}`} title="Open this chat"><strong>{nameOf(child.chatId, child.persona)}</strong> · {child.title}</a>
           <span class="state {status}">{#if status === 'working' || status === 'waiting'}<span class="pulse" aria-hidden="true"></span>{/if}{STATUS_LABEL[status]}</span>
         </p>
         <p class="meta" title={`Works in ${child.folder}, on ${providerName(child.provider)}, in ${MODE[child.mode]}`}>
@@ -68,15 +68,6 @@
     background: var(--hover);
   }
 
-  .mark {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 28px;
-    height: 28px;
-    border-radius: 7px;
-    background: var(--sunken);
-  }
 
   .body {
     flex: 1;

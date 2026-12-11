@@ -1,5 +1,16 @@
-import type { ChildChat, ChildStatus } from '../../../shared/protocol';
+import type { ChildChat, ChildStatus, Persona } from '../../../shared/protocol';
+import { chatName } from '../../../shared/names.mts';
 import { app } from './state.svelte';
+
+/** The name a chat goes by: the persona at work in it now (as given, or as the sidebar lists it), or one from its id. */
+export function nameOf(chatId: string, persona?: Persona): string {
+  return persona?.name ?? app.sessions.find((chat) => chat.sessionId === chatId)?.persona?.name ?? chatName(chatId);
+}
+
+/** The persona at work in a chat now, as given or as the sidebar lists it. */
+export function personaOf(chatId: string, persona?: Persona): Persona | undefined {
+  return persona ?? app.sessions.find((chat) => chat.sessionId === chatId)?.persona;
+}
 
 // Sub sessions as a parent shows them: how each stands, from the parent's header
 // (queued, its report) and, while it works, from the sidebar's list, which

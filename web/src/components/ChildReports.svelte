@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { ChildReport, Item } from '../../../shared/protocol';
-  import { chatName } from '../../../shared/names.mts';
-  import { STATUS_LABEL } from '../lib/children';
+  import { nameOf, STATUS_LABEL } from '../lib/children';
   import { app } from '../lib/state.svelte';
   import Markdown from './Markdown.svelte';
 
@@ -28,7 +27,7 @@
   <p class="head">
     {#if own}
       Reported back to
-      {#if parent}<a href={`#/s/${parent.chatId}`}><strong>{chatName(parent.chatId)}</strong> · {parent.title}</a>{:else}the chat that started this one{/if}
+      {#if parent}<a href={`#/s/${parent.chatId}`}><strong>{nameOf(parent.chatId, parent.persona)}</strong> · {parent.title}</a>{:else}the chat that started this one{/if}
     {:else}
       {reports.length === 1 ? 'A sub session reported back' : `${reports.length} sub sessions reported back`}, and their reports were passed on:
     {/if}
@@ -41,7 +40,7 @@
           {#if own}
             <span class="state {report.status}">{STATUS_LABEL[report.status]}</span>
           {:else}
-            <a href={`#/s/${report.chatId}`} title="Open this chat"><strong>{chatName(report.chatId)}</strong>{titleOf(report.chatId) ? ` · ${titleOf(report.chatId)}` : ''}</a>
+            <a href={`#/s/${report.chatId}`} title="Open this chat"><strong>{report.name ?? nameOf(report.chatId)}</strong>{titleOf(report.chatId) ? ` · ${titleOf(report.chatId)}` : ''}</a>
             <span class="state {report.status}">{STATUS_LABEL[report.status]}{report.unreported ? ' · no report, its last reply' : ''}</span>
           {/if}
         </p>

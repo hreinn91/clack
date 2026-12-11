@@ -28,7 +28,7 @@ import type {
   SessionState,
   SessionSummary,
 } from '../../shared/protocol.ts';
-import { importPersonas, isReply, restoreReplyPersonas, selectPersona, type PersonaRoster } from './personas.ts';
+import { importPersonas, isReply, redrawPersona, restoreReplyPersonas, selectPersona, type PersonaRoster } from './personas.ts';
 import { buildHandover, stripHandover, withHandover } from './agents/handover.ts';
 import { parseReports, reportsMessage, stripBrief, withBrief } from './agents/briefs.ts';
 import { childEntry, forgetRelations, forkSource, noteFork, updateChild } from './family.ts';
@@ -174,6 +174,16 @@ export class LiveSession implements RunHost {
 
   get persona(): Persona {
     return this.personas.at(-1)!.persona;
+  }
+
+  /**
+   * Draws its persona again when a relative already goes by that name or
+   * portrait (see redrawPersona), so a family is told apart at a glance.
+   */
+  avoidPersonas(names: Set<string>, portraits: Set<number>): void {
+    if (!redrawPersona(this.personas, names, portraits)) return;
+    savePersonas(this.sessionId, this.personas);
+    this.emitMeta();
   }
 
   get chatId(): string {
@@ -828,6 +838,11 @@ draftsBus.on('changed', (chatId: string, draft: unknown) => {
   if (had !== !!draft && isUnstarted(chatId)) bus.emit('sessions_changed');
 });
 
+/** The persona at work in a chat now: the open chat's, or the one saved with it. */
+export function personaOf(chatId: string): Persona | undefined {
+  return liveSession(chatId)?.persona ?? personasFor(chatId.toLowerCase())?.at(-1)?.persona ?? personasFor(chatId)?.at(-1)?.persona;
+}
+
 /** A chat in memory, if it is there; nothing is read from disk. */
 export function liveSession(chatId: string): LiveSession | undefined {
   return live.get(chatId.toLowerCase()) ?? live.get(chatId);
@@ -1207,13 +1222,15 @@ export async function listSummaries(): Promise<SessionSummary[]> {
 }
 
 /** How a chat is related to others, for the sidebar: the chat that started it, or the one it was forked from. */
-function relationsOf(chatId: string): Pick<SessionSummary, 'parent' | 'forkOf' | 'reportsWaiting' | 'activity' | 'activityAt'> {
+function relationsOf(chatId: string): Pick<SessionSummary, 'parent' | 'forkOf' | 'reportsWaiting' | 'activity' | 'activityAt' | 'persona'> {
   const parent = childEntry(chatId)?.parent;
+  const persona = personaOf(chatId);
   const fork = forkSource(chatId)?.from;
   const waiting = familyMeta(chatId).reportsWaiting;
   return {
     ...(parent ? { parent } : {}),
     ...(fork ? { forkOf: fork } : {}),
+    ...(persona ? { persona } : {}),
     // Its sub sessions' reports wait for the person to send them: it needs them, in the Active list.
     ...(waiting ? { reportsWaiting: waiting, activity: 'waiting' as const, activityAt: Date.now() } : {}),
   };

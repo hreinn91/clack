@@ -10,7 +10,7 @@
   import ActionMenu from './ActionMenu.svelte';
   import FileTree from './FileTree.svelte';
   import ProviderMark from './ProviderMark.svelte';
-  import { chatName } from '../../../shared/names.mts';
+  import { nameOf } from '../lib/children';
   import { editHref, workspace } from '../lib/workspace.svelte';
 
   let { search, fuzzy }: { search: SidebarSearch; fuzzy: boolean } = $props();
@@ -37,7 +37,7 @@
   /** Who a chat came from, for its tooltip: the chat that started it, or the one it was forked from. */
   function origin(chat: SessionSummary): string {
     const title = (id: string) => app.sessions.find((other) => other.sessionId === id)?.title;
-    if (chat.parent) return `\nStarted by ${chatName(chat.parent)}${title(chat.parent) ? ` · ${title(chat.parent)}` : ''}`;
+    if (chat.parent) return `\nStarted by ${nameOf(chat.parent)}${title(chat.parent) ? ` · ${title(chat.parent)}` : ''}`;
     if (chat.forkOf) return `\nForked from ${title(chat.forkOf) ?? 'another chat'}`;
     return '';
   }

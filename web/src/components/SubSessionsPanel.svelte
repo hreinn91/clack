@@ -1,13 +1,12 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import type { ChildChat, ChildStatus } from '../../../shared/protocol';
-  import { chatName } from '../../../shared/names.mts';
+  import type { ChildChat, ChildStatus, Persona } from '../../../shared/protocol';
   import { api } from '../lib/api';
   import { artifacts } from '../lib/artifacts.svelte';
-  import { isBusy, liveStatus, STATUS_LABEL } from '../lib/children';
+  import { isBusy, liveStatus, nameOf, personaOf, STATUS_LABEL } from '../lib/children';
   import { ago, folderPlace, fullDate, isOutside, modelName, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
-  import ProviderMark from './ProviderMark.svelte';
+  import Avatar from './Avatar.svelte';
 
   // The sub sessions a chat started, as cards, on the left in the sidebar's
   // place (like the artifacts): each with its name and title, how it stands,
@@ -16,7 +15,7 @@
   // and back to the chat that started them.
 
   const parentId = $derived(artifacts.panelChat ?? '');
-  let fetched = $state<{ id: string; parent: { chatId: string; title: string }; children: ChildChat[] } | null>(null);
+  let fetched = $state<{ id: string; parent: { chatId: string; title: string; persona?: Persona }; children: ChildChat[] } | null>(null);
   let failed = $state('');
   /**
    * The parent's own header, while it is the chat on screen: it lists the same
@@ -25,7 +24,7 @@
    */
   const own = $derived(
     app.sessionId?.toLowerCase() === parentId && app.meta?.children
-      ? { parent: { chatId: parentId, title: app.meta.title ?? 'Untitled' }, children: app.meta.children }
+      ? { parent: { chatId: parentId, title: app.meta.title ?? 'Untitled', ...(app.meta.persona ? { persona: app.meta.persona } : {}) }, children: app.meta.children }
       : null,
   );
   const source = $derived(fetched?.id === parentId ? fetched : own);
@@ -39,7 +38,7 @@
 
   async function load(id: string) {
     try {
-      const answer = await api<{ parent: { chatId: string; title: string }; children: ChildChat[] }>(`/api/sessions/${id}/children`);
+      const answer = await api<{ parent: { chatId: string; title: string; persona?: Persona }; children: ChildChat[] }>(`/api/sessions/${id}/children`);
       if (id !== parentId) return;
       fetched = { id, ...answer };
       failed = '';
@@ -159,11 +158,11 @@
       <h2>Sub sessions{#if children.length}<span class="count">{children.length}</span>{/if}</h2>
       {#if parent}
         {#if app.sessionId === parent.chatId}
-          <p class="of">Started by this chat, <strong>{chatName(parent.chatId)}</strong></p>
+          <p class="of">Started by this chat, <strong>{nameOf(parent.chatId, parent.persona)}</strong></p>
         {:else}
           <a class="of back" href={`#/s/${parent.chatId}`} title="Back to the chat that started them">
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M4 7l4-4 4 4" /></svg>
-            <strong>{chatName(parent.chatId)}</strong> · {parent.title}
+            <strong>{nameOf(parent.chatId, parent.persona)}</strong> · {parent.title}
           </a>
         {/if}
       {/if}
@@ -201,8 +200,9 @@
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="card {status}" class:current={child.chatId === app.sessionId} onclick={() => void open(child)}>
               <div class="top">
-                <span class="mark {child.provider}" title={providerName(child.provider)}><ProviderMark provider={child.provider} size={14} /></span>
-                <span class="name">{chatName(child.chatId)}</span>
+                <!-- The persona at work in it: its portrait and name, as on its replies. -->
+                <Avatar kind="model" label={nameOf(child.chatId, child.persona)} provider={child.provider} portrait={personaOf(child.chatId, child.persona)?.portrait} size={30} />
+                <span class="name" title={providerName(child.provider)}>{nameOf(child.chatId, child.persona)}</span>
                 {#if archivedIds.has(child.chatId)}<span class="tag" title="Archived: out of the sidebar's main list">Archived</span>{/if}
                 <span class="pill {status}">
                   {#if status === 'working' || status === 'waiting'}<span class="pulse" aria-hidden="true"></span>{/if}

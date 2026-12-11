@@ -7,7 +7,7 @@ import { recordOf } from './chats.ts';
 import { config } from './config.ts';
 import { addChild, allChildren, childEntry, childrenOf, forkSource, updateChild, type ChildEntry } from './family.ts';
 import { existingFolder, folderLabel, insideRoots } from './folders.ts';
-import { bus, createSession, isEffort, isPermissionMode, liveSession, openSession, provideFamilyMeta, runningChats } from './sessions.ts';
+import { bus, createSession, isEffort, isPermissionMode, liveSession, openSession, personaOf, provideFamilyMeta, runningChats } from './sessions.ts';
 import type { LiveSession } from './sessions.ts';
 
 // Sub sessions: a chat (the parent) starts other chats, each with a task in a
@@ -79,6 +79,7 @@ export function childChats(parentId: string): ChildChat[] {
       status: statusOf(id, child),
       startedAt: child.at,
       ...(child.report ? { report: child.report } : {}),
+      ...(personaOf(id) ? { persona: personaOf(id)! } : {}),
     };
   });
 }
@@ -91,7 +92,10 @@ export function parentTitle(parentId: string): string {
 provideFamilyMeta((chatId): Pick<SessionMeta, 'parent' | 'forkOf' | 'children' | 'reportsWaiting'> => {
   const out: Pick<SessionMeta, 'parent' | 'forkOf' | 'children' | 'reportsWaiting'> = {};
   const entry = childEntry(chatId);
-  if (entry) out.parent = { chatId: entry.parent, title: titleOf(entry.parent) ?? entry.parentTitle };
+  if (entry) {
+    const persona = personaOf(entry.parent) ?? entry.parentPersona;
+    out.parent = { chatId: entry.parent, title: titleOf(entry.parent) ?? entry.parentTitle, ...(persona ? { persona } : {}) };
+  }
   const fork = forkSource(chatId);
   if (fork) out.forkOf = { chatId: fork.from, title: titleOf(fork.from) ?? fork.title };
   const kids = childChats(chatId);
@@ -170,12 +174,9 @@ async function planOne(raw: unknown, parent: LiveSession, n: number): Promise<Pl
   return { title, task, cwd, folder: folderLabel(cwd), provider, ...(model ? { model } : {}), ...(effort ? { effort: effort as EffortLevel } : {}), mode };
 }
 
-/** A fresh chat id whose name no chat in the family has yet. */
-function freshId(taken: Set<string>): string {
-  let id = randomUUID();
-  for (let tries = 0; tries < 60 && taken.has(chatName(id)); tries++) id = randomUUID();
-  taken.add(chatName(id));
-  return id;
+/** The name a chat goes by: its persona's now, or (for one with none yet) one from its id. */
+export function nameOf(chatId: string): string {
+  return personaOf(chatId)?.name ?? chatName(chatId);
 }
 
 async function startChats(parent: LiveSession, args: Record<string, unknown>): Promise<string> {
@@ -220,11 +221,14 @@ async function startChats(parent: LiveSession, args: Record<string, unknown>): P
     }
   }
 
-  const taken = new Set([chatName(parent.sessionId), ...earlier.map(([id]) => chatName(id))]);
+  // Personas no one in the family goes by yet: the parent and its sub sessions are told apart at a glance.
+  const family = [parent.sessionId, ...earlier.map(([id]) => id)].map((id) => personaOf(id)).filter((persona) => !!persona);
+  const takenNames = new Set(family.map((persona) => persona.name));
+  const takenPortraits = new Set(family.map((persona) => persona.portrait));
   const parentModel = parent.activeModel ?? parent.model ?? undefined;
   const made: string[] = [];
   for (const plan of plans) {
-    const id = freshId(taken);
+    const id = randomUUID();
     const child = createSession(plan.cwd, plan.provider, id);
     addChild(id, {
       parent: parent.sessionId,
@@ -246,16 +250,19 @@ async function startChats(parent: LiveSession, args: Record<string, unknown>): P
     await child.configure({ provider: plan.provider, model: plan.model ?? null, effort: plan.effort ?? null }, false);
     await child.setMode(plan.mode);
     await child.rename(plan.title);
+    child.avoidPersonas(takenNames, takenPortraits);
+    takenNames.add(child.persona.name);
+    takenPortraits.add(child.persona.portrait);
     made.push(id);
   }
-  parent.log('notice', `Started ${made.length} sub sessions: ${made.map((id) => chatName(id)).join(', ')}`);
+  parent.log('notice', `Started ${made.length} sub sessions: ${made.map((id) => nameOf(id)).join(', ')}`);
   await pump();
   refresh(parent.sessionId);
 
   const lines = made.map((id) => {
     const entry = childEntry(id)!;
     const status = statusOf(id, entry);
-    return `- ${chatName(id)} (chat ${id}): "${entry.title}" in ${entry.folder}, ${entry.model ?? `${agent(entry.provider)}'s default model`}, ${MODE_NAME[entry.mode]}: ${status === 'queued' ? 'waits for a free place' : 'working'}`;
+    return `- ${nameOf(id)} (chat ${id}): "${entry.title}" in ${entry.folder}, ${entry.model ?? `${agent(entry.provider)}'s default model`}, ${MODE_NAME[entry.mode]}: ${status === 'queued' ? 'waits for a free place' : 'working'}`;
   });
   return [
     `Started ${made.length} sub ${made.length === 1 ? 'session' : 'sessions'}:`,
@@ -404,7 +411,7 @@ function deliver(parent: LiveSession): boolean {
   if (!fresh.length || parent.state === 'running') return false;
   const reports: ChildReport[] = fresh.map(([id, entry]) => {
     const { at: _at, ...report } = entry.report!;
-    return { ...report, chatId: id };
+    return { ...report, chatId: id, name: nameOf(id) };
   });
   for (const [id] of fresh) updateChild(id, { delivered: true });
   parent.prompt('', { reports });
@@ -432,10 +439,10 @@ function reportsText(parentId: string, ids: string[]): string {
     if (!entry || entry.parent !== parentId.toLowerCase()) continue;
     const status = statusOf(id, entry);
     if (entry.report && !isBusy(id, entry)) {
-      lines.push(`--- ${chatName(id)} (chat ${id}), "${entry.title}": ${entry.report.status}${entry.report.unreported ? ' (no report: its last reply)' : ''} ---`, entry.report.summary.trim(), '');
+      lines.push(`--- ${nameOf(id)} (chat ${id}), "${entry.title}": ${entry.report.status}${entry.report.unreported ? ' (no report: its last reply)' : ''} ---`, entry.report.summary.trim(), '');
       updateChild(id, { delivered: true });
     } else {
-      lines.push(`--- ${chatName(id)} (chat ${id}), "${entry.title}": ${status} ---`, '');
+      lines.push(`--- ${nameOf(id)} (chat ${id}), "${entry.title}": ${status} ---`, '');
     }
   }
   return lines.join('\n').trim();
@@ -463,8 +470,8 @@ function childIds(parentId: string, wanted: unknown): string[] {
   const names = Array.isArray(wanted) ? wanted : [wanted];
   return names.map((name) => {
     const text = String(name).trim().toLowerCase();
-    const found = kids.find(([id]) => id === text || chatName(id).toLowerCase() === text);
-    if (!found) throw new ChildError(`"${String(name)}" is not a chat this chat started. Its sub sessions: ${kids.map(([id]) => `${chatName(id)} (${id})`).join(', ') || 'none'}.`);
+    const found = kids.find(([id]) => id === text || nameOf(id).toLowerCase() === text);
+    if (!found) throw new ChildError(`"${String(name)}" is not a chat this chat started. Its sub sessions: ${kids.map(([id]) => `${nameOf(id)} (${id})`).join(', ') || 'none'}.`);
     return found[0];
   });
 }
@@ -485,7 +492,7 @@ async function waitForChats(parent: LiveSession, args: Record<string, unknown>):
     };
     const timer = setTimeout(() => {
       waits.get(parent.sessionId)?.delete(wait);
-      const still = ids.filter((id) => isBusy(id, childEntry(id)!)).map((id) => chatName(id));
+      const still = ids.filter((id) => isBusy(id, childEntry(id)!)).map((id) => nameOf(id));
       resolve(
         `After ${minutes} minutes, still working: ${still.join(', ')}. Call wait_for_chats again, or end your turn: Clack passes their reports on to you when all are done.\n\n${reportsText(parent.sessionId, ids)}`,
       );
@@ -506,7 +513,7 @@ function listChildren(parent: LiveSession): string {
     .map(([id, entry]) => {
       const status = statusOf(id, entry);
       const report = entry.report && !isBusy(id, entry) ? `\n  Report${entry.report.unreported ? ' (its last reply)' : ''}: ${entry.report.summary.replace(/\s+/g, ' ').slice(0, 400)}` : '';
-      return `- ${chatName(id)} (chat ${id}): "${entry.title}" in ${entry.folder}, ${entry.model ?? agent(entry.provider)}: ${status}${report}`;
+      return `- ${nameOf(id)} (chat ${id}): "${entry.title}" in ${entry.folder}, ${entry.model ?? agent(entry.provider)}: ${status}${report}`;
     })
     .join('\n');
 }
@@ -518,7 +525,7 @@ async function sendToChat(parent: LiveSession, args: Record<string, unknown>): P
   const message = typeof args.message === 'string' ? args.message.trim() : '';
   if (!message) throw new ChildError('Give the message to send in "message".');
   const entry = childEntry(id)!;
-  if (isBusy(id, entry)) throw new ChildError(`${chatName(id)} is still at work (or waiting to start); send it a message once it is done.`);
+  if (isBusy(id, entry)) throw new ChildError(`${nameOf(id)} is still at work (or waiting to start); send it a message once it is done.`);
   const child = await openSession(id);
   if (runningChats().some((session) => session.cwd === child.cwd)) throw new ChildError(`Another chat is working in ${folderLabel(child.cwd)} right now; try again when it is done.`);
   updateChild(id, { stopped: undefined, delivered: undefined });
@@ -526,7 +533,7 @@ async function sendToChat(parent: LiveSession, args: Record<string, unknown>): P
     from: { chatId: parent.sessionId, provider: parent.provider, persona: parent.persona, ...(parent.activeModel ?? parent.model ? { model: (parent.activeModel ?? parent.model)! } : {}), title: parent.title ?? 'Untitled' },
   });
   refresh(parent.sessionId);
-  return `Sent to ${chatName(id)}. It works on it and reports back; its report is passed on to you like the others.`;
+  return `Sent to ${nameOf(id)}. It works on it and reports back; its report is passed on to you like the others.`;
 }
 
 /** Stops sub sessions: queued ones are not started, working ones are stopped. `byParent` when the agent asked for it. */
@@ -568,7 +575,7 @@ function reportToParent(child: LiveSession, args: Record<string, unknown>): stri
   if (!summary) throw new ChildError('Write the report in "summary": what you did, what you found, what changed, and what is left.');
   updateChild(child.sessionId, { report: { chatId: child.sessionId, status, summary: summary.slice(0, 20_000), at: Date.now() }, delivered: false });
   refresh(entry.parent);
-  return `Reported to ${chatName(entry.parent)} ("${titleOf(entry.parent) ?? entry.parentTitle}"). End your turn now: your report is passed on once you are done.`;
+  return `Reported to ${nameOf(entry.parent)} ("${titleOf(entry.parent) ?? entry.parentTitle}"). End your turn now: your report is passed on once you are done.`;
 }
 
 // ---- the tools ---------------------------------------------------------------------------
@@ -587,7 +594,7 @@ export async function runFamilyTool(chatId: string, name: string, args: Record<s
       return sendToChat(session, args);
     case 'stop_chats': {
       const stopped = await stopChildren(chatId, args.chats, true);
-      return stopped.length ? `Stopped: ${stopped.map((id) => chatName(id)).join(', ')}.` : 'None of them was working or waiting to start.';
+      return stopped.length ? `Stopped: ${stopped.map((id) => nameOf(id)).join(', ')}.` : 'None of them was working or waiting to start.';
     }
     case 'report_to_parent':
       return reportToParent(session, args);

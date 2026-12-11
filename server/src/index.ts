@@ -64,7 +64,7 @@ import { statsReport } from './stats/index.ts';
 import { ArtifactError, artifactFile, deleteArtifact, listArtifacts, settleChatArtifacts } from './artifacts.ts';
 import { CLACK_TOOLS, runClackTool, validToolToken } from './agents/clackTools.ts';
 import { notes, prompts, NoteError } from './notes.ts';
-import { bus, contextDetail, createSession, deleteChat, deleteFolder, forgetRoot, forkChat, gitDetail, gitDiff, listSummaries, moveChat, openSession, renameChat, restoreFolder, setArchived, shutdownAll, stopTask } from './sessions.ts';
+import { bus, contextDetail, createSession, deleteChat, deleteFolder, forgetRoot, forkChat, personaOf, gitDetail, gitDiff, listSummaries, moveChat, openSession, renameChat, restoreFolder, setArchived, shutdownAll, stopTask } from './sessions.ts';
 // Loaded after the chats: sub sessions build on them, and register their tools with the agents' (see children.ts).
 import { childChats, parentTitle, sendReports, stopChildren } from './children.ts';
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal } from './terminal.ts';
@@ -395,7 +395,8 @@ app.post('/api/sessions/:id/fork', async (req, reply) => {
 // A chat's sub sessions (the chats it started), for the Sub sessions panel, which can stay open on another chat.
 app.get('/api/sessions/:id/children', async (req) => {
   const id = (req.params as { id: string }).id.toLowerCase();
-  return { parent: { chatId: id, title: parentTitle(id) }, children: childChats(id) };
+  const persona = personaOf(id);
+  return { parent: { chatId: id, title: parentTitle(id), ...(persona ? { persona } : {}) }, children: childChats(id) };
 });
 
 // Stops a chat's sub sessions: the ones listed in `chats` (ids), or all of them.

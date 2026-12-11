@@ -102,6 +102,8 @@ export type ChildReport = {
   summary: string;
   /** It ended without calling report_to_parent: this is its last reply. */
   unreported?: boolean;
+  /** The name its persona went by when it reported. */
+  name?: string;
 };
 
 /** A chat another chat started, as its parent lists it. */
@@ -115,6 +117,8 @@ export type ChildChat = {
   status: ChildStatus;
   startedAt: number;
   report?: ChildReport & { at: number };
+  /** The persona at work in it now: its name and portrait. */
+  persona?: Persona;
 };
 
 /** One chat a parent means to start, as the approval card shows it. */
@@ -218,8 +222,8 @@ export type SessionMeta = {
   tasks: BackgroundTask[];
   /** Uncommitted changes in the folder's git repository, counted; missing when it is not in one. */
   gitChanges?: GitSummary;
-  /** The chat that started this one, when another chat did. */
-  parent?: { chatId: string; title: string };
+  /** The chat that started this one, when another chat did, with the persona at work in it now. */
+  parent?: { chatId: string; title: string; persona?: Persona };
   /** The chat this one was forked from. */
   forkOf?: { chatId: string; title: string };
   /** The chats this one started, oldest first. */
@@ -464,6 +468,8 @@ export type SessionSummary = {
   activityAt?: number;
   /** The chat that started this one. */
   parent?: string;
+  /** The persona at work in it now, once it has one. */
+  persona?: Persona;
   /** The chat this one was forked from. */
   forkOf?: string;
   /** Reports from its child chats waiting to be passed on to its agent. */

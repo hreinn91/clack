@@ -1,17 +1,10 @@
 import { randomInt } from 'node:crypto';
 import type { Item, Persona, Provider } from '../../shared/protocol.ts';
+import { PERSONA_NAMES } from '../../shared/names.mts';
 
 // The portrait indices are stable across releases. Each sprite sheet contributes 16 tiles.
 const portraits = Array.from({ length: 32 }, (_, i) => i);
-const names = [
-  'Axel Riot', 'Vela Volt', 'Kiko Clash', 'Rivet Rex', 'Sora Blitz', 'Mako Rush',
-  'Tala Torque', 'Juno Jolt', 'Rumi Rumble', 'Dash Vandal', 'Petra Pulse', 'Niko Nitro',
-  'Inez Impact', 'Zadie Zap', 'Brass Knuckle', 'Mina Meteor', 'Sol Sprocket', 'Faye Fuse',
-  'Jett Jackal', 'Ivo Iron', 'Luz Lariat', 'Dara Dynamo', 'Rocco Riff', 'Moxie Max',
-  'Kira Kick', 'Ash Aftershock', 'Jin Jetstream', 'Ruby Ricochet', 'Echo Ember', 'Cora Crash',
-  'Yara Crosscut', 'Tess Tempest', 'Knox Neon', 'Ren Rampart', 'Lex Lockstep', 'Mira Mayhem',
-  'Romy Rocket', 'Nell Nickel', 'Cato Cinder', 'Jax Javelin',
-];
+const names = PERSONA_NAMES;
 
 /** One cast change. The first reply ID anchors it even when a provider rounds or omits timestamps. */
 export type PersonaRoster = { persona: Persona; since: number; firstItem?: string }[];
@@ -32,6 +25,22 @@ export function selectPersona(roster: PersonaRoster, since = Date.now()): Person
   };
   roster.push({ since, persona });
   return persona;
+}
+
+/**
+ * Draws the latest persona again when its name or portrait is already taken
+ * (by the chat that started a sub session, or one of its siblings), so a
+ * family never has two of the same. True when it changed.
+ */
+export function redrawPersona(roster: PersonaRoster, takenNames: Set<string>, takenPortraits: Set<number>): boolean {
+  const last = roster.at(-1);
+  if (!last || (!takenNames.has(last.persona.name) && !takenPortraits.has(last.persona.portrait))) return false;
+  const free = <T>(pool: T[], taken: Set<T>, current: T) => {
+    const left = pool.filter((value) => !taken.has(value));
+    return taken.has(current) && left.length ? left[randomInt(left.length)]! : current;
+  };
+  last.persona = { name: free(names, takenNames, last.persona.name), portrait: free(portraits, takenPortraits, last.persona.portrait) };
+  return true;
 }
 
 export function isReply(item: Item): boolean {

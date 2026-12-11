@@ -17,7 +17,7 @@ const MODEL = /^[\w.:@/[\]-]{1,80}$/;
 export function withBrief(task: string, from: ChatRef & { title: string }): string {
   const model = from.model && MODEL.test(from.model) ? ` model="${from.model}"` : '';
   const portrait = from.persona ? ` persona="${from.persona.name}" portrait="${from.persona.portrait}"` : '';
-  const name = chatName(from.chatId);
+  const name = from.persona?.name ?? chatName(from.chatId);
   return [
     `${FROM_OPEN} chat="${from.chatId}" provider="${from.provider}"${model}${portrait}>`,
     `This chat was started by another Clack chat, ${name} ("${from.title.replace(/\s+/g, ' ').slice(0, 120)}"), which hands you the task below.`,
@@ -55,7 +55,7 @@ export function reportsMessage(reports: ChildReport[]): string {
   ];
   for (const report of reports) {
     const status = STATUS.includes(report.status) ? report.status : 'done';
-    lines.push('', `--- report from ${chatName(report.chatId)} (chat ${report.chatId}), status: ${status}${report.unreported ? ', no report: its last reply' : ''} ---`, report.summary.trim());
+    lines.push('', `--- report from ${report.name ?? chatName(report.chatId)} (chat ${report.chatId}), status: ${status}${report.unreported ? ', no report: its last reply' : ''} ---`, report.summary.trim());
   }
   lines.push(REPORTS_CLOSE);
   return lines.join('\n');
@@ -77,7 +77,7 @@ export function parseReports(text: string): ChildReport[] | undefined {
     const divider = DIVIDER.exec(line);
     if (divider) {
       close();
-      current = { chatId: divider[2]!.toLowerCase(), status: divider[3] as ChildReport['status'], summary: '', ...(divider[4] ? { unreported: true } : {}) };
+      current = { chatId: divider[2]!.toLowerCase(), status: divider[3] as ChildReport['status'], summary: '', name: divider[1]!, ...(divider[4] ? { unreported: true } : {}) };
     } else if (current) body.push(line);
   }
   close();
