@@ -176,7 +176,7 @@ async function planOne(raw: unknown, parent: LiveSession, n: number): Promise<Pl
 
 /** The name a chat goes by: its persona's now, or (for one with none yet) one from its id. */
 export function nameOf(chatId: string): string {
-  return personaOf(chatId)?.name ?? chatName(chatId);
+  return personaOf(chatId)?.name ?? chatName(chatId, childEntry(chatId) ? 'henchman' : 'villain');
 }
 
 async function startChats(parent: LiveSession, args: Record<string, unknown>): Promise<string> {
@@ -221,15 +221,11 @@ async function startChats(parent: LiveSession, args: Record<string, unknown>): P
     }
   }
 
-  // Personas no one in the family goes by yet: the parent and its sub sessions are told apart at a glance.
-  const family = [parent.sessionId, ...earlier.map(([id]) => id)].map((id) => personaOf(id)).filter((persona) => !!persona);
-  const takenNames = new Set(family.map((persona) => persona.name));
-  const takenPortraits = new Set(family.map((persona) => persona.portrait));
   const parentModel = parent.activeModel ?? parent.model ?? undefined;
   const made: string[] = [];
   for (const plan of plans) {
     const id = randomUUID();
-    const child = createSession(plan.cwd, plan.provider, id);
+    const child = createSession(plan.cwd, plan.provider, id, parent.sessionId);
     addChild(id, {
       parent: parent.sessionId,
       parentTitle: parent.title ?? 'Untitled',
@@ -250,9 +246,6 @@ async function startChats(parent: LiveSession, args: Record<string, unknown>): P
     await child.configure({ provider: plan.provider, model: plan.model ?? null, effort: plan.effort ?? null }, false);
     await child.setMode(plan.mode);
     await child.rename(plan.title);
-    child.avoidPersonas(takenNames, takenPortraits);
-    takenNames.add(child.persona.name);
-    takenPortraits.add(child.persona.portrait);
     made.push(id);
   }
   parent.log('notice', `Started ${made.length} sub sessions: ${made.map((id) => nameOf(id)).join(', ')}`);
@@ -470,7 +463,9 @@ function childIds(parentId: string, wanted: unknown): string[] {
   const names = Array.isArray(wanted) ? wanted : [wanted];
   return names.map((name) => {
     const text = String(name).trim().toLowerCase();
-    const found = kids.find(([id]) => id === text || nameOf(id).toLowerCase() === text);
+    const matches = kids.filter(([id]) => id === text || nameOf(id).toLowerCase() === text);
+    if (matches.length > 1) throw new ChildError(`Several sub sessions go by that name. Use a chat ID: ${matches.map(([id]) => id).join(', ')}.`);
+    const found = matches[0];
     if (!found) throw new ChildError(`"${String(name)}" is not a chat this chat started. Its sub sessions: ${kids.map(([id]) => `${nameOf(id)} (${id})`).join(', ') || 'none'}.`);
     return found[0];
   });

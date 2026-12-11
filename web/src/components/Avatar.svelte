@@ -5,6 +5,9 @@
   import ProviderMark from './ProviderMark.svelte';
   import portraits from '../assets/personas.gif';
   import morePortraits from '../assets/personas-2.gif';
+  import henchmen from '../assets/henchmen.gif';
+  import moreHenchmen from '../assets/henchmen-2.gif';
+  const sheets = [portraits, morePortraits, henchmen, moreHenchmen];
 
   // Models with a known persona have a portrait. Older unsigned replies use the provider mark.
   let {
@@ -51,7 +54,7 @@
   aria-hidden="true"
 >
   {#if kind === 'model' && portrait !== undefined}
-    <span class="portrait" style:background-image={`url(${portrait < 16 ? portraits : morePortraits})`}
+    <span class="portrait" style:background-image={`url(${sheets[Math.floor(portrait / 16)]})`}
       style:background-position={`${(portrait % 4) * 100 / 3}% ${(Math.floor(portrait / 4) % 4) * 100 / 3}%`}></span>
   {:else if picture}
     <img src={picture} alt="" onerror={() => (broken = app.avatar)} />

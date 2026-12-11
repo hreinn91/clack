@@ -2,6 +2,7 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ChildReport, EffortLevel, PermissionMode, Persona, Provider } from '../../shared/protocol.ts';
 import { config } from './config.ts';
+import { catalogPersona } from '../../shared/names.mts';
 
 // How chats are related: the sub sessions a chat started (with each one's task,
 // whether it waits for a free place, and what it reported back), and the chat
@@ -45,7 +46,11 @@ const file = join(config.dataDir, 'family.json');
 function load(): Store {
   try {
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<Store>;
-    return { children: parsed.children ?? {}, forks: parsed.forks ?? {} };
+    const children = parsed.children ?? {};
+    for (const child of Object.values(children)) {
+      if (child.parentPersona) child.parentPersona = catalogPersona(child.parentPersona, 'villain');
+    }
+    return { children, forks: parsed.forks ?? {} };
   } catch {
     return { children: {}, forks: {} };
   }

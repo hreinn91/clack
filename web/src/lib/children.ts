@@ -4,7 +4,8 @@ import { app } from './state.svelte';
 
 /** The name a chat goes by: the persona at work in it now (as given, or as the sidebar lists it), or one from its id. */
 export function nameOf(chatId: string, persona?: Persona): string {
-  return persona?.name ?? app.sessions.find((chat) => chat.sessionId === chatId)?.persona?.name ?? chatName(chatId);
+  const chat = app.sessions.find(c => c.sessionId === chatId);
+  return persona?.name ?? chat?.persona?.name ?? chatName(chatId, chat?.parent ? 'henchman' : 'villain');
 }
 
 /** The persona at work in a chat now, as given or as the sidebar lists it. */

@@ -55,7 +55,7 @@ export function reportsMessage(reports: ChildReport[]): string {
   ];
   for (const report of reports) {
     const status = STATUS.includes(report.status) ? report.status : 'done';
-    lines.push('', `--- report from ${report.name ?? chatName(report.chatId)} (chat ${report.chatId}), status: ${status}${report.unreported ? ', no report: its last reply' : ''} ---`, report.summary.trim());
+    lines.push('', `--- report from ${report.name ?? chatName(report.chatId, 'henchman')} (chat ${report.chatId}), status: ${status}${report.unreported ? ', no report: its last reply' : ''} ---`, report.summary.trim());
   }
   lines.push(REPORTS_CLOSE);
   return lines.join('\n');

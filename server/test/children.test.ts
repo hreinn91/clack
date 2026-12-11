@@ -26,7 +26,7 @@ config.children.allRunning = 0;
 const { createSession, deleteChat } = await import('../src/sessions.ts');
 const { runFamilyTool } = await import('../src/children.ts');
 const family = await import('../src/family.ts');
-const { chatName, PERSONA_NAMES } = await import('../../shared/names.mts');
+const { chatName, PERSONA_NAMES, CAST } = await import('../../shared/names.mts');
 const { nameOf } = await import('../src/children.ts');
 const { personaOf } = await import('../src/sessions.ts');
 const { parseReports, reportsMessage, stripBrief, withBrief } = await import('../src/agents/briefs.ts');
@@ -121,6 +121,8 @@ test('approved children are started in their folders, queued for a free place', 
   const kids = family.childrenOf(parent.sessionId);
   assert.equal(kids.length, 2);
   const relatives = [parent.sessionId, ...kids.map(([id]) => id)].map((id) => personaOf(id)!);
+  assert.ok(CAST.villain.some(p => p.name === parent.persona.name));
+  for (const [id] of kids) assert.ok(CAST.henchman.some(p => p.name === nameOf(id)));
   assert.equal(new Set(relatives.map((persona) => persona.name)).size, 3, 'the parent and its sub sessions have different names');
   assert.equal(new Set(relatives.map((persona) => persona.portrait)).size, 3, 'and different portraits');
   for (const [, entry] of kids) {

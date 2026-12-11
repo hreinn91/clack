@@ -1,6 +1,8 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { EffortLevel, Provider } from '../../shared/protocol.ts';
-import type { PersonaRoster } from './personas.ts';
+import { CAST, catalogPersona } from '../../shared/names.mts';
+import { selectPersona, type Casting, type PersonaRoster } from './personas.ts';
+import { childEntry } from './family.ts';
 import { config } from './config.ts';
 
 /** A chat's provider, model and effort. null means "whatever the agent defaults to". Older records have no provider: Claude. */
@@ -37,6 +39,46 @@ function load(): Stored {
 
 const stored = load();
 
+// Preserve every saved cast change and its reply anchor when replacing the old independent names and faces.
+const migrated = new Set<string>();
+for (const [id, roster] of Object.entries(stored.personas)) {
+  if (!Array.isArray(roster)) continue;
+  const role = childEntry(id) ? 'henchman' : 'villain';
+  for (const entry of roster) {
+    const character = catalogPersona(entry.persona, role);
+    if (entry.persona !== character) {
+      entry.persona = character;
+      migrated.add(id);
+    }
+  }
+}
+// Two old chats could have the same portrait under different names. Keep the historical
+// replies intact and cast a free character for future replies when that happens.
+for (const id of migrated) {
+  const roster = stored.personas[id]!;
+  const casting = castingFor(id);
+  const occupied = new Set(casting.occupied);
+  if (occupied.has(roster.at(-1)!.persona.portrait) && CAST[casting.role].some(p => !occupied.has(p.portrait))) {
+    selectPersona(roster, casting);
+  }
+}
+if (migrated.size) write();
+
+/** Snapshot of the cast when making a draw, including chats that are no longer in memory. */
+export function castingFor(chatId: string, parent = childEntry(chatId)?.parent): Casting {
+  const occupied: number[] = [];
+  const siblings: number[] = [];
+  const history: number[] = [];
+  for (const [id, roster] of Object.entries(stored.personas)) {
+    if (id === chatId || !Array.isArray(roster) || !roster.length) continue;
+    const current = roster.at(-1)!.persona.portrait;
+    occupied.push(current);
+    if (parent && childEntry(id)?.parent === parent) siblings.push(current);
+    for (const entry of roster) history.push(entry.persona.portrait);
+  }
+  return { role: parent ? 'henchman' : 'villain', occupied, siblings, history };
+}
+
 export function prefsFor(sessionId: string): Prefs | undefined {
   return stored.sessions[sessionId];
 }
@@ -59,7 +101,9 @@ export function defaultPrefs(provider?: Provider): Prefs {
 }
 
 function write(): void {
-  writeFileSync(config.prefsFile, JSON.stringify(stored, null, 2) + '\n');
+  const temp = `${config.prefsFile}.${process.pid}.tmp`;
+  writeFileSync(temp, JSON.stringify(stored, null, 2) + '\n');
+  renameSync(temp, config.prefsFile);
 }
 
 export function savePrefs(sessionId: string, prefs: Prefs, personas?: PersonaRoster): void {

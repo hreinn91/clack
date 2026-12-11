@@ -204,10 +204,9 @@ version of Claude Code could break it.
 
 ## Sub sessions and forks
 
-A chat goes by the name of the fighter at work in it (see [Model and effort](#model-and-effort)):
+A chat goes by the name of the villain or henchman at work in it (see [Model and effort](#model-and-effort)):
 the sub session cards, its reports and the sidebar's tooltips use that name and portrait, and
-agents can address a sub session by it (or by its id). A chat and the sub sessions it starts
-never share a name or a portrait.
+agents can address a sub session by it (or by its id). Clack gives sibling sub sessions distinct henchmen while the roster has room.
 
 ### Forking a chat
 
@@ -284,9 +283,12 @@ mode. Each opens as a list of every choice, with a line saying what it is for. T
 next message, is remembered for that chat, and becomes the starting point for new chats.
 "Default" leaves the choice to the selected agent.
 
-Starting a chat draws a random arcade fighter name and portrait for the assistant.
-Switch models and a new fighter takes over, even when you return to an earlier model.
-Changing effort keeps the current fighter. Each reply shows who wrote it, and those
+Starting a chat casts one of 32 pixel-art villains, from Lord Nightmantle to Doctor Overthink.
+Spawned sub sessions draw from a separate crew of 32 henchmen, including Brick Smallhat
+and the orc demolitions expert Fusejaw. Each character has a fixed name and portrait.
+Clack favors characters free in other chats and draws randomly among equally used choices.
+Switch models and a new character takes over, even when you return to an earlier model.
+Changing effort keeps the current character. Each reply shows who wrote it, and those
 portraits stay with the conversation across devices.
 
 ## Steps and Raw

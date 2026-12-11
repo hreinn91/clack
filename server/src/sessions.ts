@@ -28,7 +28,8 @@ import type {
   SessionState,
   SessionSummary,
 } from '../../shared/protocol.ts';
-import { importPersonas, isReply, redrawPersona, restoreReplyPersonas, selectPersona, type PersonaRoster } from './personas.ts';
+import { catalogPersona } from '../../shared/names.mts';
+import { importPersonas, isReply, restoreReplyPersonas, selectPersona, type PersonaRoster } from './personas.ts';
 import { buildHandover, stripHandover, withHandover } from './agents/handover.ts';
 import { parseReports, reportsMessage, stripBrief, withBrief } from './agents/briefs.ts';
 import { childEntry, forgetRelations, forkSource, noteFork, updateChild } from './family.ts';
@@ -44,7 +45,7 @@ import { config } from './config.ts';
 import { ensureFolder, existingFolder, folderLabel, gitBranch, insideDir, insideRoots, isFolder, recreateFolder, removeFolder, removeRoot } from './folders.ts';
 import { gitFileDiff, gitStatus } from './git.ts';
 import { log } from './log.ts';
-import { defaultPrefs, forgetSession, movedFolder, personasFor, prefsFor, saveMovedFolder, savePersonas, savePrefs, saveSessionPrefs } from './prefs.ts';
+import { castingFor, defaultPrefs, forgetSession, movedFolder, personasFor, prefsFor, saveMovedFolder, savePersonas, savePrefs, saveSessionPrefs } from './prefs.ts';
 import { draftsBus, forgetDraft, listDrafts } from './drafts.ts';
 import { markFinished, markSeen, unreadSince } from './unread.ts';
 import { recordTurn } from './stats/turns.ts';
@@ -147,7 +148,7 @@ export class LiveSession implements RunHost {
   /** Cards Clack itself shows (not the agent's): what to do with the answer, by request id. */
   private own = new Map<string, (decision: PermissionDecision, answers?: Record<string, string>) => void>();
 
-  constructor(init: { chatId: string; cwd: string; prefs: Prefs; segments: Segment[]; items?: Item[]; title?: string }) {
+  constructor(init: { chatId: string; cwd: string; prefs: Prefs; segments: Segment[]; items?: Item[]; title?: string; parentId?: string }) {
     this.sessionId = init.chatId;
     this.cwd = init.cwd;
     this.segments = init.segments;
@@ -161,7 +162,7 @@ export class LiveSession implements RunHost {
     this.mode = childEntry(init.chatId)?.mode ?? 'auto';
     this.items = init.items ?? [];
     const stored = personasFor(init.chatId);
-    this.personas = stored ?? importPersonas(this.items, this.provider, this.model);
+    this.personas = stored ?? importPersonas(this.items, this.provider, this.model, castingFor(init.chatId, init.parentId));
     restoreReplyPersonas(this.items, this.personas);
     for (const item of this.items) {
       if (item.kind === 'tool') this.tools.set(item.id, item);
@@ -174,16 +175,6 @@ export class LiveSession implements RunHost {
 
   get persona(): Persona {
     return this.personas.at(-1)!.persona;
-  }
-
-  /**
-   * Draws its persona again when a relative already goes by that name or
-   * portrait (see redrawPersona), so a family is told apart at a glance.
-   */
-  avoidPersonas(names: Set<string>, portraits: Set<number>): void {
-    if (!redrawPersona(this.personas, names, portraits)) return;
-    savePersonas(this.sessionId, this.personas);
-    this.emitMeta();
   }
 
   get chatId(): string {
@@ -357,12 +348,12 @@ export class LiveSession implements RunHost {
       await this.run.configure(prefs.model, prefs.effort);
       if (prefs.model !== this.model) {
         this.activeModel = undefined;
-        selectPersona(this.personas);
+        selectPersona(this.personas, castingFor(this.chatId));
       }
       this.model = prefs.model;
       this.effort = prefs.effort;
     }
-    if (switching) selectPersona(this.personas);
+    if (switching) selectPersona(this.personas, castingFor(this.chatId));
     const save = remember ? savePrefs : saveSessionPrefs;
     save(this.sessionId, { provider, model: prefs.model, effort: prefs.effort }, this.personas);
     this.log('notice', `Model set to ${prefs.model ?? 'default'}, effort ${prefs.effort ?? 'default'}`);
@@ -634,6 +625,7 @@ export class LiveSession implements RunHost {
   private signParent(item: Item): void {
     if (item.kind !== 'user' || !item.from) return;
     const from = item.from;
+    if (from.persona) from.persona = catalogPersona(from.persona, 'villain');
     if (!from.persona && item.ts !== undefined) {
       const ts = item.ts;
       from.persona = personasFor(from.chatId)?.findLast(entry => entry.since <= ts)?.persona;
@@ -811,9 +803,9 @@ const live = new Map<string, LiveSession>();
 const loading = new Map<string, Promise<LiveSession>>();
 
 /** A new chat in a folder, on the agent it should start on (see startingProvider). */
-export function createSession(cwd: string, provider?: Provider, chatId: string = randomUUID()): LiveSession {
+export function createSession(cwd: string, provider?: Provider, chatId: string = randomUUID(), parentId?: string): LiveSession {
   const prefs = defaultPrefs(provider);
-  const session = new LiveSession({ chatId, cwd, prefs, segments: [] });
+  const session = new LiveSession({ chatId, cwd, prefs, segments: [], parentId });
   live.set(chatId, session);
   // Written down at once: a chat left before its first message is still there to come back to.
   startChat(chatId, { cwd, provider: session.provider });
@@ -1009,7 +1001,7 @@ export async function forkChat(chatId: string): Promise<string> {
   const forkId = only ?? randomUUID();
   saveSegments(forkId, segments, { cwd: source.cwd, title });
   const personas = structuredClone(personasFor(chatId) ?? []);
-  selectPersona(personas);
+  selectPersona(personas, castingFor(forkId));
   saveSessionPrefs(forkId, { provider: source.provider, model: source.model, effort: source.effort }, personas);
   // It works where the original works now, even if the conversation was started in another folder.
   saveMovedFolder(forkId, folderLabel(source.cwd));

@@ -57,7 +57,7 @@ Agent SDK) or **Codex** (OpenAI, through `codex app-server`).
   signed in with. An agent that cannot be used is listed with the reason (such as "not
   signed in"). Before the first message any model can be picked: the chat starts on its
   agent. New chats start on the agent and model you used last.
-- **Telling them apart.** Replies show the fighter name and portrait drawn for that model selection. The
+- **Telling them apart.** Replies show the villain or henchman drawn for that model selection. The
   provider's sign (Claude's spark or the Codex `>_` prompt) appears before each
   chat's title in the sidebar, in the quick switcher, the activity log, and on the
   **agent chip** first under the chat's title. The chip opens a card with the agent, the
