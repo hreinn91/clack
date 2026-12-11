@@ -27,7 +27,6 @@
   import { app, SIDEBAR } from './lib/state.svelte';
   import { artifacts, PANEL } from './lib/artifacts.svelte';
   import ArtifactPanel from './components/ArtifactPanel.svelte';
-  import SubSessionsPanel from './components/SubSessionsPanel.svelte';
   import { untrack } from 'svelte';
 
   /** Width of the rail when it is open; folded, it is a slim strip and the sidebar starts there instead. */
@@ -93,13 +92,10 @@
   }
 
   // Another chat has artifacts and diagrams of its own: the panel closes unless it was opened for this one.
-  // Sub sessions stay in sight while one of them (or their parent) is open, to go from one to the next.
   $effect(() => {
-    const id = app.sessionId?.toLowerCase();
+    const id = app.sessionId;
     untrack(() => {
-      if (!artifacts.panelOpen || artifacts.panelChat === id) return;
-      const family = artifacts.panelView === 'subsessions' && !!id && app.sessions.find((chat) => chat.sessionId === id)?.parent === artifacts.panelChat;
-      if (!family) artifacts.closePanel();
+      if (artifacts.panelOpen && artifacts.panelChat !== id?.toLowerCase()) artifacts.closePanel();
     });
   });
   let widthBeforeDrag = SIDEBAR.initial;
@@ -219,9 +215,7 @@
       <!-- Folded, the rail is a slim strip at the edge, and comes out over the sidebar when pointed at. -->
       <div class="rail-slot"><Rail /></div>
       <div class="panel" class:away={covered} inert={covered} bind:this={panel}>
-        {#if panelShown && !phone}
-          {#if artifacts.panelView === 'subsessions'}<SubSessionsPanel />{:else}<ArtifactPanel />{/if}
-        {:else}<Sidebar />{/if}
+        {#if panelShown && !phone}<ArtifactPanel />{:else}<Sidebar />{/if}
       </div>
     </div>
     <!-- The sidebar's right edge: drag it to resize, double-click to go back to the usual width. -->
@@ -280,9 +274,7 @@
     </main>
     {#if chatFiles.open}<FilesPane />{/if}
     <!-- On a phone the artifacts cover the screen; the menu button and the panel's × bring the chat back. -->
-    {#if panelShown && phone}
-      <div class="sheet">{#if artifacts.panelView === 'subsessions'}<SubSessionsPanel />{:else}<ArtifactPanel />{/if}</div>
-    {/if}
+    {#if panelShown && phone}<div class="sheet"><ArtifactPanel /></div>{/if}
   </div>
   <ChatDialogs />
   <WorkspaceDialogs />

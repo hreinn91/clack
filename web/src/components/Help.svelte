@@ -214,7 +214,7 @@
         <li>
           <strong>Sub sessions and forks.</strong> <strong>Fork</strong> (left of a chat's ⋯) copies a chat with its whole
           conversation. An agent can start sub sessions in other folders, one per repository say, after you approve them;
-          they show in the sidebar marked ↳, report back, and <strong>Sub sessions</strong> in the parent's header shows them as cards, beside the chat.
+          they show in the sidebar marked ↳, report back, and <strong>Sub sessions</strong> in the parent's header opens a dropdown of cards, one for each.
         </li>
         <li>
           <strong>Artifacts.</strong> Ask for a page, a small app, a document or a diagram to keep, and the agent makes it as

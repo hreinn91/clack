@@ -238,17 +238,16 @@ can do with nothing else to go on.
   permission card, or step in. Each opens with its task, signed by the chat that sent it
   (its model and persona when available). Click **Parent chat** above it or in the header
   to go to that chat. The **↳** switch beside **Chat mode** hides sub sessions from the tree.
-- **The parent's header** has a **Sub sessions** chip. It opens a panel on the left, in
-  the sidebar's place (like the artifacts), with a card for each sub session: its name and
-  title, how it stands (waiting to start, working, needs you, done, blocked, failed,
-  stopped), its folder, model and mode, what it is doing or what it reported, and when it
-  started, with **Stop** and **Delete** (which asks first, as anywhere else; a sub session
-  you are looking at takes you back to the chat that started it). **All**, **Working**,
-  **Needs you** and **Finished** show some of
-  them; **Stop all** stops every one still at work. Click a card to open that sub session:
-  the panel stays open (the card you are in is outlined), so you can go from one to the
-  next, and its header leads back to the chat that started them. Where the agent started
-  them, the conversation shows a card with the same list, kept up to date.
+- **The parent's header** has a **Sub sessions** chip with how many there are (a pulse
+  while one works, a count with **!** when one needs you). It opens a dropdown that
+  scrolls, with a card for each sub session: its persona and title, how it stands (waiting
+  to start, working, needs you, done, blocked, failed, stopped), its folder, model and
+  mode, what it is doing or what it reported, and when it started, with **Stop** and
+  **Delete** (which asks first, as anywhere else). **All**, **Working**, **Needs you** and
+  **Finished** show some of them; **Stop all** stops every one still at work. Click a card
+  to open that sub session; **Parent chat** in its header leads back. Click outside the
+  dropdown or press Esc to close it. Where the agent started them, the conversation shows
+  a card with the same list, kept up to date.
 - **In the Active list** sub sessions are grouped under the chat that started them:
   "Release prep · 5 sub sessions, 3 working, 1 needs you". Unfold the group to see each one.
 - **Reporting back.** A child ends by reporting what it did, what it found and what is

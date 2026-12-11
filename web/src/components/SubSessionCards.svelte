@@ -1,67 +1,24 @@
 <script lang="ts">
-  import { tick } from 'svelte';
-  import type { ChildChat, ChildStatus, Persona } from '../../../shared/protocol';
-  import { api } from '../lib/api';
-  import { artifacts } from '../lib/artifacts.svelte';
+  import type { ChildChat, ChildStatus } from '../../../shared/protocol';
   import { isBusy, liveStatus, nameOf, personaOf, STATUS_LABEL } from '../lib/children';
   import { ago, folderPlace, fullDate, isOutside, modelName, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import Avatar from './Avatar.svelte';
 
-  // The sub sessions a chat started, as cards, on the left in the sidebar's
-  // place (like the artifacts): each with its name and title, how it stands,
-  // where and on what it works, and what it reported, with Open and Stop. It
-  // stays open while one of them is opened from it, to go from one to the next
-  // and back to the chat that started them.
+  // The sub sessions the open chat started, as cards, in the dropdown under its
+  // Sub sessions chip (see SubSessionsChip): each with its persona and title,
+  // how it stands, where and on what it works, and what it reported, with
+  // Stop, Delete and Open. The chat's own header lists them, and Clack sends
+  // a fresh one whenever one starts, finishes, reports, is stopped or deleted.
 
-  const parentId = $derived(artifacts.panelChat ?? '');
-  let fetched = $state<{ id: string; parent: { chatId: string; title: string; persona?: Persona }; children: ChildChat[] } | null>(null);
-  let failed = $state('');
-  /**
-   * The parent's own header, while it is the chat on screen: it lists the same
-   * sub sessions, so the panel works even when they could not be read on their
-   * own (a server not restarted since the panel came along answers Not Found).
-   */
-  const own = $derived(
-    app.sessionId?.toLowerCase() === parentId && app.meta?.children
-      ? { parent: { chatId: parentId, title: app.meta.title ?? 'Untitled', ...(app.meta.persona ? { persona: app.meta.persona } : {}) }, children: app.meta.children }
-      : null,
-  );
-  const source = $derived(fetched?.id === parentId ? fetched : own);
-  const parent = $derived(source?.parent ?? null);
-  const children = $derived(source?.children ?? []);
-  const loaded = $derived(!!source);
-  const error = $derived(source ? '' : failed);
+  let { onclose }: { onclose: () => void } = $props();
+
+  const parentId = $derived(app.sessionId ?? '');
+  const children = $derived(app.meta?.children ?? []);
   let stopping = $state<Record<string, boolean>>({});
   let stoppingAll = $state(false);
+  let chosen = $state<'all' | 'working' | 'waiting' | 'finished'>('all');
   let now = $state(Date.now());
-
-  async function load(id: string) {
-    try {
-      const answer = await api<{ parent: { chatId: string; title: string; persona?: Persona }; children: ChildChat[] }>(`/api/sessions/${id}/children`);
-      if (id !== parentId) return;
-      fetched = { id, ...answer };
-      failed = '';
-    } catch (err) {
-      if (id !== parentId) return;
-      fetched = null;
-      const message = err instanceof Error ? err.message : String(err);
-      failed = /not found/i.test(message)
-        ? 'The sub sessions could not be read from here. Restart Clack (the server is older than this page), or open the chat that started them.'
-        : message;
-    }
-  }
-
-  // Read again when the sidebar's list changes (a sub session starts, finishes or
-  // reports), and when the parent's header does, while it is the chat on screen.
-  $effect(() => {
-    const id = parentId;
-    void app.sessions;
-    void (app.sessionId === id ? app.meta?.children : undefined);
-    if (!id) return;
-    const timer = setTimeout(() => void load(id), 120);
-    return () => clearTimeout(timer);
-  });
 
   // Running times keep counting.
   $effect(() => {
@@ -90,7 +47,7 @@
     ).filter((option) => option.value === 'all' || counts[option.value] > 0),
   );
   // A filter with nothing left in it shows everything.
-  const filter = $derived(artifacts.subFilter !== 'all' && counts[artifacts.subFilter] === 0 ? 'all' : artifacts.subFilter);
+  const filter = $derived(chosen !== 'all' && counts[chosen] === 0 ? 'all' : chosen);
   const shown = $derived(filter === 'all' ? children : children.filter((child) => group(statusOf(child)) === filter));
   const busy = $derived(counts.working + counts.waiting);
 
@@ -106,23 +63,21 @@
     return when === 'now' ? 'just now' : `for ${when}`;
   }
 
-  async function open(child: ChildChat) {
-    // On a phone the panel covers the chat: it goes, so the chat can be seen.
-    if (matchMedia('(max-width: 820px)').matches) artifacts.closePanel();
+  function open(child: ChildChat) {
+    onclose();
     location.hash = `#/s/${child.chatId}`;
-    await tick();
   }
 
   async function stop(child: ChildChat) {
     stopping[child.chatId] = true;
     await app.stopChildren(parentId, [child.chatId]);
-    await load(parentId);
+    delete stopping[child.chatId];
   }
 
   /**
    * Deletes a sub session, after the same question as anywhere else (it is for
-   * good; its artifacts can be kept). Once gone it leaves the panel, and the
-   * chat that started it lists one fewer.
+   * good; its artifacts can be kept). Once gone it leaves the list, and the
+   * chip counts one fewer.
    */
   function remove(child: ChildChat) {
     const listed = app.sessions.find((chat) => chat.sessionId === child.chatId);
@@ -145,34 +100,24 @@
   async function stopAll() {
     stoppingAll = true;
     await app.stopChildren(parentId);
-    await load(parentId);
     stoppingAll = false;
   }
 
   const MODE: Record<ChildChat['mode'], string> = { default: 'Ask before changes', acceptEdits: 'Accept file edits', plan: 'Plan only', auto: 'Auto' };
 </script>
 
-<aside class="panel" aria-label="Sub sessions">
+<div class="list">
   <header>
     <div class="heading">
-      <h2>Sub sessions{#if children.length}<span class="count">{children.length}</span>{/if}</h2>
-      {#if parent}
-        {#if app.sessionId === parent.chatId}
-          <p class="of">Started by this chat, <strong>{nameOf(parent.chatId, parent.persona)}</strong></p>
-        {:else}
-          <a class="of back" href={`#/s/${parent.chatId}`} title="Back to the chat that started them">
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M4 7l4-4 4 4" /></svg>
-            <strong>{nameOf(parent.chatId, parent.persona)}</strong> · {parent.title}
-          </a>
-        {/if}
-      {/if}
+      <h2>Sub sessions<span class="count">{children.length}</span></h2>
+      <p class="of">Started by this chat, <strong>{nameOf(parentId, app.meta?.persona)}</strong></p>
     </div>
     {#if busy}
       <button class="stop-all" disabled={stoppingAll} title="Stop every sub session that is working or waiting to start" onclick={stopAll}>
         {stoppingAll ? 'Stopping…' : 'Stop all'}
       </button>
     {/if}
-    <button class="icon-btn" aria-label="Close the sub sessions and show the chats" title="Show the chats instead" onclick={() => artifacts.closePanel()}>
+    <button class="icon-btn" aria-label="Close the sub sessions" title="Close" onclick={onclose}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
         <path d="M4 4l8 8M12 4l-8 8" />
       </svg>
@@ -180,12 +125,10 @@
   </header>
 
   <div class="scroll">
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-
     {#if filters.length > 2}
       <div class="filters" role="radiogroup" aria-label="Show">
         {#each filters as option (option.value)}
-          <button role="radio" aria-checked={filter === option.value} class={option.value} onclick={() => (artifacts.subFilter = option.value)}>
+          <button role="radio" aria-checked={filter === option.value} class={option.value} onclick={() => (chosen = option.value)}>
             {option.label}<span class="n">{counts[option.value]}</span>
           </button>
         {/each}
@@ -198,7 +141,7 @@
           {@const status = statusOf(child)}
           <li>
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="card {status}" class:current={child.chatId === app.sessionId} onclick={() => void open(child)}>
+            <div class="card {status}" onclick={() => open(child)}>
               <div class="top">
                 <!-- The persona at work in it: its portrait and name, as on its replies. -->
                 <Avatar kind="model" label={nameOf(child.chatId, child.persona)} provider={child.provider} portrait={personaOf(child.chatId, child.persona)?.portrait} size={30} />
@@ -209,7 +152,11 @@
                   {STATUS_LABEL[status]}
                 </span>
               </div>
-              <a class="title" href={`#/s/${child.chatId}`} title={`Open ${child.title}`} onclick={(event) => event.stopPropagation()}>{child.title}</a>
+              <a class="title" href={`#/s/${child.chatId}`} title={`Open ${child.title}`}
+                onclick={(event) => {
+                  event.stopPropagation();
+                  onclose();
+                }}>{child.title}</a>
               <p class="meta" title={`Works in ${child.folder}, in ${MODE[child.mode]}`}>
                 <code>{isOutside(child.folder) ? folderPlace(child.folder, app.home) : child.folder}</code> · {child.model ? modelName(child.model) : providerName(child.provider)} · {MODE[child.mode]}
               </p>
@@ -221,7 +168,7 @@
                 {:else if status === 'waiting'}
                   <p class="attention">Needs you: a permission card or a question is waiting in it. Open it to answer.</p>
                 {:else if child.report}
-                  <p class="report">{#if child.report.unreported}<em>Last reply: </em>{/if}{child.report.summary}</p>
+                  <p class="report">{#if child.report.unreported}<em>Last reply:</em>{' '}{/if}{child.report.summary}</p>
                 {:else}
                   <p class="quiet">It ended without a report.</p>
                 {/if}
@@ -245,36 +192,32 @@
                   </svg>
                   Delete
                 </button>
-                <span class="open" aria-hidden="true">{child.chatId === app.sessionId ? 'Open now' : 'Open →'}</span>
+                <span class="open" aria-hidden="true">Open →</span>
               </div>
             </div>
           </li>
         {/each}
       </ul>
-    {:else if loaded}
+    {:else}
       <p class="none">This chat has not started any sub sessions.</p>
     {/if}
   </div>
-</aside>
+</div>
 
 <style>
-  .panel {
+  .list {
     display: flex;
     flex-direction: column;
+    flex: 1;
     min-width: 0;
     min-height: 0;
-    height: 100%;
-    background: var(--bg);
-    color: var(--text);
   }
 
   header {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 50px;
-    padding: 6px 8px 6px 14px;
-    padding-top: calc(6px + env(safe-area-inset-top));
+    padding: 10px 8px 10px 14px;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
   }
@@ -312,18 +255,6 @@
     text-overflow: ellipsis;
   }
 
-  .back {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    text-decoration: none;
-  }
-
-  .back:hover {
-    color: var(--text);
-    text-decoration: underline;
-  }
-
   .stop-all {
     flex: none;
     padding: 4px 12px;
@@ -345,12 +276,7 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 12px 12px 24px;
-  }
-
-  .error {
-    margin: 0 0 10px;
-    color: var(--danger);
+    padding: 12px 14px 14px;
   }
 
   .filters {
@@ -397,8 +323,8 @@
 
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+    gap: 10px;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -457,26 +383,11 @@
     transform: translateY(-1px);
   }
 
-  .card.current {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
-  }
-
   .top {
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
-  }
-
-  .mark {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-    background: var(--sunken);
   }
 
   .name {

@@ -34,14 +34,6 @@ class ArtifactsState {
   diagram = $state<string | null>(null);
   /** Which cards the overview shows. */
   filter = $state<'all' | 'artifacts' | 'diagrams'>('all');
-  /**
-   * What the panel holds: the chat's artifacts and diagrams, or the sub
-   * sessions it started (as cards, see SubSessionsPanel), which stays open
-   * while one of them is opened from it.
-   */
-  panelView = $state<'artifacts' | 'subsessions'>('artifacts');
-  /** Which sub sessions the panel shows. */
-  subFilter = $state<'all' | 'working' | 'waiting' | 'finished'>('all');
   /** What the panel or the Artifacts page shows; a null version follows the latest. */
   current = $state<{ chatId: string; id: string; version: number | null } | null>(null);
   /** The page as it looks, or its source. Kept in this browser. */
@@ -106,7 +98,6 @@ class ArtifactsState {
 
   /** Opens an artifact in the chat's panel (on the chat's page) or wherever it is being shown. */
   open(chatId: string, id: string, version: number | null = null): void {
-    this.panelView = 'artifacts';
     this.current = { chatId: chatId.toLowerCase(), id, version };
     this.panelChat = chatId.toLowerCase();
     this.diagram = null;
@@ -116,7 +107,6 @@ class ArtifactsState {
 
   /** Opens one of the chat's diagrams in the panel. */
   openDiagram(chatId: string, key: string): void {
-    this.panelView = 'artifacts';
     this.panelChat = chatId.toLowerCase();
     this.diagram = key;
     this.overview = false;
@@ -125,7 +115,6 @@ class ArtifactsState {
 
   /** Opens the panel on the overview of the chat's artifacts and diagrams. */
   showOverview(chatId: string): void {
-    this.panelView = 'artifacts';
     this.panelChat = chatId.toLowerCase();
     this.overview = true;
     this.panelOpen = true;
@@ -136,7 +125,7 @@ class ArtifactsState {
    * with only one thing to show opens that straight away.
    */
   togglePanel(chatId: string, diagrams: string[] = []): void {
-    if (this.panelOpen && this.panelView === 'artifacts') {
+    if (this.panelOpen) {
       this.panelOpen = false;
       return;
     }
@@ -145,17 +134,6 @@ class ArtifactsState {
     if (list.length + diagrams.length > 1) this.showOverview(chatId);
     else if (list.length) this.open(chatId, list[0]!.id);
     else this.openDiagram(chatId, diagrams[0]!);
-  }
-
-  /** The Sub sessions chip: opens the panel on a chat's sub sessions, or closes it. */
-  toggleSubSessions(chatId: string): void {
-    if (this.panelOpen && this.panelView === 'subsessions' && this.panelChat === chatId.toLowerCase()) {
-      this.panelOpen = false;
-      return;
-    }
-    this.panelView = 'subsessions';
-    this.panelChat = chatId.toLowerCase();
-    this.panelOpen = true;
   }
 
   closePanel(): void {
