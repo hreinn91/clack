@@ -284,8 +284,7 @@ mode. Each opens as a list of every choice, with a line saying what it is for. T
 next message, is remembered for that chat, and becomes the starting point for new chats.
 "Default" leaves the choice to the selected agent.
 
-Starting a chat casts one of 48 pixel-art villains, including Madame Offhook, a sharp-toothed
-rotary phone, and the Frogistrate, three frogs sharing a judge’s wig.
+Starting a chat casts one of 32 pixel-art villains, including Lord Nightmantle and Queen Rimebone.
 Spawned sub sessions draw from a separate crew of 32 henchmen, including Brick Smallhat
 and the orc demolitions expert Fusejaw. Each character has a fixed name and portrait.
 Clack favors characters free in other chats and draws randomly among equally used choices.

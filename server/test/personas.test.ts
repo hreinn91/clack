@@ -22,9 +22,9 @@ test('each role has fixed name and portrait pairs and exhausts its cast before r
     const count = CAST[role].length;
     assert.equal(new Set(roster.slice(0, count).map(entry => entry.persona.name)).size, count);
   }
-  assert.equal(new Set([...CAST.villain, ...CAST.henchman].map(p => p.name)).size, 80);
+  assert.equal(new Set([...CAST.villain, ...CAST.henchman].map(p => p.name)).size, 64);
   assert.deepEqual(CAST.henchman[0], { name: 'Brick Smallhat', portrait: 32 });
-  assert.deepEqual(CAST.villain[32], { name: 'Dame Wickspite', portrait: 64 });
+  assert.equal(CAST.villain.length, 32);
 });
 
 test('new chats prefer the free character and siblings stay distinct when the global cast is full', () => {
@@ -36,6 +36,7 @@ test('new chats prefer the free character and siblings stay distinct when the gl
 });
 
 test('fighter signatures migrate to fixed pairs and current signatures survive a fork', () => {
+  assert.deepEqual(catalogPersona({ name: 'Dame Wickspite', portrait: 64 }, 'villain'), CAST.villain[0]);
   const legacy = { name: 'Vela Volt', portrait: 7 };
   assert.deepEqual(catalogPersona(legacy, 'villain'), CAST.villain[7]);
   assert.deepEqual(catalogPersona(legacy, 'henchman'), CAST.henchman[7]);

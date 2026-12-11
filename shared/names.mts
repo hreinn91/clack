@@ -25,18 +25,10 @@ const henchmen = [
   'Zip Ventfoot', 'Borga Suplex', 'Pale Parker', 'Stitch Eightlegs',
 ];
 
-const curiosities = [
-  'Dame Wickspite', 'The Bathysnatcher', 'King Crease', 'Baron Kickback',
-  'Maestro Mandrake', 'Madame Offhook', 'Hocus Hare', 'Vesper Vitrage',
-  'Lady Siegecoil', 'The Moon Thief', 'The Frogistrate', 'Velvet Stampede',
-  'Dean Brineshell', 'The Final Footnote', 'Lady Downpour', 'Chef Ganache',
-];
-
 // Append new groups in atlas order. Saved replies address portraits across both roles.
 const groups = [
   { role: 'villain', names: villains },
   { role: 'henchman', names: henchmen },
-  { role: 'villain', names: curiosities },
 ] as const;
 export const PERSONA_NAMES: string[] = [];
 export const CAST: Record<CastRole, Persona[]> = { villain: [], henchman: [] };
@@ -47,7 +39,7 @@ for (const { role, names } of groups) {
   }
 }
 
-/** Translate a saved fighter portrait into its replacement, including signatures embedded in delegated tasks. */
+/** Translate a retired portrait into its replacement, including signatures embedded in delegated tasks. */
 export function catalogPersona(persona: Persona, role: CastRole): Persona {
   if (PERSONA_NAMES[persona.portrait] === persona.name) return persona;
   const legacyCount = role === 'villain' ? villains.length : henchmen.length;
