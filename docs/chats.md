@@ -3,8 +3,9 @@
 [← README](../README.md) · [All docs](../README.md#documentation)
 
 Where chats work, how to organise them, the model and effort, the Steps and Raw views,
-attachments, what a chat shows while the agent works (its context, background work,
-plans and changes), and reading the files in a chat's folder.
+attachments, speaking a message instead of typing it, what a chat shows while the agent
+works (its context, background work, plans and changes), and reading the files in a
+chat's folder.
 
 ## Where chats work
 
@@ -35,6 +36,7 @@ data/
   stats/
     index.json            figures read from the agents' transcripts, for Stats (numbers only)
     turns.jsonl           how long each reply in Clack's chats took, and how it ended
+  whisper/                speech models for voice input, if any were downloaded
   prompts/                  reusable Markdown prompts, organised like notes
   notes/
     Project ideas.md      a note
@@ -520,3 +522,42 @@ double click goes between fitted and its own size. With several pictures in one 
 the arrows at the sides (or the left and right keys) go from one to the next. **Download**
 saves it, and Esc or a click beside it closes it. Clicking another file opens it on the
 [data page](interface.md#data-page).
+
+## Voice input
+
+Speak a message instead of typing it. Click the **microphone** in the message box (between
+**+** and the permission mode), or press **⌘⇧Space** (Ctrl+Shift+Space away from a Mac):
+
+- **Tap** the shortcut (or click the microphone) to start, and again to stop.
+- **Hold** the shortcut to talk, and let go to stop.
+- **Esc**, or the **×** beside the recording, drops it.
+
+While it records, the button turns red, swells with your voice and shows how long it has
+been going; it stops by itself after five minutes. Then the words go into the message box
+at the cursor, so you can read them over and change them before you press Send. Nothing is
+sent by itself. If you opened another chat meanwhile, the words go into the message box of
+the chat you spoke in. It works the same with Claude and Codex, since it only fills the box.
+
+**Turning it on.** Voice input is optional and off by default. The words are worked out
+on the Clack server by [whisper.cpp](https://github.com/ggml-org/whisper.cpp), so the
+audio never goes anywhere else, and it is not kept. To use it:
+
+1. Set `CLACK_VOICE_INPUT=on` in `.env` and restart Clack.
+2. Install whisper.cpp on the server: `brew install whisper-cpp` on a Mac. Elsewhere,
+   install its `whisper-cli` command from your system's packages or build it, and set
+   `CLACK_WHISPER_PATH` if it is not on the `PATH`.
+3. Click the microphone (or **⋮ → Voice input…** in the message box) and download a speech
+   model. **Base, English** is about 150 MB and the fastest; **Small** and
+   **Large v3 Turbo** understand any language and are more accurate. Large v3 Turbo is
+   quick on Apple Silicon. Models are kept in `data/whisper/`. The same settings pick the
+   model and the language spoken ("Tell by itself" by default).
+
+Clack starts as usual without whisper.cpp: when voice input is on but whisper.cpp or a
+model is missing, the startup message says so, the microphone is shown crossed out, and
+clicking it explains what is missing. With `CLACK_VOICE_INPUT=off` there is no microphone
+at all.
+
+Like any page that uses the microphone, Clack has to be open on `http://localhost` or over
+HTTPS for it: browsers refuse the microphone to plain `http://` addresses on the local
+network. On a phone, the keyboard's own dictation works anywhere. The browser asks once
+for permission to use the microphone; the [desktop app](desktop.md) asks through macOS.

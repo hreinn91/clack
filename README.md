@@ -16,6 +16,7 @@ from your browser, phone or desktop app while the agents run on your server.
 - Follow a live plan from your phone, answer questions and approve the next step. [Plans and progress](docs/chats.md#context-background-work-plans-and-changes)
 - Read each reply as a short checklist of steps with the details folded, or switch to the raw view. [Steps and Raw](docs/chats.md#steps-and-raw)
 - Write messages with Markdown formatted as you type, the signs showing only on the line you are editing; make the message box as tall as you like. [The interface](docs/interface.md)
+- Speak a message instead of typing it, with Claude or Codex: tap ⌘⇧Space (or hold it to talk), and your words land in the message box to read over. Transcribed on your own server by whisper.cpp; optional. [Voice input](docs/chats.md#voice-input)
 - Set several chats going and see which are working, which need you and which have a reply to read. [The Active list](docs/chats.md#the-active-list)
 - Keep Markdown notes and a library of reusable prompts you can edit in any chat. [Notes and prompt library](docs/notes.md)
 - Get pages, small apps, documents and diagrams as artifacts beside the chat, with every version kept, and see a chat's artifacts and the diagrams and charts in its replies at a glance, as cards. [Artifacts](docs/artifacts.md)

@@ -3,7 +3,7 @@
 
   // The ⋮ beside the model and effort menus: how replies are shown, and
   // whether the message box formats Markdown as it is typed. Both are kept in
-  // this browser.
+  // this browser. With voice input turned on, its settings open from here too.
 
   type Choice<T extends string> = { value: T; label: string; description: string };
 
@@ -13,13 +13,17 @@
     onview,
     markdown,
     onmarkdown,
+    onvoice,
   }: {
     view: string;
     views: Choice<string>[];
     onview: (view: string) => void;
     markdown: boolean;
     onmarkdown: (on: boolean) => void;
+    /** Opens voice input's settings; the entry is there only when voice input is turned on. */
+    onvoice?: () => void;
   } = $props();
+  const voiceKeys = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘⇧Space' : 'Ctrl+Shift+Space';
 
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
   const boxes: Choice<'plain' | 'markdown'>[] = [
@@ -125,6 +129,25 @@
           })}
         {/each}
       </div>
+      {#if onvoice}
+        <div class="group" role="presentation">Voice input</div>
+        <button
+          type="button"
+          role="menuitem"
+          onclick={() => {
+            open = false;
+            onvoice();
+          }}
+        >
+          <svg class="check" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="5.5" y="1.75" width="5" height="8" rx="2.5" /><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" />
+          </svg>
+          <span class="text">
+            <strong>Voice input…</strong>
+            <span>The speech model and the language. Speak with {voiceKeys}, or hold it to talk.</span>
+          </span>
+        </button>
+      {/if}
     </div>
   {/if}
 </span>

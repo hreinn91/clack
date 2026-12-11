@@ -26,6 +26,9 @@ Docker Compose applies `CLACK_HOST` and `CLACK_PORT` to its published port on th
 | Sub sessions | `CLACK_CHILD_CHATS_USAGE` | `85` | The plan usage (percent of the current window) past which no sub sessions are started. `100` turns the check off. |
 | Features | `CLACK_TERMINAL` | on | `off` removes the terminals from the [Data page](interface.md#data-page) and the server. The folder tree and file previews stay. |
 | Features | `CLACK_OUTSIDE_FOLDERS` | on | `off` keeps chats in `data/sessions` only: folders on the computer can then not be added or browsed from the UI. |
+| Voice input | `CLACK_VOICE_INPUT` | `off` | `on` adds a microphone to the message box, to [speak a message](chats.md#voice-input) instead of typing it. It is transcribed on the server by whisper.cpp. Without whisper.cpp or a model, Clack starts as usual and says voice input is not enabled. |
+| Voice input | `CLACK_WHISPER_PATH` | `whisper-cli` on the `PATH` | A whisper.cpp `whisper-cli` command that is not on the `PATH`. |
+| Voice input | `CLACK_WHISPER_MODEL` | a model downloaded from the UI | A whisper.cpp model file (`ggml-*.bin`) to use instead of the ones downloaded into `data/whisper`. |
 | Agents | `CLACK_CODEX` | `auto` | `off` leaves Codex out altogether. Otherwise it is listed, and shows as not available until `codex` is installed and signed in. See [Claude and Codex](agents.md). |
 | Agents | `CLACK_CODEX_PATH` | `codex` on the `PATH` | A `codex` command that is not on the `PATH`. |
 | Agents | `CLACK_CLAUDE_PATH` | the one in the Agent SDK | A specific `claude` binary to use instead of the copy that comes with the Agent SDK. |

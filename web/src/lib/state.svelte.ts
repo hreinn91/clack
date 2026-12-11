@@ -269,6 +269,8 @@ class AppState {
   terminalEnabled = $state(false);
   /** Whether chats may work in folders outside data/sessions on this server. */
   outsideFolders = $state(false);
+  /** Whether voice input is turned on for this server (CLACK_VOICE_INPUT); see lib/voice. */
+  voiceEnabled = $state(false);
   /** The server account's home folder, so paths in it can be shown as ~/…. */
   home = $state('');
   /** Folder listings loaded so far, by path relative to the data directory ('' is the directory itself). */
@@ -961,6 +963,7 @@ class AppState {
       this.dataDir = me.dataDir ?? '';
       this.terminalEnabled = me.terminal === true;
       this.outsideFolders = me.outsideFolders === true;
+      this.voiceEnabled = me.voice === true;
       this.home = me.home ?? '';
       this.avatar = me.avatar;
       if (me.authed) {

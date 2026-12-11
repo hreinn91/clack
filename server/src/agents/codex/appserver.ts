@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { EventEmitter } from 'node:events';
-import { accessSync, constants } from 'node:fs';
-import { delimiter, isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { findCommand } from '../../commands.ts';
 import { config } from '../../config.ts';
 import type { RequestId } from './protocol.ts';
 
@@ -40,16 +40,7 @@ let install: { at: number; found: boolean } | undefined;
  */
 export function codexInstalled(fresh = false): boolean {
   if (!fresh && install && Date.now() - install.at < INSTALL_KEEP_MS) return install.found;
-  const command = config.codexPath;
-  const candidates = isAbsolute(command) ? [command] : (process.env.PATH ?? '').split(delimiter).filter(Boolean).map((dir) => join(dir, command));
-  const found = candidates.some((path) => {
-    try {
-      accessSync(path, constants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+  const found = findCommand(config.codexPath) !== undefined;
   install = { at: Date.now(), found };
   return found;
 }

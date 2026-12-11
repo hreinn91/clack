@@ -8,6 +8,9 @@ import { config } from './config.ts';
 /** A chat's provider, model and effort. null means "whatever the agent defaults to". Older records have no provider: Claude. */
 export type Prefs = { provider?: Provider; model: string | null; effort: EffortLevel | null };
 
+/** Voice input's choices: which whisper.cpp model, and the language spoken ('auto' to let it tell). */
+export type VoicePrefs = { model?: string; language?: string };
+
 type Stored = {
   defaults: Prefs;
   byProvider: Partial<Record<Provider, Prefs>>;
@@ -15,6 +18,7 @@ type Stored = {
   personas: Record<string, PersonaRoster>;
   /** Chats that were moved: the name of the folder under data/sessions each one works in now. */
   folders: Record<string, string>;
+  voice?: VoicePrefs;
 };
 
 const NONE: Prefs = { model: null, effort: null };
@@ -31,6 +35,7 @@ function load(): Stored {
       sessions: parsed.sessions ?? {},
       personas: parsed.personas ?? {},
       folders: parsed.folders ?? {},
+      ...(parsed.voice ? { voice: parsed.voice } : {}),
     };
   } catch {
     return { defaults: NONE, byProvider: {}, sessions: {}, folders: {}, personas: {} };
@@ -116,6 +121,15 @@ export function savePrefs(sessionId: string, prefs: Prefs, personas?: PersonaRos
 export function saveSessionPrefs(sessionId: string, prefs: Prefs, personas?: PersonaRoster): void {
   stored.sessions[sessionId] = prefs;
   if (personas) stored.personas[sessionId] = personas;
+  write();
+}
+
+export function voicePrefs(): VoicePrefs {
+  return stored.voice ?? {};
+}
+
+export function saveVoicePrefs(voice: VoicePrefs): void {
+  stored.voice = voice;
   write();
 }
 

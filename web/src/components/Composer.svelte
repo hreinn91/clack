@@ -18,6 +18,9 @@
   import MentionMenu from './MentionMenu.svelte';
   import MarkdownField from './MarkdownField.svelte';
   import ComposerOptions from './ComposerOptions.svelte';
+  import VoiceButton from './VoiceButton.svelte';
+  import VoiceSetup from './VoiceSetup.svelte';
+  import { voice } from '../lib/voice.svelte';
   import type { TextField } from '../lib/textField';
 
   // The same four modes on both agents, which carry them out in their own way.
@@ -189,6 +192,32 @@
     typedAt = Date.now();
     recalled = null;
   }
+
+  /**
+   * Spoken words (see lib/voice), at the cursor, with a space keeping them
+   * apart from the words around them. False when this box shows another chat
+   * now: the words then go to that chat's draft instead.
+   */
+  function insertSpoken(chatId: string, spoken: string): boolean {
+    if (!field || !ready || chatId !== shownFor) return false;
+    const { start, end } = field.selection();
+    const before = text.slice(0, start);
+    const after = text.slice(end);
+    const lead = before && !/\s$/.test(before) ? ' ' : '';
+    const tail = after && !/^[\s.,;:!?)]/.test(after) ? ' ' : '';
+    const insert = lead + spoken + tail;
+    if (withAttachments(before + insert + after, attached.map((file) => file.path)).length > MAX_MESSAGE_CHARS) {
+      voice.message = { text: `With what you said the message would be too long, so it was not added: "${spoken}"`, error: true };
+      return true;
+    }
+    field.insert(insert);
+    typedAt = Date.now();
+    recalled = null;
+    field.focus();
+    return true;
+  }
+
+  $effect(() => voice.target(insertSpoken));
 
   function closePromptPicker() {
     pickingFor = null;
@@ -531,6 +560,16 @@
         {/if}
       </ul>
     {/if}
+    {#if voice.message}
+      <p class="voice-note" class:error={voice.message.error} role={voice.message.error ? 'alert' : 'status'}>
+        <span>{voice.message.text}</span>
+        <button type="button" class="dismiss" aria-label="Dismiss" title="Dismiss" onclick={() => (voice.message = null)}>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+        </button>
+      </p>
+    {/if}
     {#if unavailable}
       <p class="unavailable" role="status">
         <CodeText text={unavailable.reason ?? `${providerName(app.provider)} cannot be used on this server.`} />
@@ -583,6 +622,7 @@
             input.value = '';
           }}
         />
+        {#if app.voiceEnabled}<VoiceButton chatId={app.sessionId} disabled={!ready} />{/if}
         <span class="sep" aria-hidden="true"></span>
         <Picker
           label="Permission mode"
@@ -605,6 +645,7 @@
           onview={(value) => app.setChatView(value as ChatView)}
           markdown={markdownOn}
           onmarkdown={(on) => void setMarkdown(on)}
+          onvoice={app.voiceEnabled ? () => (voice.setupOpen = true) : undefined}
         />
       </div>
       <span class="end">
@@ -633,6 +674,8 @@
   <PromptPicker onclose={closePromptPicker} oninsert={insertPrompt} />
 {/if}
 
+{#if voice.setupOpen}<VoiceSetup />{/if}
+
 <style>
   .unavailable {
     margin: 0 0 6px;
@@ -645,6 +688,45 @@
 
   .unavailable a {
     color: var(--link);
+  }
+
+  /* Voice input: where the words went, or why they did not come. */
+  .voice-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 0 6px;
+    padding: 6px 6px 6px 10px;
+    border-radius: 6px;
+    background: var(--accent-soft);
+    color: var(--text);
+    font-size: 13px;
+  }
+
+  .voice-note.error {
+    background: var(--danger-soft);
+  }
+
+  .voice-note span {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .voice-note .dismiss {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: var(--muted);
+  }
+
+  .voice-note .dismiss:hover {
+    background: var(--hover);
+    color: var(--text);
   }
 
   .composer {

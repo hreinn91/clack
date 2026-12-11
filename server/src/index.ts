@@ -28,6 +28,7 @@ import type {
   PlanUsage,
   TerminalInfo,
   Upload,
+  VoiceStatus,
 } from '../../shared/protocol.ts';
 import { clearCookie, login, loginWithCode, logout, refreshCookie, sameOrigin, upgradeLegacy, whoIs } from './auth.ts';
 import { config, tokenFile } from './config.ts';
@@ -69,6 +70,7 @@ import { bus, contextDetail, createSession, deleteChat, deleteFolder, forgetRoot
 import { childChats, parentTitle, sendReports, stopChildren } from './children.ts';
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal } from './terminal.ts';
 import { defaultPrefs } from './prefs.ts';
+import { deleteModel, downloadModel, MAX_VOICE_BYTES, setVoicePrefs, transcribe, voiceStatus, VoiceError } from './voice.ts';
 import { registerWs } from './ws.ts';
 
 const app = Fastify({ logger: { level: 'warn' } });
@@ -148,6 +150,7 @@ app.get('/api/me', async (req): Promise<Me> => {
         outsideFolders: config.outsideFolders,
         home: homedir(),
         avatar: await avatarVersion(),
+        ...(config.voiceInput ? { voice: true } : {}),
       }
     : { authed: false };
 });
@@ -551,7 +554,7 @@ app.get('/api/models', async (req): Promise<ProviderModels[]> =>
 // ---- the data directory: its files and folders, and shells opened in them ----
 
 app.setErrorHandler((err, _req, reply) => {
-  if (err instanceof FileError || err instanceof NoteError || err instanceof ArtifactError) return reply.code(err.status).send({ error: err.message });
+  if (err instanceof FileError || err instanceof NoteError || err instanceof ArtifactError || err instanceof VoiceError) return reply.code(err.status).send({ error: err.message });
   return reply.send(err);
 });
 
@@ -670,6 +673,26 @@ app.delete('/api/me/avatar', async () => {
 // A file attached to a chat arrives as its raw bytes and is saved in the data directory.
 app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_UPLOAD_BYTES }, (_req, body, done) => {
   done(null, body);
+});
+
+// Voice input (see voice.ts): what is set up, the speech models, and recordings to transcribe.
+app.get('/api/voice', async (): Promise<VoiceStatus> => voiceStatus());
+app.put('/api/voice', { bodyLimit: 4 * 1024 }, async (req): Promise<VoiceStatus> => setVoicePrefs(req.body));
+app.post('/api/voice/models/:id', async (req): Promise<VoiceStatus> => {
+  downloadModel((req.params as { id: string }).id);
+  return voiceStatus();
+});
+app.delete('/api/voice/models/:id', async (req): Promise<VoiceStatus> => {
+  deleteModel((req.params as { id: string }).id);
+  return voiceStatus();
+});
+// A recording arrives as WAV bytes. It is transcribed and not kept.
+app.addContentTypeParser('audio/wav', { parseAs: 'buffer', bodyLimit: MAX_VOICE_BYTES }, (_req, body, done) => {
+  done(null, body);
+});
+app.post('/api/voice/transcribe', { bodyLimit: MAX_VOICE_BYTES }, async (req): Promise<{ text: string }> => {
+  if (!Buffer.isBuffer(req.body)) throw new VoiceError('Send the recording as audio/wav.');
+  return { text: await transcribe(req.body) };
 });
 
 app.get('/api/themes', () => listThemes());
@@ -821,6 +844,13 @@ lines.push(...(await startupQr()));
 lines.push('', `  Chats work in folders under ${config.sessionsDir}`);
 lines.push(`  Activity is logged to ${logDir}`);
 lines.push(`  Terminals in the UI are ${config.terminal ? 'on (set CLACK_TERMINAL=off to turn them off)' : 'off'}`);
+{
+  // Voice input is optional: without whisper.cpp, clack runs as usual and says so here and in the composer.
+  const voice = voiceStatus();
+  if (!voice.enabled) lines.push('  Voice input is off (set CLACK_VOICE_INPUT=on to turn it on)');
+  else if (voice.available) lines.push(`  Voice input is on, transcribed here with whisper.cpp (${voice.command})`);
+  else lines.push(`  ${voice.reason}${voice.command ? '' : ` ${voice.install}`}`);
+}
 if (!hasWebBuild) {
   lines.push('', '  No web build found. Run `npm run build`, or use `npm run dev` and open the Vite URL.');
 }

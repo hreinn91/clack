@@ -36,6 +36,11 @@ and **Reload** (Cmd/Ctrl+R) reloads the page.
 Cmd/Ctrl+0 goes back to actual size, in steps from 50% to 300% as in a browser. The same
 three are in the **View** menu. The zoom is remembered for next time.
 
+**Microphone.** [Voice input](chats.md#voice-input) works in the app as in a browser. The
+first time you use it, macOS asks whether Clack may use the microphone; that choice can be
+changed under System Settings → Privacy & Security → Microphone. As in a browser, the
+server has to be on `localhost` or HTTPS for the microphone.
+
 **Back and forward.** Clack has no buttons for these (a browser has its own): in the app,
 Cmd+[ and Cmd+] go back and forward on a Mac, Alt+Left and Alt+Right on Windows and
 Linux, and **View → Back / Forward** does the same. Alt+Left and Alt+Right are left alone

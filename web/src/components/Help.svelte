@@ -257,6 +257,12 @@
           in and download it.
         </li>
         <li>
+          <strong>Speaking a message.</strong> With voice input turned on (<code>CLACK_VOICE_INPUT=on</code>), click the
+          microphone after <strong>+</strong> or press {mac ? '⌘⇧Space' : 'Ctrl+Shift+Space'}: tap to start and again to stop,
+          or hold it to talk. The words go into the message box to read over before sending; Esc drops a recording. They are
+          transcribed on your server by whisper.cpp; the microphone's settings say what to install.
+        </li>
+        <li>
           <strong>Pasting long text.</strong> Longer clipboard text appears as a compact button.
           Click it to read or edit the passage. Sending includes the full text even while folded.
         </li>

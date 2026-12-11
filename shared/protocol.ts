@@ -703,6 +703,48 @@ export type Me = {
   home?: string;
   /** When the person's own picture was saved; absent when they have none. */
   avatar?: number;
+  /** Voice input is turned on (CLACK_VOICE_INPUT); whether it can be used now is in VoiceStatus. */
+  voice?: boolean;
+};
+
+// ---- Voice input -----------------------------------------------------------------
+
+/** A whisper.cpp model Clack can download and transcribe with. */
+export type VoiceModel = {
+  id: string;
+  label: string;
+  /** What it is good for, in a few words. */
+  note: string;
+  /** Roughly how big the download is, in bytes. */
+  size: number;
+  /** Only English: the language setting does not apply. */
+  english: boolean;
+  installed: boolean;
+  /** Bytes downloaded so far, while a download runs. */
+  downloading?: number;
+};
+
+/** Whether voice input can be used, and if not, what is missing. */
+export type VoiceStatus = {
+  /** CLACK_VOICE_INPUT is on. */
+  enabled: boolean;
+  /** Turned on, whisper.cpp found and a model chosen: speaking works. */
+  available: boolean;
+  /** Why it cannot be used yet, in a sentence. */
+  reason?: string;
+  /** The whisper.cpp command, where it was found. */
+  command?: string;
+  /** How to install whisper.cpp on this server's system. */
+  install: string;
+  models: VoiceModel[];
+  /** The model in use: an id from `models`, or 'custom' when CLACK_WHISPER_MODEL names a file. */
+  model?: string;
+  /** The model file CLACK_WHISPER_MODEL names, when it does. */
+  customModel?: string;
+  /** The language spoken, as a code ('en', 'is'), or 'auto' to let whisper tell. */
+  language: string;
+  /** A download that failed, said once. */
+  downloadError?: string;
 };
 
 // ---- Devices -------------------------------------------------------------------

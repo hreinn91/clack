@@ -26,6 +26,7 @@
   import Usage from './components/Usage.svelte';
   import { app, SIDEBAR } from './lib/state.svelte';
   import { artifacts, PANEL } from './lib/artifacts.svelte';
+  import { voice } from './lib/voice.svelte';
   import ArtifactPanel from './components/ArtifactPanel.svelte';
   import { untrack } from 'svelte';
 
@@ -178,6 +179,11 @@
       app.search = '';
       if (app.route.name !== 'edit' || app.route.changes) location.hash = workspace.active ? editHref(workspace.active) : '#/edit';
       if (app.sidebarHidden) app.toggleSidebar(false);
+    } else if (event.code === 'Space' && event.shiftKey && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
+      // Voice input: a tap starts recording and another stops it; held, it records until let go.
+      if (!app.voiceEnabled || app.route.name !== 'session' || !app.sessionId) return;
+      event.preventDefault();
+      if (!event.repeat) voice.press(app.sessionId);
     } else if (key === 's' && !event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey) && app.route.name === 'edit') {
       // Saving happens by itself; this saves now, wherever the keyboard is in Edit mode.
       event.preventDefault();
@@ -196,7 +202,15 @@
   });
 </script>
 
-<svelte:window onkeydown={shortcut} bind:innerWidth={windowWidth} />
+<svelte:window
+  onkeydown={shortcut}
+  onkeyup={(event) => {
+    // Letting go of the voice shortcut. On a Mac, Space's own release may not come while ⌘ is still down, so any of its keys counts.
+    if (event.code === 'Space' || event.key === 'Meta' || event.key === 'Control' || event.key === 'Shift') voice.release();
+  }}
+  onblur={() => voice.release()}
+  bind:innerWidth={windowWidth}
+/>
 
 {#if app.authed === null}
   <div class="boot"><span class="spinner"></span> Connecting…</div>

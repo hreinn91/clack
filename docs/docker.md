@@ -58,6 +58,11 @@ for; `CODEX_VERSION` is a build argument), and a few tools a shell is expected t
 user, so they see the container's files and tools, not the host's. To have more tools,
 add them to the `apt-get install` line in the `Dockerfile` and rebuild.
 
+whisper.cpp, which [voice input](chats.md#voice-input) needs, is not in the image. To use
+voice input with Docker, add whisper.cpp to the image (build its `whisper-cli`) and point
+`CLACK_WHISPER_PATH` at it; until then, with `CLACK_VOICE_INPUT=on`, the microphone says
+voice input is not enabled.
+
 The container starts as root only to make what is mounted into it (the data directory,
 the home volume and, if you use it, the SSH agent) usable by the app's user, then drops
 to that user; Clack itself never runs as root. The one exception is a small `socat`

@@ -105,6 +105,21 @@ export const config = {
   })(),
   /** The codex command; found on the PATH unless CLACK_CODEX_PATH says where. */
   codexPath: process.env.CLACK_CODEX_PATH?.trim() || 'codex',
+  /**
+   * Speaking a message instead of typing it, transcribed on this server by
+   * whisper.cpp (see voice.ts). Off unless CLACK_VOICE_INPUT is on. When it is
+   * on but whisper.cpp or a model is missing, clack runs as usual and the
+   * microphone says why voice input is not enabled.
+   */
+  voiceInput: /^(1|on|true|yes)$/i.test(process.env.CLACK_VOICE_INPUT?.trim() ?? ''),
+  /** The whisper.cpp command; found on the PATH unless CLACK_WHISPER_PATH says where. */
+  whisperPath: process.env.CLACK_WHISPER_PATH?.trim() || 'whisper-cli',
+  /** A model file to use instead of the ones downloaded from the UI into data/whisper. */
+  whisperModel: process.env.CLACK_WHISPER_MODEL?.trim() || undefined,
+  /** Where models are downloaded from. Only the tests point it elsewhere. */
+  whisperModelsUrl: (process.env.CLACK_WHISPER_MODELS_URL?.trim() || 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main').replace(/\/+$/, ''),
+  /** Downloaded whisper.cpp models. */
+  whisperDir: join(dataDir, 'whisper'),
   /** Optional path to a `claude` binary; the SDK's bundled one is used otherwise. */
   claudePath: process.env.CLACK_CLAUDE_PATH || undefined,
   /** An idle Claude Code process is shut down after this long; the chat resumes on the next prompt. */
