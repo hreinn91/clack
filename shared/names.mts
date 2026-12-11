@@ -25,16 +25,33 @@ const henchmen = [
   'Zip Ventfoot', 'Borga Suplex', 'Pale Parker', 'Stitch Eightlegs',
 ];
 
-export const PERSONA_NAMES = [...villains, ...henchmen];
-export const CAST: Record<CastRole, Persona[]> = {
-  villain: villains.map((name, portrait) => ({ name, portrait })),
-  henchman: henchmen.map((name, i) => ({ name, portrait: villains.length + i })),
-};
+const curiosities = [
+  'Dame Wickspite', 'The Bathysnatcher', 'King Crease', 'Baron Kickback',
+  'Maestro Mandrake', 'Madame Offhook', 'Hocus Hare', 'Vesper Vitrage',
+  'Lady Siegecoil', 'The Moon Thief', 'The Frogistrate', 'Velvet Stampede',
+  'Dean Brineshell', 'The Final Footnote', 'Lady Downpour', 'Chef Ganache',
+];
+
+// Append new groups in atlas order. Saved replies address portraits across both roles.
+const groups = [
+  { role: 'villain', names: villains },
+  { role: 'henchman', names: henchmen },
+  { role: 'villain', names: curiosities },
+] as const;
+export const PERSONA_NAMES: string[] = [];
+export const CAST: Record<CastRole, Persona[]> = { villain: [], henchman: [] };
+for (const { role, names } of groups) {
+  for (const name of names) {
+    CAST[role].push({ name, portrait: PERSONA_NAMES.length });
+    PERSONA_NAMES.push(name);
+  }
+}
 
 /** Translate a saved fighter portrait into its replacement, including signatures embedded in delegated tasks. */
 export function catalogPersona(persona: Persona, role: CastRole): Persona {
   if (PERSONA_NAMES[persona.portrait] === persona.name) return persona;
-  return CAST[role][persona.portrait % CAST[role].length] ?? CAST[role][0]!;
+  const legacyCount = role === 'villain' ? villains.length : henchmen.length;
+  return CAST[role][persona.portrait % legacyCount] ?? CAST[role][0]!;
 }
 
 /**
@@ -48,5 +65,6 @@ export function chatName(chatId: string, role: CastRole = 'villain'): string {
     hash ^= char.charCodeAt(0);
     hash = Math.imul(hash, 0x01000193);
   }
-  return CAST[role][(hash >>> 0) % CAST[role].length]!.name;
+  const originalNames = role === 'villain' ? villains : henchmen;
+  return originalNames[(hash >>> 0) % originalNames.length]!;
 }

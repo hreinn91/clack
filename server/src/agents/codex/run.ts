@@ -90,6 +90,8 @@ export class CodexRun implements AgentRun {
   private turnId: string | undefined;
   private turnModel: string | undefined;
   private interrupting = false;
+  /** The error already shown for the turn under way: the failed turn's end repeats it. */
+  private turnError: string | undefined;
   /** Streaming drafts, by Codex item id. */
   private drafts = new Map<string, string>();
   private pending = new Map<string, Pending>();
@@ -176,6 +178,7 @@ export class CodexRun implements AgentRun {
     this.turnModel = model;
     host.setActiveModel(model);
     this.interrupting = false;
+    this.turnError = undefined;
     const started = await appServer.request<{ turn: Turn }>('turn/start', {
       threadId,
       input,
@@ -393,7 +396,10 @@ export class CodexRun implements AgentRun {
 
       case 'error': {
         const error = params.error as { message?: string } | undefined;
-        if (!params.willRetry && error?.message) host.notice('error', error.message);
+        if (!params.willRetry && error?.message) {
+          this.turnError = error.message;
+          host.notice('error', error.message);
+        }
         break;
       }
 
@@ -415,8 +421,11 @@ export class CodexRun implements AgentRun {
         this.drafts.clear();
         host.clearDrafts();
         if (turn.status === 'interrupted' || this.interrupting) host.notice('info', 'Stopped.');
-        else if (turn.status === 'failed') host.notice('error', turn.error?.message ?? 'The turn failed.');
+        else if (turn.status === 'failed' && !(this.turnError && this.turnError === turn.error?.message)) {
+          host.notice('error', turn.error?.message ?? 'The turn failed.');
+        }
         this.interrupting = false;
+        this.turnError = undefined;
         this.turnId = undefined;
         host.turnEnded();
         void refreshCodexUsage();

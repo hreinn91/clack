@@ -7,7 +7,8 @@
   import morePortraits from '../assets/personas-2.gif';
   import henchmen from '../assets/henchmen.gif';
   import moreHenchmen from '../assets/henchmen-2.gif';
-  const sheets = [portraits, morePortraits, henchmen, moreHenchmen];
+  import curiosities from '../assets/villain-curiosities.gif';
+  const sheets = [portraits, morePortraits, henchmen, moreHenchmen, curiosities];
 
   // Models with a known persona have a portrait. Older unsigned replies use the provider mark.
   let {

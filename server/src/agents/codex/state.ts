@@ -126,9 +126,25 @@ function store(usage: PlanUsage): PlanUsage {
   return usage;
 }
 
+/**
+ * What a rolling update changes. It is sparse: it names only what moved (a
+ * window, the credits), and what it leaves out stays as last read, rather
+ * than going away.
+ */
+export function mergeUsage(last: PlanUsage | undefined, update: RateLimitSnapshot): PlanUsage {
+  const fresh = toUsage({ rateLimits: update, rateLimitsByLimitId: null });
+  if (!last || last.error) return fresh;
+  const changed = new Map(fresh.windows.map((window) => [window.id, window]));
+  const windows = last.windows.map((window) => changed.get(window.id) ?? window);
+  for (const window of fresh.windows) if (!last.windows.some((old) => old.id === window.id)) windows.push(window);
+  const plan = fresh.plan ?? last.plan;
+  const credits = update.credits ? fresh.credits : last.credits;
+  return { provider: 'codex', available: windows.length > 0, ...(plan ? { plan } : {}), windows, ...(credits ? { credits } : {}), fetchedAt: Date.now() };
+}
+
 // The app-server says when the limits move, while it runs.
 appServer.events.on('account/rateLimits/updated', (params: { rateLimits?: RateLimitSnapshot }) => {
-  if (params.rateLimits) store(toUsage({ rateLimits: params.rateLimits, rateLimitsByLimitId: null }));
+  if (params.rateLimits) store(mergeUsage(latest, params.rateLimits));
 });
 
 export function codexUsage(fresh = false): Promise<PlanUsage> {

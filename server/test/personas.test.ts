@@ -10,7 +10,7 @@ import { itemsFromTurns } from '../src/agents/codex/items.ts';
 import type { Turn } from '../src/agents/codex/protocol.ts';
 import { codexTurnAuthors } from '../src/stats/sources.ts';
 
-test('each role has 32 fixed name and portrait pairs and exhausts its cast before repeating', () => {
+test('each role has fixed name and portrait pairs and exhausts its cast before repeating', () => {
   for (const role of ['villain', 'henchman'] as const) {
     const roster: PersonaRoster = [];
     for (let i = 0; i < 80; i++) {
@@ -19,9 +19,12 @@ test('each role has 32 fixed name and portrait pairs and exhausts its cast befor
       assert.notEqual(next.portrait, previous?.portrait);
       assert.ok(CAST[role].some(p => p.name === next.name && p.portrait === next.portrait));
     }
-    assert.equal(new Set(roster.slice(0, 32).map(entry => entry.persona.name)).size, 32);
+    const count = CAST[role].length;
+    assert.equal(new Set(roster.slice(0, count).map(entry => entry.persona.name)).size, count);
   }
-  assert.equal(new Set([...CAST.villain, ...CAST.henchman].map(p => p.name)).size, 64);
+  assert.equal(new Set([...CAST.villain, ...CAST.henchman].map(p => p.name)).size, 80);
+  assert.deepEqual(CAST.henchman[0], { name: 'Brick Smallhat', portrait: 32 });
+  assert.deepEqual(CAST.villain[32], { name: 'Dame Wickspite', portrait: 64 });
 });
 
 test('new chats prefer the free character and siblings stay distinct when the global cast is full', () => {

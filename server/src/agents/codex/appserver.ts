@@ -13,7 +13,9 @@ import type { RequestId } from './protocol.ts';
 // after it goes away. Where the codex command is not installed it is never
 // started at all: Codex then counts as not available, like one not signed in.
 // Notifications and requests that name a thread go to whoever listens for that
-// thread (a chat's CodexRun); the rest are emitted on `events`.
+// thread (a chat's CodexRun); the rest are emitted on `events`. Whatever comes
+// in is handled inside a guard: a handler that fails is logged, and never takes
+// the whole server down with it.
 
 /** What a thread's owner is told. */
 export type ThreadListener = {
@@ -63,7 +65,12 @@ export class CodexError extends Error {
 }
 
 class AppServer {
-  /** Notifications that name no thread (rate limits, the account), by method. */
+  /**
+   * Notifications by method, for those about no one thread (rate limits, the
+   * account). Never `error`: EventEmitter keeps that name for itself, and
+   * emitting it with no one listening throws. A turn's errors (the plan's limit
+   * reached, a lost connection) go to the thread's owner, which shows them.
+   */
   readonly events = new EventEmitter();
   private child: ChildProcessWithoutNullStreams | undefined;
   private ready: Promise<void> | undefined;
@@ -178,17 +185,20 @@ class AppServer {
     }
     if (msg.method && msg.id !== undefined) {
       // A request from the server.
+      const { id, method } = msg;
       const params = msg.params ?? {};
       const owner = typeof params.threadId === 'string' ? this.threads.get(params.threadId) : undefined;
-      if (owner) owner.request(msg.id, msg.method, params);
-      else this.fail(msg.id, `clack does not handle ${msg.method} here.`);
+      if (!owner) return this.fail(id, `clack does not handle ${method} here.`);
+      // One that could not be handled is answered, so Codex is not left waiting on it.
+      if (!guard(method, () => owner.request(id, method, params))) this.fail(id, `clack could not handle ${method}.`);
       return;
     }
     if (msg.method) {
+      const method = msg.method;
       const params = msg.params ?? {};
       const owner = typeof params.threadId === 'string' ? this.threads.get(params.threadId) : undefined;
-      if (owner) owner.notify(msg.method, params);
-      this.events.emit(msg.method, params);
+      if (owner) guard(method, () => owner.notify(method, params));
+      if (method !== 'error') guard(method, () => this.events.emit(method, params));
       return;
     }
     if (msg.id === undefined) return;
@@ -232,6 +242,21 @@ class AppServer {
   stop(): void {
     this.stopped = true;
     this.child?.kill();
+  }
+}
+
+/**
+ * Runs the handling of something Codex sent. A failure is a bug in clack, to
+ * be told about in the server's output; it must not stop every chat. Says
+ * whether it went through.
+ */
+function guard(what: string, handle: () => void): boolean {
+  try {
+    handle();
+    return true;
+  } catch (err) {
+    console.error(`clack: handling Codex's ${what} failed:`, err);
+    return false;
   }
 }
 
