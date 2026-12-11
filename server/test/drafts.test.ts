@@ -57,3 +57,11 @@ test('folded pastes round-trip with the full draft and stale ranges cannot hide 
   assert.deepEqual(saved.pastes, [range]);
   assert.equal(saveDraft(chat, { text, attached: [], pastes: [] }, '')?.pastes, undefined);
 });
+
+test('the editor file stays with the draft and can be removed without changing the text', () => {
+  const draft = { text: 'Explain this', attached: [], editorFile: '/project/src/main.ts' };
+  assert.equal(saveDraft(chat, draft, '')?.editorFile, draft.editorFile);
+  flushDrafts();
+  assert.equal(JSON.parse(readFileSync(join(data, 'drafts.json'), 'utf8'))[chat].editorFile, draft.editorFile);
+  assert.equal(saveDraft(chat, { text: draft.text, attached: [] }, '')?.editorFile, undefined);
+});

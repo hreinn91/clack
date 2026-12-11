@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { copyText } from '../lib/clipboard';
   import { fileSize } from '../lib/format';
   import { app } from '../lib/state.svelte';
@@ -8,6 +8,7 @@
   import ActionMenu from './ActionMenu.svelte';
   import CodeField, { forget } from './CodeField.svelte';
   import FileDiff from './FileDiff.svelte';
+  import EditorChat from './EditorChat.svelte';
   import ReviewFile from './ReviewFile.svelte';
   import SidebarToggle from './SidebarToggle.svelte';
 
@@ -37,6 +38,37 @@
     const focus = review.focus;
     return untrack(() => review.watch(review.sources, focus));
   });
+
+  let chatOpen = $state(false);
+  let chatToggle = $state<HTMLButtonElement>();
+  let code = $state<ReturnType<typeof CodeField>>();
+  const chatPath = $derived(reviewing
+    ? (review.selected && !review.selected.file.path.endsWith('/') ? review.selected.repo + '/' + review.selected.file.path : undefined)
+    : tab?.path);
+
+  async function closeChat() {
+    chatOpen = false;
+    app.setEditorChat(null);
+    await tick();
+    if (code) code.focus();
+    else chatToggle?.focus();
+  }
+
+  function toggleChat() {
+    if (chatOpen) void closeChat();
+    else if (chatPath) chatOpen = true;
+  }
+
+  function chatShortcut(event: KeyboardEvent) {
+    if (event.key !== 'Enter' || !event.altKey || event.shiftKey || event.isComposing || event.defaultPrevented) return;
+    if (!(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
+    if (!chatToggle || chatToggle.closest('[inert]') || document.querySelector('[aria-modal="true"]')) return;
+    if (event.target instanceof Element && event.target.closest('.xterm, [role="menu"], [role="dialog"]')) return;
+    // Handle the chord before either CodeMirror field treats Enter as an edit or a send.
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) toggleChat();
+  }
 
   function step(index: number) {
     const entry = review.entries[index];
@@ -122,29 +154,21 @@
     return { text: 'Saved', tone: '' };
   }
 
-  /** A chat in the file's folder: by its name from data/sessions, or its whole path in an added folder. */
-  function startChat(path: string) {
-    const root = workspace.rootOf(path);
-    const folder = parentOf(path);
-    if (!root) return;
-    void app.newSession(root.sessions ? folder.slice(root.path.length + 1) : folder);
-  }
-
   const actions = $derived(
     tab
       ? [
           { label: 'Copy path', run: () => void copyText(tab.path) },
           { label: 'Copy path from its folder', run: () => void copyText(tab.path.slice((workspace.rootOf(tab.path)?.path.length ?? -1) + 1)) },
           { label: 'Show in the tree', run: () => workspace.reveal(tab.path) },
-          ...(workspace.rootOf(parentOf(tab.path))?.sessions && parentOf(tab.path) === workspace.rootOf(tab.path)?.path
-            ? []
-            : [{ label: 'Start a chat in its folder', run: () => startChat(tab.path) }]),
+          { label: chatOpen ? 'Hide chat' : 'Open chat below file', run: toggleChat },
           { label: 'Rename…', run: () => { workspace.reveal(tab.path); workspace.naming = { kind: 'rename', path: tab.path }; } },
           { label: 'Delete…', run: () => (workspace.deleting = tab.path), danger: true },
         ]
       : [],
   );
 </script>
+
+<svelte:window onkeydowncapture={chatShortcut} />
 
 <header class="pane-bar">
   <button class="icon-btn menu" aria-label="Open menu" onclick={onmenu}>
@@ -186,6 +210,14 @@
     <ActionMenu label="More for this file" {actions} />
   {:else}
     <h1>Edit mode</h1>
+  {/if}
+  {#if chatPath || chatOpen}
+    <button class="head-btn" bind:this={chatToggle} aria-expanded={chatOpen} aria-controls={chatOpen ? 'editor-chat' : undefined}
+      aria-keyshortcuts={mac ? 'Meta+Alt+Enter' : 'Control+Alt+Enter'}
+      title={`${chatOpen ? 'Hide chat' : 'Open chat below this file'} (${mac ? '⌘⌥Enter' : 'Ctrl+Alt+Enter'})`} onclick={toggleChat}>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M3 2.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-4.5 3v-3H2v-7a1 1 0 0 1 1-1Z"/></svg>
+      Chat
+    </button>
   {/if}
 </header>
 
@@ -294,7 +326,7 @@
       </div>
     {:else}
       <div class="editor">
-        <CodeField {tab} formatted={!tab.source} compare={comparing && tab.conflict ? (tab.conflict.text ?? '') : null} oncursor={(line, column) => (cursor = { line, column })} />
+        <CodeField bind:this={code} {tab} formatted={!tab.source} compare={comparing && tab.conflict ? (tab.conflict.text ?? '') : null} oncursor={(line, column) => (cursor = { line, column })} />
       </div>
     {/if}
   {/if}
@@ -308,6 +340,8 @@
     {#if workspace.repoOf(tab.path)?.branch}<span class="branch">{workspace.repoOf(tab.path)?.branch}</span>{/if}
   </footer>
 {/if}
+
+<EditorChat path={chatPath} open={chatOpen} onclose={closeChat} />
 
 <style>
   .file-icon {
@@ -370,7 +404,8 @@
   }
 
   .head-btn:hover,
-  .head-btn[aria-pressed='true'] {
+  .head-btn[aria-pressed='true'],
+  .head-btn[aria-expanded='true'] {
     background: var(--hover);
     border-color: var(--border-strong);
   }

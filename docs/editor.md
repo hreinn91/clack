@@ -9,6 +9,16 @@ Switch with **Chat mode** and **Edit mode** at the top of the sidebar's tree. **
 goes back to the chat you had open; **Edit mode** goes back to the file you had open. The
 **Active** list stays at the top in both, so you can see agents working while you edit.
 
+## Chat while editing
+
+Press **⌘⌥Enter** on macOS or **Ctrl+Alt+Enter** on Windows and Linux to open chat beneath the current file or diff. Press it again to hide chat and return to the file. The **Chat** toolbar button does the same thing.
+
+Clack looks in the file’s folder first, then in each parent up to the project root. In the closest folder with chats, it resumes the one you most recently opened on this device. Use the conversation menu to pick another chat or start one in the file’s own folder.
+
+The chip above the message box shows the path the agent will receive. It refers to the saved file. Remove it with **×** for a general question. Once you start writing, the chip stays with that draft, so you can check another file before sending. If you browse outside the chat’s folder, **Switch chat for this file** lets you change conversations when you’re ready.
+
+Drag the divider to resize the chat, or focus it and use the arrow keys. On a phone, use **Expand** for more room. **Hide chat** returns you to the file while the draft is kept and any reply continues.
+
 ## The file tree
 
 - Every file is listed, hidden ones (`.env`, `.github`) included. What git ignores

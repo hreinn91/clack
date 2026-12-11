@@ -1,3 +1,5 @@
+import { workspace } from './workspace.svelte';
+import { relativeChatFile } from './editorChats';
 import { tick } from 'svelte';
 import type { ChatFileList, FilePreview, GitChange, GitStatus } from '../../../shared/protocol';
 import { api } from './api';
@@ -87,17 +89,27 @@ class ChatFiles {
   show(path?: string, at?: { lines?: LineRange; find?: string }): void {
     const chat = app.sessionId;
     if (!chat) return;
+    if (app.route.name === 'edit' && path && app.meta) {
+      const file = app.meta.cwd + '/' + path.replace(/^\.\//, '').replace(/\/$/, '');
+      if (!relativeChatFile(file, app.meta.cwd)) return;
+      workspace.view = 'tree';
+      if (path.endsWith('/')) {
+        workspace.reveal(file);
+        workspace.toggle(file, true);
+      } else workspace.open(file, { line: at?.lines?.from });
+      return;
+    }
     if (chat !== this.chat) {
       this.list = null;
       this.status = null;
       this.selected = undefined;
       this.chat = chat;
     }
-    if (path) {
+    if (path && !path.endsWith('/')) {
       this.selected = path.replace(/^\.\//, '');
       this.target = at?.lines || at?.find ? { path: this.selected, ...at } : null;
     }
-    this.filter = '';
+    this.filter = path?.endsWith('/') ? path : '';
     this.listHidden = false;
     app.closeChanges();
     this.open = true;
@@ -170,7 +182,7 @@ class ChatFiles {
       box.select(text.length);
       box.insert(insert);
     } else {
-      drafts.set(chat, text + insert, draft?.attached ?? [], draft?.pastes);
+      drafts.set(chat, text + insert, draft?.attached ?? [], draft?.pastes, draft?.editorFile);
     }
   }
 

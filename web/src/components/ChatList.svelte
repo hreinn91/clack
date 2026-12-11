@@ -70,8 +70,8 @@
   const LAST_CHAT_KEY = 'clack.lastChat';
   let lastChat = localStorage.getItem(LAST_CHAT_KEY);
   $effect(() => {
-    if (app.route.name !== 'session') return;
-    lastChat = app.route.id;
+    if (!app.sessionId) return;
+    lastChat = app.sessionId;
     try {
       localStorage.setItem(LAST_CHAT_KEY, lastChat);
     } catch {
@@ -87,7 +87,7 @@
   /** Chat mode, back in the chat open last (or the new-chat page). */
   function toChats() {
     if (!editMode) return;
-    const known = lastChat && app.sessions.some((chat) => chat.sessionId === lastChat);
+    const known = lastChat && (app.editorChatId === lastChat || app.sessions.some((chat) => chat.sessionId === lastChat));
     location.hash = known ? `#/s/${lastChat}` : '#/new';
   }
 

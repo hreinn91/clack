@@ -55,12 +55,7 @@
     <div class="typed">{#each splitMentions(typed.text) as part, i (i)}{#if 'mention' in part}<button
             class="mention"
             title={part.mention.endsWith('/') ? `Show the files in ${part.mention}` : `Open ${part.mention} in Files`}
-            onclick={() => {
-              if (part.mention.endsWith('/')) {
-                chatFiles.show();
-                chatFiles.filter = part.mention;
-              } else chatFiles.show(part.mention);
-            }}>@{part.mention}</button>{:else}{part.text}{/if}{/each}</div>
+            onclick={() => chatFiles.show(part.mention)}>@{part.mention}</button>{:else}{part.text}{/if}{/each}</div>
   {/if}
   {#if typed.paths.length}
     <ul class="files" aria-label="Attached files">

@@ -256,7 +256,8 @@
   }
 
   function windowKey(event: KeyboardEvent) {
-    if (!app.authed || paused || chatFiles.open || app.route.name !== 'session') return;
+    if (!app.authed || paused || chatFiles.open) return;
+    if (app.route.name === 'edit' && !(event.target instanceof Element && event.target.closest('#editor-chat'))) return;
     const key = event.key.toLowerCase();
     const modKey = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (key === 'f' && modKey && !event.shiftKey && !event.altKey) {

@@ -40,6 +40,13 @@ import { drafts } from './drafts.svelte';
 import { artifacts } from './artifacts.svelte';
 import { libraries } from './notes.svelte';
 
+function readChatVisits(): string[] {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem('clack.chatVisits') ?? '[]');
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+  } catch { return []; }
+}
+
 export type Route =
   | { name: 'new'; folder?: string; elsewhere?: boolean }
   | { name: 'session'; id: string }
@@ -294,8 +301,20 @@ class AppState {
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
   #listTimer: ReturnType<typeof setTimeout> | undefined;
 
+  editorChatId = $state<string | null>(null);
+  sessionsLoaded = $state(false);
+  // A just-opened chat with no messages or saved draft is still absent from the sidebar list.
+  emptyChat = $state.raw<SessionSummary>();
+  recentChats = $state.raw<string[]>(readChatVisits());
+
+  setEditorChat(id: string | null) {
+    if (this.route.name !== 'edit' || this.editorChatId === id) return;
+    this.editorChatId = id;
+    this.#switchConversation();
+  }
+
   get sessionId(): string | null {
-    return this.route.name === 'session' ? this.route.id : null;
+    return this.route.name === 'session' ? this.route.id : this.route.name === 'edit' ? this.editorChatId : null;
   }
 
   get running(): boolean {
@@ -407,6 +426,9 @@ class AppState {
   }
 
   async init(): Promise<void> {
+    window.addEventListener('storage', event => {
+      if (event.key === 'clack.chatVisits') this.recentChats = readChatVisits();
+    });
     window.addEventListener('hashchange', () => this.#onRouteChange());
     window.addEventListener('online', () => this.#wake());
     // A phone drops the socket while its screen is off: reconnect as soon as it is back.
@@ -487,6 +509,7 @@ class AppState {
   }
 
   #signedOut(): void {
+    this.emptyChat = undefined;
     this.authed = false;
     this.devices = [];
     this.pairing = null;
@@ -537,6 +560,8 @@ class AppState {
   async loadSessions(): Promise<void> {
     try {
       this.sessions = await api<SessionSummary[]>('/api/sessions');
+      this.sessionsLoaded = true;
+      if (this.emptyChat && this.sessions.some(chat => chat.sessionId === this.emptyChat?.sessionId)) this.emptyChat = undefined;
     } catch (err) {
       this.#fail(err);
     }
@@ -913,8 +938,7 @@ class AppState {
   }
 
   /** Saves a file in the data directory so it can be attached to a message. */
-  async upload(file: File): Promise<Upload | null> {
-    const id = this.sessionId;
+  async upload(file: File, id = this.sessionId): Promise<Upload | null> {
     if (!id) return null;
     if (file.size > MAX_UPLOAD_BYTES) {
       this.error = `${file.name} is larger than 25 MB, which is the most that can be attached.`;
@@ -1055,8 +1079,15 @@ class AppState {
   // ---- routing and incoming messages -----------------------------------------
 
   #onRouteChange(): void {
+    const before = this.sessionId;
     this.route = parseRoute();
+    if (this.route.name !== 'edit') this.editorChatId = null;
     this.fileLink = takeFileLink();
+    if (before === this.sessionId && (before || this.route.name === 'edit')) return;
+    this.#switchConversation();
+  }
+
+  #switchConversation(): void {
     // Another chat has other changes.
     this.closeChanges();
     this.meta = null;
@@ -1074,7 +1105,14 @@ class AppState {
     switch (msg.t) {
       case 'snapshot':
         if (msg.sessionId !== this.sessionId) return;
+        if (this.recentChats[0] !== msg.sessionId) {
+          this.recentChats = [msg.sessionId, ...this.recentChats.filter(id => id !== msg.sessionId)].slice(0, 250);
+          try { localStorage.setItem('clack.chatVisits', JSON.stringify(this.recentChats)); } catch { /* Private browsing. */ }
+        }
         this.meta = msg.meta;
+        if (!msg.items.length && !msg.meta.parent && !msg.meta.folderMissing && !this.sessions.some(chat => chat.sessionId === msg.sessionId)) {
+          this.emptyChat = this.currentChat;
+        }
         this.items = msg.items;
         this.drafts = msg.drafts;
         this.pending = msg.pending;

@@ -25,7 +25,7 @@
   import ProviderChip from './ProviderChip.svelte';
   import ProviderMark from './ProviderMark.svelte';
 
-  let { onmenu }: { onmenu: () => void } = $props();
+  let { onmenu, embedded = false, editorFile }: { onmenu?: () => void; embedded?: boolean; editorFile?: string } = $props();
 
   const plans = $derived(app.items.filter((item): item is PlanItem => item.kind === 'plan' && !!(item.markdown || item.steps.length)));
   const latest = $derived(plans.at(-1));
@@ -281,6 +281,7 @@
   );
 </script>
 
+{#if !embedded}
 <header class="pane-bar">
   <button class="icon-btn menu" aria-label="Open menu" onclick={onmenu}>
     <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
@@ -363,6 +364,7 @@
   {#if !app.connected}<span class="offline">Reconnecting…</span>{/if}
   {#if summary}<ActionMenu label="More for this chat" {actions} />{/if}
 </header>
+{/if}
 
 {#snippet liveOutput()}
   {#each app.drafts as draft (draft.id)}
@@ -507,7 +509,7 @@
   </div>
 {/if}
 
-<Composer />
+<Composer {editorFile} {embedded} />
 </div>
 {#if planOpen && latest}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

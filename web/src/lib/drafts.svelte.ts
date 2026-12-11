@@ -48,11 +48,11 @@ class DraftsState {
   }
 
   /** The message box of a chat changed. Saved a moment later; an emptied box at once. */
-  set(chatId: string, text: string, attached: Upload[], pastes: PasteRange[] = []): void {
+  set(chatId: string, text: string, attached: Upload[], pastes: PasteRange[] = [], editorFile?: string): void {
     const current = this.all[chatId];
     const empty = !text.trim() && !attached.length;
-    if (empty ? !current : current && current.text === text && sameFiles(current.attached, attached) && samePastes(current.pastes, pastes)) return;
-    const draft = { text, attached: attached.map((file) => ({ ...file })), ...(pastes.length ? { pastes } : {}) };
+    if (empty ? !current : current && current.text === text && current.editorFile === editorFile && sameFiles(current.attached, attached) && samePastes(current.pastes, pastes)) return;
+    const draft = { text, ...(editorFile ? { editorFile } : {}), attached: attached.map((file) => ({ ...file })), ...(pastes.length ? { pastes } : {}) };
     if (empty) delete this.all[chatId];
     else this.all[chatId] = { ...draft, at: Date.now() };
     this.#waiting.set(chatId, draft);

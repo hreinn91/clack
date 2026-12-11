@@ -231,7 +231,7 @@ class VoiceState {
     const draft = drafts.get(chatId);
     const before = draft?.text ?? '';
     const joined = before && !/\s$/.test(before) ? `${before} ${text}` : before + text;
-    drafts.set(chatId, joined, draft?.attached ?? [], draft?.pastes ?? []);
+    drafts.set(chatId, joined, draft?.attached ?? [], draft?.pastes ?? [], draft?.editorFile);
     const title = app.sessions.find((chat) => chat.sessionId === chatId)?.title;
     this.message = { text: `What you said went into the message box of ${title ? `"${title}"` : 'the chat you spoke in'}.`, error: false };
   }

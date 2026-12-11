@@ -47,7 +47,7 @@
    * both: opening the artifacts puts the chats away, and showing the chats
    * closes the artifacts.
    */
-  const panelShown = $derived(artifacts.panelOpen && app.route.name === 'session');
+  const panelShown = $derived(artifacts.panelOpen && !!app.sessionId);
 
   const gitCheckedAt = $derived(app.meta?.gitChanges?.checkedAt);
   $effect(() => {
@@ -181,7 +181,8 @@
       if (app.sidebarHidden) app.toggleSidebar(false);
     } else if (event.code === 'Space' && event.shiftKey && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
       // Voice input: a tap starts recording and another stops it; held, it records until let go.
-      if (!app.voiceEnabled || app.route.name !== 'session' || !app.sessionId) return;
+      if (!app.voiceEnabled || !app.sessionId) return;
+      if (app.route.name === 'edit' && !(event.target instanceof Element && event.target.closest('#editor-chat'))) return;
       event.preventDefault();
       if (!event.repeat) voice.press(app.sessionId);
     } else if (key === 's' && !event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey) && app.route.name === 'edit') {

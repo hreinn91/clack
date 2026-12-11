@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import type { EffortLevel, PermissionMode, PasteRange, Provider, Upload } from '../../../shared/protocol';
   import { fileSize, isImagePath, providerMaker, providerName, splitAttachments, withAttachments } from '../lib/format';
   import { chatFiles } from '../lib/chatFiles.svelte';
@@ -22,6 +22,23 @@
   import VoiceSetup from './VoiceSetup.svelte';
   import { voice } from '../lib/voice.svelte';
   import type { TextField } from '../lib/textField';
+
+  import { relativeChatFile } from '../lib/editorChats';
+  import { workspace } from '../lib/workspace.svelte';
+
+  let { editorFile, embedded = false }: { editorFile?: string; embedded?: boolean } = $props();
+  // Undefined follows the active file until typing begins. Null omits it from this message.
+  let pinnedFile = $state<string | null>();
+  const contextPath = $derived(pinnedFile === undefined ? editorFile : pinnedFile ?? undefined);
+  const reference = $derived(relativeChatFile(contextPath, app.meta?.cwd));
+  const referenceTab = $derived(contextPath ? workspace.tab(contextPath) : undefined);
+  let focusedOnOpen = false;
+  $effect(() => {
+    if (embedded && ready && field && !focusedOnOpen) {
+      focusedOnOpen = true;
+      field.focus();
+    }
+  });
 
   // The same four modes on both agents, which carry them out in their own way.
   const MODES: Record<Provider, { value: PermissionMode; label: string; description: string }[]> = {
@@ -227,14 +244,26 @@
   const canSend = $derived(ready && !app.running && uploading === 0 && (text.trim() !== '' || attached.length > 0));
 
 
+  let mounted = true;
+  onDestroy(() => { mounted = false; });
+
   async function attach(files: Iterable<File>) {
+    const id = app.sessionId;
+    if (!id) return;
+    if (pinnedFile === undefined) pinnedFile = reference ? contextPath : null;
+    const uploadContext = reference ? contextPath : undefined;
     for (const file of files) {
       uploading++;
-      const saved = await app.upload(file);
+      const saved = await app.upload(file, id);
       uploading--;
-      if (saved) attached.push(saved);
+      if (!saved) continue;
+      if (mounted && app.sessionId === id) attached.push(saved);
+      else {
+        const draft = drafts.get(id);
+        drafts.set(id, draft?.text ?? '', [...(draft?.attached ?? []), saved], draft?.pastes, draft?.editorFile ?? uploadContext);
+      }
     }
-    field?.focus();
+    if (mounted && app.sessionId === id) field?.focus();
   }
 
   function onpaste(event: ClipboardEvent) {
@@ -256,10 +285,15 @@
   function send() {
     if (!canSend) return;
     const message = withAttachments(
-      text.trim(),
+      [text.trim(), reference && 'Editor file: ' + JSON.stringify(reference)].filter(Boolean).join('\n\n'),
       attached.map((file) => file.path),
     );
+    if (message.length > MAX_MESSAGE_CHARS) {
+      app.error = 'This message is too long. Shorten it before sending.';
+      return;
+    }
     if (app.prompt(message)) {
+      pinnedFile = undefined;
       text = '';
       attached = [];
       pastes = [];
@@ -302,6 +336,7 @@
       }
       shownFor = id;
       const draft = id ? drafts.get(id) : undefined;
+      pinnedFile = draft ? draft.editorFile ?? null : undefined;
       text = draft?.text ?? '';
       pastes = draft?.pastes ?? [];
       attached = draft ? draft.attached.map((file) => ({ ...file })) : [];
@@ -314,8 +349,13 @@
     const current = text;
     const files = $state.snapshot(attached);
     const folded = pastes;
+    let pinned = pinnedFile;
+    if ((current || files.length) && pinned === undefined) {
+      pinned = reference ? contextPath : null;
+      pinnedFile = pinned;
+    }
     untrack(() => {
-      if (shownFor) drafts.set(shownFor, current, files, folded);
+      if (shownFor) drafts.set(shownFor, current, files, folded, pinned ?? undefined);
     });
   });
 
@@ -331,7 +371,8 @@
       if (id !== shownFor || Date.now() - typedAt < 1500) return;
       const next = draft?.text ?? '';
       const files = draft?.attached ?? [];
-      if (next === text && samePastes(pastes, draft?.pastes) && files.length === attached.length && files.every((file, i) => file.path === attached[i]!.path)) return;
+      if (next === text && (draft?.editorFile ?? null) === (pinnedFile ?? null) && samePastes(pastes, draft?.pastes) && files.length === attached.length && files.every((file, i) => file.path === attached[i]!.path)) return;
+      pinnedFile = draft ? draft.editorFile ?? null : undefined;
       text = next;
       pastes = draft?.pastes ?? [];
       attached = files.map((file) => ({ ...file }));
@@ -534,6 +575,13 @@
       ondblclick={resetHeight}
       onkeydown={resizeKey}
     ></div>
+    {#if reference}
+      <div class="file-reference">
+        <span title={reference}>{reference}</span>
+        {#if referenceTab && workspace.dirty(referenceTab)}<small>Uses saved version</small>{/if}
+        <button aria-label="Remove file reference" title="Remove file reference" onclick={() => { pinnedFile = null; field?.focus(); }}>×</button>
+      </div>
+    {/if}
     {#if attached.length || uploading}
       <ul class="attached" aria-label="Attached files">
         {#each attached as file, index (file.path)}
@@ -677,6 +725,14 @@
 {#if voice.setupOpen}<VoiceSetup />{/if}
 
 <style>
+  .file-reference {
+    display: inline-flex; align-items: center; gap: 6px; justify-self: start;
+    max-width: 100%; padding: 1px 3px 1px 8px; border-radius: 5px;
+    background: var(--accent-soft); color: var(--text); font-size: 12px;
+  }
+  .file-reference span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+  .file-reference small { white-space: nowrap; }
+  .file-reference button { border: 0; background: transparent; color: inherit; font-size: 16px; }
   .unavailable {
     margin: 0 0 6px;
     padding: 6px 10px;

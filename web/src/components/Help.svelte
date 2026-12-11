@@ -52,6 +52,7 @@
     { keys: [mod, 'K'], what: 'Quick switcher: jump to a chat, start a chat in a folder, or open a page' },
     { keys: [mod, 'F'], what: `In a chat: find text in the conversation (Enter or ${mac ? '⌘G' : 'Ctrl+G'} for the next match, ${mac ? '⇧Enter' : 'Shift+Enter'} for the one before)` },
     { keys: [mod, 'P'], what: 'Open a file by its name, from any folder (Edit mode)' },
+    { keys: [mod, mac ? '⌥' : 'Alt', 'Enter'], what: 'Open or hide chat beneath the current file or diff in Edit mode' },
     { keys: [mod, shift, 'F'], what: 'Search in files: look for text in every folder (Edit mode)' },
     { keys: [mod, 'S'], what: 'In Edit mode: save now (files also save themselves as you type)' },
     { keys: [mod, shift, 'D'], what: 'Show or hide the sidebar' },

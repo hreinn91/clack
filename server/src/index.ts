@@ -1,4 +1,5 @@
 import { createReadStream, existsSync } from 'node:fs';
+import { realpath } from 'node:fs/promises';
 import type { ReadStream } from 'node:fs';
 import { homedir, networkInterfaces } from 'node:os';
 import fastifyStatic from '@fastify/static';
@@ -57,7 +58,7 @@ import { deleteTheme, listThemes, saveBackground, saveTheme, updateTheme } from 
 import { MAX_UPLOAD_BYTES, saveUpload } from './uploads.ts';
 import { avatarVersion, MAX_AVATAR_BYTES, openAvatar, removeAvatar, saveAvatar } from './avatar.ts';
 import { backend, backends, isProvider, startingProvider } from './agents/registry.ts';
-import { addRoot, browse, createBrowsedFolder, ensureFolder, folderLabel, listFolders, listRoots } from './folders.ts';
+import { addRoot, browse, createBrowsedFolder, ensureFolder, existingFolder, folderLabel, listFolders, listRoots } from './folders.ts';
 import { logAccess, logDir, recentLogs } from './log.ts';
 import { createPairing, dropPairings, PAIR_TTL_MS, pairLink, shareUrls, STARTUP_TTL_MS } from './pairing.ts';
 import { flushDrafts, listDrafts, saveDraft } from './drafts.ts';
@@ -219,12 +220,12 @@ app.post('/api/pair/redeem', async (req, reply) => {
 
 app.get('/api/sessions', async () => listSummaries());
 
-// A chat always runs in a folder under data/sessions, at any depth. The name is
-// reduced to plain folder names first, so it cannot reach anywhere else.
+// The editor requires the exact existing directory. The new-chat picker can also create a folder.
 app.post('/api/sessions', async (req, reply) => {
-  const name = (req.body as { folder?: unknown } | null)?.folder;
+  const body = req.body as { folder?: unknown; existingFolder?: boolean } | null;
   try {
-    const cwd = await ensureFolder(name);
+    const cwd = body?.existingFolder === true ? await existingFolder(body.folder) : await ensureFolder(body?.folder);
+    if (body?.existingFolder === true && (cwd !== body.folder || await realpath(cwd) !== cwd)) throw new Error('That folder cannot be used for a chat.');
     return { sessionId: createSession(cwd, await startingProvider(defaultPrefs().provider ?? 'claude')).sessionId };
   } catch (err) {
     return reply.code(400).send({ error: err instanceof Error ? err.message : 'Could not create that folder.' });

@@ -99,7 +99,7 @@ function pasteRanges(value: unknown, length: number): PasteRange[] {
  */
 export function saveDraft(sessionId: string, body: unknown, client: unknown): MessageDraft | null {
   if (!CHAT_ID.test(sessionId)) throw new Error('That is not a chat.');
-  const { text, attached, pastes } = (body ?? {}) as { text?: unknown; attached?: unknown; pastes?: unknown };
+  const { text, attached, pastes, editorFile } = (body ?? {}) as { text?: unknown; attached?: unknown; pastes?: unknown; editorFile?: unknown };
   if (typeof text !== 'string') throw new Error('A draft is text.');
   if (text.length > MAX_MESSAGE_CHARS) throw new Error('That draft is too long.');
   if (!Array.isArray(attached) || attached.length > MAX_FILES || !attached.every(isUpload)) throw new Error('Those attachments are not files.');
@@ -113,6 +113,7 @@ export function saveDraft(sessionId: string, body: unknown, client: unknown): Me
   }
   const folded = pasteRanges(pastes, text.length);
   const draft: MessageDraft = {
+    ...(typeof editorFile === 'string' && editorFile.startsWith('/') && editorFile.length <= 4096 ? { editorFile } : {}),
     ...(folded.length ? { pastes: folded } : {}),
     text,
     attached: attached.map(({ name, path, size }) => ({ name, path, size })),
