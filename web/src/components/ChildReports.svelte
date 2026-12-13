@@ -3,6 +3,9 @@
   import { nameOf, STATUS_LABEL } from '../lib/children';
   import { app } from '../lib/state.svelte';
   import Markdown from './Markdown.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // Reports from sub sessions: the ones Clack passed on to this chat's agent
   // (`reports`), or, in a sub session, the one it made with report_to_parent
@@ -11,13 +14,13 @@
 
   /** A child's own report call, read back as a report to show. */
   const own = $derived.by((): ChildReport | undefined => {
-    if (!item || !app.sessionId) return undefined;
+    if (!item || !chat.id) return undefined;
     const input = (item.input ?? {}) as { status?: unknown; summary?: unknown };
     const status = input.status === 'blocked' || input.status === 'failed' ? input.status : 'done';
-    return { chatId: app.sessionId, status, summary: String(input.summary ?? '') };
+    return { chatId: chat.id, status, summary: String(input.summary ?? '') };
   });
   const shown = $derived(own ? [own] : reports);
-  const parent = $derived(app.meta?.parent);
+  const parent = $derived(chat.meta?.parent);
   let open = $state<Record<string, boolean>>({});
 
   const titleOf = (id: string) => app.sessions.find((chat) => chat.sessionId === id)?.title;

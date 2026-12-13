@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [All docs](../README.md#documentation)
 
-Where chats work, how to organise them, the model and effort, the Steps and Raw views,
+Where chats work, how to organise them, tabs and two chats side by side, the model and effort, the Steps and Raw views,
 attachments, speaking a message instead of typing it, what a chat shows while the agent
 works (its context, background work, plans and changes), and reading the files in a
 chat's folder.
@@ -110,6 +110,47 @@ The same signs show in the tree: the dot before a chat pulses green while it wor
 amber while it waits for you, and is filled green with the title in bold while a reply
 is unread. Which replies are unread is kept on the server (`data/unread.json`), so
 opening a chat on your phone clears it on the laptop too, and a restart keeps the list.
+
+## Tabs and two chats side by side
+
+Keep the chats you are working in open as **tabs**, and show two of them side by side
+while the others wait in the background.
+
+- **Opening tabs.** ⌘-click (Ctrl-click) a chat in the sidebar or the Active list, or click
+  it with the middle button, to open it in a tab in the background; **Open in new tab** in
+  a chat's **⋯** menu opens it in a tab and shows it. **+** at the end of the
+  tabs opens the quick switcher to pick one, and **⌘Enter** (Ctrl+Enter) in the quick
+  switcher (⌘K) opens the chat it is on in a new tab. A chat already open in a tab is
+  never opened twice: asking for it shows its tab.
+- **Two side by side.** ⌥-click (Alt-click) a chat to show it on the right, beside the one
+  you are in. The split button in a chat's header does the same from a picker, and
+  **⌥Enter** (Alt+Enter) in the quick switcher too. From the picker you can also start a
+  new chat there: **New chat beside…** shows the folder chooser on the right.
+- **The chat in use.** With two shown, the one you last clicked or typed in has a thin line
+  along its top. A normal click on a chat in the sidebar, or a link to a chat (a sub
+  session's card, **Parent chat**), shows it there, and ⌘F, voice input and the other
+  shortcuts act in it.
+- **The tab strip** shows once there are two tabs. Each tab has the chat's portrait and
+  title, and the same signs as the Active list: a pulse while the agent works, **!** when it
+  needs you, a dot when there is a reply to read. The chats on screen are highlighted,
+  and while two are shown each is marked with the side it is on. Click a tab to show it in
+  the chat in use, ⌥-click it to show it on the right, and close it with its **×** or a
+  middle click. **⌃W** (Alt+W on Windows and Linux) closes the tab in use; ⌘W (Ctrl+W)
+  stays the browser's, for closing Clack's own browser tab. From the keyboard, Tab
+  reaches the strip, ← and → move along it, Enter shows a tab, ⌥Enter shows it on the
+  right, and Delete closes it.
+- **Back to one chat.** **×** in the right chat's header closes the split; that chat stays
+  a tab. **⇄** swaps the two sides. Drag the line between them to make one wider (the
+  browser remembers); a double-click makes them even again.
+- **The address** says what is on screen (`#/s/<chat>`, or `#/s/<left>?beside=<right>`),
+  so Back and Forward step through the layouts and a reload keeps them. The tabs
+  themselves are kept in this browser, up to 12; past that the one shown longest ago
+  closes. A deleted chat's tab closes; going to another page (Notes, Edit mode) and back
+  brings the tabs and the split back.
+- **Narrow windows.** Where two chats do not fit side by side (half a laptop screen, a
+  phone), one is shown and the tabs switch between them; the two come back side by side
+  when the window is wide enough. In a narrow half, the header's chips show without their
+  words, to leave the title room.
 
 ## Managing chats
 

@@ -4,6 +4,13 @@
   let lastCase = false;
   let lastFolded = false;
   let lastList = false;
+
+  /**
+   * The find bar that is open, if any. The page marks matches for one search
+   * at a time, so with two chats side by side, opening it in one closes it in the other.
+   */
+  let openBar: (() => void) | null = null;
+
 </script>
 
 <script lang="ts">
@@ -11,6 +18,9 @@
   import { app } from '../lib/state.svelte';
   import { chatFiles } from '../lib/chatFiles.svelte';
   import { canHighlight, findInChat, MATCH_LIMIT, paint, rectOf, reveal, unfold, unpaint, type FindMatch } from '../lib/chatFind';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // Find in chat (Cmd/Ctrl+F): a bar over the top of the conversation that
   // marks every match, steps through them, lists them by message, and shows
@@ -196,6 +206,8 @@
   export async function show() {
     const text = picked();
     const was = shown;
+    if (openBar && openBar !== closeHere) openBar();
+    openBar = closeHere;
     shown = true;
     if (text) query = text;
     await tick();
@@ -205,7 +217,11 @@
   }
 
   /** Closes the bar. From the keyboard, the current match is left selected, so it is still in sight. */
+  /** This bar, as the one open. */
+  const closeHere = () => close();
+
   function close(select = false) {
+    if (openBar === closeHere) openBar = null;
     const match = current;
     clearTimeout(typing);
     shown = false;
@@ -258,6 +274,8 @@
   function windowKey(event: KeyboardEvent) {
     if (!app.authed || paused || chatFiles.open) return;
     if (app.route.name === 'edit' && !(event.target instanceof Element && event.target.closest('#editor-chat'))) return;
+    // Two chats side by side: the keys find in the one in use.
+    if (app.route.name === 'session' && chat.pane !== app.paneInUse) return;
     const key = event.key.toLowerCase();
     const modKey = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (key === 'f' && modKey && !event.shiftKey && !event.altKey) {
@@ -281,7 +299,7 @@
 
   // Another chat: what was found belonged to the one before.
   $effect(() => {
-    app.sessionId;
+    chat.id;
     untrack(() => {
       if (shown) close();
     });

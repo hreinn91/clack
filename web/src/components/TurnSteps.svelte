@@ -6,6 +6,9 @@
   import ChatPlan from './ChatPlan.svelte';
   import Entry from './Entry.svelte';
   import PermissionCard from './PermissionCard.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // The Steps view of the agent's turn: a checklist of the work with the
   // details folded under each step, any plan-mode proposal, then the answer.
@@ -52,7 +55,7 @@
 
 {#snippet proposal(plan: PlanItem, withSteps: boolean)}
   {#if plan.markdown}<ChatPlan plan={withSteps ? plan : { ...plan, steps: [] }} />{/if}
-  {#each app.pending.filter((request) => request.planId === plan.id) as request (request.id)}
+  {#each chat.pending.filter((request) => request.planId === plan.id) as request (request.id)}
     <PermissionCard {request} />
   {/each}
 {/snippet}

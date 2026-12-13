@@ -3,6 +3,9 @@
   import { app } from '../lib/state.svelte';
   import ProviderMark from './ProviderMark.svelte';
   import UsageRing from './UsageRing.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // The ring beside the send button: how close the plan's limits are, at a
   // glance, and the figures behind it on a click.
@@ -10,8 +13,8 @@
   let root = $state<HTMLElement>();
   let now = $state(Date.now());
 
-  const windows = $derived(app.usage?.available ? app.usage.windows : []);
-  const context = $derived(app.meta?.context);
+  const windows = $derived(chat.usage?.available ? chat.usage.windows : []);
+  const context = $derived(chat.meta?.context);
   // The ring shows whichever limit is closest to running out; with no plan limits, how full this chat is.
   const tightest = $derived(windows.reduce<(typeof windows)[number] | undefined>((worst, w) => (!worst || w.used > worst.used ? w : worst), undefined));
   const percent = $derived(tightest?.used ?? context?.percent);
@@ -44,10 +47,10 @@
       <UsageRing {percent} />
     </button>
     {#if open}
-      <div class="card" role="dialog" aria-label={`${providerName(app.provider)} usage`}>
+      <div class="card" role="dialog" aria-label={`${providerName(chat.provider)} usage`}>
         <p class="who">
-          <ProviderMark provider={app.provider} size={13} />
-          {providerName(app.provider)}{app.usage?.plan ? ` · ${app.usage.plan[0]!.toUpperCase()}${app.usage.plan.slice(1)}` : ''}
+          <ProviderMark provider={chat.provider} size={13} />
+          {providerName(chat.provider)}{chat.usage?.plan ? ` · ${chat.usage.plan[0]!.toUpperCase()}${chat.usage.plan.slice(1)}` : ''}
         </p>
         {#each windows as window (window.id)}
           <div class="line">

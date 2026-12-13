@@ -6,6 +6,9 @@
   import { app } from '../lib/state.svelte';
   import ProviderMark from './ProviderMark.svelte';
   import UsageRing from './UsageRing.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // The first thing under a chat's title: which agent it runs on. A click
   // shows the agent's account and plan, what the chat runs, the plan's limits,
@@ -17,18 +20,18 @@
   let place = $state({ top: 0, left: 0, width: 340 });
   let now = $state(Date.now());
 
-  const provider = $derived(app.provider);
+  const provider = $derived(chat.provider);
   const name = $derived(providerName(provider));
   const account = $derived(app.providers.find((p) => p.provider === provider));
   const usage = $derived(app.usages[provider]);
-  const model = $derived(app.meta?.activeModel ?? app.meta?.model ?? undefined);
+  const model = $derived(chat.meta?.activeModel ?? chat.meta?.model ?? undefined);
   /** The agents this chat could move to, and the model each would start on. */
   const others = $derived(
     app.providers
       .filter((p) => p.provider !== provider && p.available && p.models.length)
       .map((p) => ({ provider: p.provider, model: (p.models.find((m) => m.isDefault) ?? p.models[0])!.value })),
   );
-  const switched = $derived(app.items.some((item) => item.kind === 'divider'));
+  const switched = $derived(chat.items.some((item) => item.kind === 'divider'));
   const MODES: Record<string, string> = { default: 'Ask before changes', acceptEdits: 'Accept file edits', plan: 'Plan only', auto: 'Auto' };
 
   function position() {
@@ -48,11 +51,11 @@
   function moveTo(to: Provider, toModel: string) {
     open = false;
     // Claude's own list starts with a "default" row; Codex names its default model.
-    app.switching = { provider: to, model: to === 'claude' ? null : toModel, effort: null };
+    if (chat.id) app.switching = { chatId: chat.id, provider: to, model: to === 'claude' ? null : toModel, effort: null };
   }
 
   $effect(() => {
-    app.sessionId;
+    chat.id;
     open = false;
   });
 </script>
@@ -115,7 +118,7 @@
       <dt>Model</dt>
       <dd>{model ? modelName(model) : 'Default'}</dd>
       <dt>Mode</dt>
-      <dd>{MODES[app.meta?.mode ?? 'auto']}</dd>
+      <dd>{MODES[chat.meta?.mode ?? 'auto']}</dd>
     </dl>
 
     {#if usage?.available && usage.windows.length}
@@ -137,7 +140,7 @@
 
     <div class="actions">
       {#each others as other (other.provider)}
-        <button class="btn" disabled={app.running} onclick={() => moveTo(other.provider, other.model)}>
+        <button class="btn" disabled={chat.running} onclick={() => moveTo(other.provider, other.model)}>
           <ProviderMark provider={other.provider} size={13} /> Switch to {providerName(other.provider)}…
         </button>
       {/each}

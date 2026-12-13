@@ -67,6 +67,33 @@
 
   // The sidebar's two modes: the chats, or (Edit mode) every file in the same folders.
   const editMode = $derived(app.route.name === 'edit');
+
+  /** The chats on screen: one, or two side by side. */
+  const onScreen = $derived(new Set([app.left.id, app.right.id].filter((id): id is string => !!id)));
+
+  /**
+   * A click on a chat shows it in the pane in use (the link does that). ⌥-click
+   * shows it on the right instead, and ⌘-click (Ctrl-click) opens it in a tab
+   * in the background. Without stopping them, the browser would download the
+   * link (⌥) or open it in a browser tab of its own (⌘).
+   */
+  function clickChat(event: MouseEvent, id: string) {
+    if (event.button !== 0 || event.shiftKey) return;
+    if (event.altKey) {
+      event.preventDefault();
+      app.openBeside(id);
+    } else if (event.metaKey || event.ctrlKey) {
+      event.preventDefault();
+      app.openTab(id, true);
+    }
+  }
+
+  /** A middle click opens a tab in the background, as it would in a browser. */
+  function middleClickChat(event: MouseEvent, id: string) {
+    if (event.button !== 1) return;
+    event.preventDefault();
+    app.openTab(id, true);
+  }
   const LAST_CHAT_KEY = 'clack.lastChat';
   let lastChat = localStorage.getItem(LAST_CHAT_KEY);
   $effect(() => {
@@ -385,6 +412,8 @@
 
   function actions(chat: SessionSummary) {
     return [
+      // A chat on screen is open in a tab already.
+      ...(onScreen.has(chat.sessionId) ? [] : [{ label: 'Open in new tab', run: () => app.openTab(chat.sessionId, false) }]),
       { label: 'Rename…', run: () => (app.dialog = { kind: 'rename', session: chat }) },
       { label: 'Fork', run: () => void app.forkChat(chat.sessionId) },
       ...(chat.missing ? [{ label: 'Recreate folder', run: () => void app.restoreFolder(chat.sessionId) }] : []),
@@ -463,10 +492,12 @@
 {/snippet}
 
 {#snippet chatRow(chat: SessionSummary, depth: number | null, rootPath?: string)}
-  <li class="chat" data-chat={chat.sessionId} class:active={chat.sessionId === app.sessionId} style:--depth={depth ?? 0} class:flat={depth === null}>
+  <li class="chat" data-chat={chat.sessionId} class:active={onScreen.has(chat.sessionId)} style:--depth={depth ?? 0} class:flat={depth === null}>
     <a
       href={`#/s/${chat.sessionId}`}
-      aria-current={chat.sessionId === app.sessionId ? 'page' : undefined}
+      aria-current={onScreen.has(chat.sessionId) ? 'page' : undefined}
+      onclick={(event) => clickChat(event, chat.sessionId)}
+      onauxclick={(event) => middleClickChat(event, chat.sessionId)}
       title={`${chat.title}\nRuns on ${providerName(chat.provider)}${chat.model ? ` · ${modelName(chat.model)}` : ''}\nFolder: ${chat.folder}${chat.missing ? ' (deleted)' : ''} · ${ago(chat.lastModified)}${origin(chat)}`}
     >
       <span
@@ -504,10 +535,12 @@
 {#snippet activeRow(chat: SessionSummary, child: boolean, kids: SessionSummary[] = [])}
   <!-- A quiet parent shows how its children stand instead. -->
   {@const shown = chat.activity ?? (kids.some((kid) => kid.activity === 'waiting') ? 'waiting' : kids.some((kid) => kid.activity === 'working') ? 'working' : 'done')}
-  <li class="chat flat activity-row" class:active={chat.sessionId === app.sessionId} class:child>
+  <li class="chat flat activity-row" class:active={onScreen.has(chat.sessionId)} class:child>
     <a
       href={`#/s/${chat.sessionId}`}
-      aria-current={chat.sessionId === app.sessionId ? 'page' : undefined}
+      aria-current={onScreen.has(chat.sessionId) ? 'page' : undefined}
+      onclick={(event) => clickChat(event, chat.sessionId)}
+      onauxclick={(event) => middleClickChat(event, chat.sessionId)}
       title={`${chat.title}\n${chat.activity ? ACTIVITY_LABEL[chat.activity] : `Its sub sessions: ${groupSum(kids)}`}${since(chat) ? ` · ${since(chat)}` : ''}\nFolder: ${chat.folder}${origin(chat)}`}
     >
       <span class="status {shown}" aria-hidden="true">

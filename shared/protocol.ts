@@ -423,8 +423,10 @@ export type ServerMessage =
   | { t: 'error'; message: string; sessionId?: string };
 
 export type ClientMessage =
+  /** Starts receiving a chat's events. A page may have a few open at once (two side by side). */
   | { t: 'open'; sessionId: string }
-  | { t: 'close' }
+  /** Stops receiving one chat's events, or every chat's when none is named. */
+  | { t: 'close'; sessionId?: string }
   | { t: 'prompt'; sessionId: string; text: string }
   | { t: 'interrupt'; sessionId: string }
   /** The open chat is on screen: its finished reply has been seen. */

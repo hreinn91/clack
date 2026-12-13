@@ -4,6 +4,9 @@
   import { placeBelow } from '../lib/popover';
   import { app } from '../lib/state.svelte';
   import SubSessionCards from './SubSessionCards.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // The Sub sessions chip beside the chat's title, for a chat that started
   // others: how many, whether any is at work or needs you, and the dropdown
@@ -18,14 +21,14 @@
   let drop = $state<HTMLElement>();
   let place = $state({ top: 0, left: 0, width: WIDTH });
 
-  const children = $derived(app.meta?.children ?? []);
+  const children = $derived(chat.meta?.children ?? []);
   const statuses = $derived(children.map((child) => liveStatus(child)));
   const busy = $derived(statuses.filter((status) => isBusy(status)).length);
   const waiting = $derived(statuses.filter((status) => status === 'waiting').length);
 
   // Another chat (one of the sub sessions, opened from a card): close.
   $effect(() => {
-    app.sessionId;
+    chat.id;
     open = false;
   });
 
@@ -58,7 +61,7 @@
   }}
 />
 
-{#if children.length && app.sessionId}
+{#if children.length && chat.id}
   <button class="chip" class:open bind:this={chip} aria-haspopup="dialog" aria-expanded={open} title={`The sub sessions this chat started: ${childrenSum(children)}`} onclick={toggle}>
     <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <rect x="1.75" y="1.75" width="5.5" height="4.5" rx="1" /><path d="M4.5 6.25v6a1 1 0 0 0 1 1H9M4.5 9h4.5" />
@@ -172,6 +175,11 @@
     .word {
       display: none;
     }
+  }
+
+  /* In a narrow pane, two chats side by side: the title needs the room more. */
+  :global(.pane.compact) .word {
+    display: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

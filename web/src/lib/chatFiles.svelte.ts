@@ -28,7 +28,8 @@ export function reference(path: string, lines?: LineRange | null): string {
 // on request.
 
 class ChatFiles {
-  composer?: TextField;
+  /** The message box of each chat on screen (two, side by side), for putting mentions of files into. */
+  composers = new Map<string, TextField>();
   /** The Files view is covering the chat. */
   open = $state(false);
   /** What was typed to find a file. */
@@ -85,13 +86,13 @@ class ChatFiles {
     return found.sort((a, b) => b.score - a.score).slice(0, 200);
   });
 
-  /** Opens the Files view on the open chat, at a file if one is given, and at some lines in it. */
-  show(path?: string, at?: { lines?: LineRange; find?: string }): void {
-    const chat = app.sessionId;
+  /** Opens the Files view on a chat on screen (the left one by default), at a file if one is given, and at some lines in it. */
+  show(path?: string, at?: { lines?: LineRange; find?: string }, chat = app.sessionId ?? undefined): void {
     if (!chat) return;
-    if (app.route.name === 'edit' && path && app.meta) {
-      const file = app.meta.cwd + '/' + path.replace(/^\.\//, '').replace(/\/$/, '');
-      if (!relativeChatFile(file, app.meta.cwd)) return;
+    const meta = (app.chatFor(chat) ?? app.left).meta;
+    if (app.route.name === 'edit' && path && meta) {
+      const file = meta.cwd + '/' + path.replace(/^\.\//, '').replace(/\/$/, '');
+      if (!relativeChatFile(file, meta.cwd)) return;
       workspace.view = 'tree';
       if (path.endsWith('/')) {
         workspace.reveal(file);
@@ -111,7 +112,7 @@ class ChatFiles {
     }
     this.filter = path?.endsWith('/') ? path : '';
     this.listHidden = false;
-    app.closeChanges();
+    app.chatFor(chat)?.closeChanges();
     this.open = true;
     void this.refresh();
   }
@@ -133,7 +134,7 @@ class ChatFiles {
     try {
       const [list, git] = await Promise.all([
         api<ChatFileList>(`/api/sessions/${chat}/files${this.showIgnored ? '?ignored=1' : ''}`),
-        app.meta?.gitChanges
+        app.chatFor(chat)?.meta?.gitChanges
           ? api<{ status: GitStatus | null }>(`/api/sessions/${chat}/git`).catch(() => ({ status: null }))
           : Promise.resolve({ status: null }),
       ]);
@@ -174,7 +175,7 @@ class ChatFiles {
     const ref = `\`${reference(path, lines)}\``;
     this.close();
     await tick();
-    const box = chat === app.sessionId ? this.composer : undefined;
+    const box = this.composers.get(chat);
     const draft = drafts.get(chat);
     const text = box?.value() ?? draft?.text ?? '';
     const insert = (text && !/\s$/.test(text) ? ' ' : '') + ref + ' ';

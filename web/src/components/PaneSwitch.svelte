@@ -5,12 +5,14 @@
   // At the top of the Files view: the changes review, a click away (in a git repository). The review itself has no need of it.
   let { current }: { current: 'files' | 'changes' } = $props();
 
-  const changes = $derived(app.meta?.gitChanges);
+  /** The chat whose files the Files view shows, on whichever side it is. */
+  const chat = $derived(app.chatFor(chatFiles.chat) ?? app.left);
+  const changes = $derived(chat.meta?.gitChanges);
 
   function review() {
     if (current === 'changes') return;
     chatFiles.close();
-    app.openChanges();
+    chat.openChanges();
   }
 </script>
 

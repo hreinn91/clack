@@ -11,6 +11,9 @@
   import ChildReports from './ChildReports.svelte';
   import PictureViewer from './PictureViewer.svelte';
   import { isArtifactTool } from '../lib/artifacts.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // One thing a sender put in the conversation. Who sent it is shown by the Message around it.
   let { item }: { item: Item } = $props();
@@ -20,16 +23,16 @@
 
   /** Where an attached file is as the data page knows it: relative to the data directory. */
   function inData(path: string): string {
-    return app.uploadDataPath(path) ?? `sessions/${app.meta?.folder ?? ''}/${path}`;
+    return app.uploadDataPath(path) ?? `sessions/${chat.meta?.folder ?? ''}/${path}`;
   }
 
   /** A folder outside data/sessions is not on the data page: a file then opens on its own. */
-  const outside = $derived(isOutside(app.meta?.folder ?? ''));
+  const outside = $derived(isOutside(chat.meta?.folder ?? ''));
 
   /** What was typed, and the files attached to it. */
   const typed = $derived(item.kind === 'user' ? splitAttachments(item.text) : null);
   /** The attached pictures that show: a click opens one large, over the chat, the others a step away. */
-  const pictures = $derived((typed?.paths ?? []).filter((path) => isImagePath(path) && app.meta && !missing[path]));
+  const pictures = $derived((typed?.paths ?? []).filter((path) => isImagePath(path) && chat.meta && !missing[path]));
   /** The picture open in the viewer, by its place among them. */
   let viewing = $state<number | null>(null);
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -37,9 +40,9 @@
 </script>
 
 {#snippet file(path: string)}
-  {#if isImagePath(path) && app.meta && !missing[path]}
+  {#if isImagePath(path) && chat.meta && !missing[path]}
     <!-- A picture attached before the chat changed folder is still in the old folder: it is then shown by name. -->
-    <img src={app.attachmentImage(path)} alt={path} loading="lazy" onerror={() => (missing[path] = true)} />
+    <img src={chat.attachmentImage(path)} alt={path} loading="lazy" onerror={() => (missing[path] = true)} />
   {:else}
     <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
       <path d="M4 1.75h5l3.25 3.25v8.25c0 .55-.45 1-1 1H4c-.55 0-1-.45-1-1v-10.5c0-.55.45-1 1-1z" />
@@ -55,7 +58,7 @@
     <div class="typed">{#each splitMentions(typed.text) as part, i (i)}{#if 'mention' in part}<button
             class="mention"
             title={part.mention.endsWith('/') ? `Show the files in ${part.mention}` : `Open ${part.mention} in Files`}
-            onclick={() => chatFiles.show(part.mention)}>@{part.mention}</button>{:else}{part.text}{/if}{/each}</div>
+            onclick={() => chatFiles.show(part.mention, undefined, chat.id ?? undefined)}>@{part.mention}</button>{:else}{part.text}{/if}{/each}</div>
   {/if}
   {#if typed.paths.length}
     <ul class="files" aria-label="Attached files">
@@ -68,7 +71,7 @@
             </button>
           {:else if outside && !app.uploadDataPath(path)}
             <!-- Other files open on the data page, next to the folder they are in, or on their own. -->
-            <a href={isImagePath(path) ? app.attachmentImage(path) : undefined} target="_blank" rel="noopener" title={path}>
+            <a href={isImagePath(path) ? chat.attachmentImage(path) : undefined} target="_blank" rel="noopener" title={path}>
               {@render file(path)}
             </a>
           {:else}
@@ -83,7 +86,7 @@
   {#if viewing !== null && pictures[viewing]}
     {@const path = pictures[viewing]}
     <PictureViewer
-      src={app.attachmentImage(path)}
+      src={chat.attachmentImage(path)}
       label={fileName(path)}
       count={pictures.length}
       index={viewing}
@@ -92,7 +95,7 @@
       onclose={() => (viewing = null)}
     >
       {#snippet actions()}
-        <a href={app.attachmentImage(path)} download={fileName(path)} title={`Download ${fileName(path)}`}>Download</a>
+        <a href={chat.attachmentImage(path)} download={fileName(path)} title={`Download ${fileName(path)}`}>Download</a>
       {/snippet}
     </PictureViewer>
   {/if}

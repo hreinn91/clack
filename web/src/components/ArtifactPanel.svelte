@@ -14,9 +14,11 @@
   // replies, on the left where the sidebar is (one or the other, never both):
   // an overview of them all as cards, or one of them, with a way back.
 
-  const chatId = $derived(app.sessionId ?? '');
+  // The chat it was opened for, on whichever side that chat is.
+  const chat = $derived(app.chatFor(artifacts.panelChat) ?? app.left);
+  const chatId = $derived(chat.id ?? '');
   const list = $derived(artifacts.forChat(chatId));
-  const diagrams = $derived(diagramsIn(app.items));
+  const diagrams = $derived(diagramsIn(chat.items));
   const total = $derived(list.length + diagrams.length);
   const artifact = $derived(
     artifacts.current && artifacts.current.chatId === chatId.toLowerCase() ? artifacts.find(artifacts.current.chatId, artifacts.current.id) : undefined,

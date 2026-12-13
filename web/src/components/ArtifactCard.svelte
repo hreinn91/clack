@@ -3,6 +3,9 @@
   import { artifactOfResult, artifacts, TYPE_LABEL } from '../lib/artifacts.svelte';
   import { app } from '../lib/state.svelte';
   import ArtifactIcon from './ArtifactIcon.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // Where an agent made or changed an artifact, a card instead of the tool
   // call (whose input is the whole artifact). Clicking it opens that version
@@ -16,7 +19,7 @@
   const title = $derived(
     artifact?.title ?? (typeof input.title === 'string' ? input.title : '') ?? '',
   );
-  const pending = $derived(!item.result && app.running);
+  const pending = $derived(!item.result && chat.running);
   const note = $derived(artifact?.versions.find((v) => v.n === made?.version)?.note);
 
   function open() {

@@ -4,6 +4,9 @@
   import { tokens, providerName } from '../lib/format';
   import { placeBelow } from '../lib/popover';
   import { app } from '../lib/state.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // The Background chip beside the chat's title, and the list it opens: the
   // shell commands and agents Claude left running in this chat, each with how
@@ -18,7 +21,7 @@
   let stopping = $state<Record<string, boolean>>({});
   let error = $state('');
 
-  const tasks = $derived(app.meta?.tasks ?? []);
+  const tasks = $derived(chat.meta?.tasks ?? []);
   const running = $derived(tasks.filter((task) => task.status === 'running'));
   const finished = $derived(tasks.filter((task) => task.status !== 'running'));
   const summary = $derived(
@@ -37,7 +40,7 @@
 
   // Another chat: close, and forget Stops sent in the last one.
   $effect(() => {
-    app.sessionId;
+    chat.id;
     open = false;
     stopping = {};
     error = '';
@@ -53,7 +56,7 @@
   }
 
   async function stop(task: BackgroundTask) {
-    const id = app.sessionId;
+    const id = chat.id;
     if (!id) return;
     stopping[task.id] = true;
     error = '';
@@ -167,7 +170,7 @@
   >
     <header>
       <h2>Background</h2>
-      <p>Shell commands and agents {providerName(app.provider)} left running in this chat while it carries on.</p>
+      <p>Shell commands and agents {providerName(chat.provider)} left running in this chat while it carries on.</p>
     </header>
 
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -193,7 +196,7 @@
       </section>
     {:else}
       <p class="empty">
-        Nothing is running in the background. When {providerName(app.provider)} starts a long command or hands work to an agent in the
+        Nothing is running in the background. When {providerName(chat.provider)} starts a long command or hands work to an agent in the
         background, it shows up here while it runs.
       </p>
     {/if}
@@ -443,6 +446,11 @@
     .word {
       display: none;
     }
+  }
+
+  /* In a narrow pane, two chats side by side: the title needs the room more. */
+  :global(.pane.compact) .word {
+    display: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

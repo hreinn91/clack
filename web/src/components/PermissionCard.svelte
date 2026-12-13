@@ -3,6 +3,9 @@
   import { modelName, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import ToolInput from './ToolInput.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   let { request }: { request: PermissionRequest } = $props();
 
@@ -20,14 +23,14 @@
       : null,
   );
   const isPlan = $derived(request.toolName === 'ExitPlanMode');
-  const agent = $derived(providerName(app.provider));
+  const agent = $derived(providerName(chat.provider));
   /** An MCP server asking for details: a form rather than yes or no. */
   const form = $derived(request.form);
   let values = $state<Record<string, string>>({});
   const formComplete = $derived(form?.fields.every((field) => !field.required || (values[field.name] ?? '') !== '') ?? true);
 
   function submitForm() {
-    app.decide(request.id, 'allow', { ...values });
+    chat.decide(request.id, 'allow', { ...values });
   }
   // For file tools the description is just the path, which the preview below already shows.
   const description = $derived(
@@ -64,7 +67,7 @@
 
   function submitAnswers() {
     if (!questions) return;
-    app.decide(request.id, 'allow', Object.fromEntries(questions.map((q, i) => [q.question, answer(i)])));
+    chat.decide(request.id, 'allow', Object.fromEntries(questions.map((q, i) => [q.question, answer(i)])));
   }
 </script>
 
@@ -97,13 +100,13 @@
       </label>
       <div class="actions">
         <button class="btn" onclick={() => (telling = false)}>Back</button>
-        <button class="btn primary" disabled={!note.trim()} onclick={() => app.decide(request.id, 'deny', { note: note.trim() })}>Send to {agent}</button>
+        <button class="btn primary" disabled={!note.trim()} onclick={() => chat.decide(request.id, 'deny', { note: note.trim() })}>Send to {agent}</button>
       </div>
     {:else}
       <div class="actions">
-        <button class="btn" title="Start none of them; the agent carries on without them" onclick={() => app.decide(request.id, 'deny')}>Hold off</button>
+        <button class="btn" title="Start none of them; the agent carries on without them" onclick={() => chat.decide(request.id, 'deny')}>Hold off</button>
         <button class="btn" title="Tell the agent what to change; it comes back with a new plan for you to approve" onclick={() => (telling = true)}>Tell it more…</button>
-        <button class="btn primary" onclick={() => app.decide(request.id, 'allow')}>Start {spawn.chats.length === 1 ? 'it' : `all ${spawn.chats.length}`}</button>
+        <button class="btn primary" onclick={() => chat.decide(request.id, 'allow')}>Start {spawn.chats.length === 1 ? 'it' : `all ${spawn.chats.length}`}</button>
       </div>
     {/if}
   {:else if form}
@@ -133,7 +136,7 @@
       </label>
     {/each}
     <div class="actions">
-      <button class="btn" onclick={() => app.decide(request.id, 'deny')}>Decline</button>
+      <button class="btn" onclick={() => chat.decide(request.id, 'deny')}>Decline</button>
       <button class="btn primary" disabled={!formComplete} onclick={submitForm}>{form.fields.length ? 'Send' : 'Done'}</button>
     </div>
   {:else if questions}
@@ -165,7 +168,7 @@
       </fieldset>
     {/each}
     <div class="actions">
-      <button class="btn" onclick={() => app.decide(request.id, 'deny')}>Skip</button>
+      <button class="btn" onclick={() => chat.decide(request.id, 'deny')}>Skip</button>
       <button class="btn primary" disabled={!complete} onclick={submitAnswers}>Send answers</button>
     </div>
   {:else}
@@ -173,11 +176,11 @@
     {#if description}<p class="desc">{description}</p>{/if}
     {#if !request.planId}<ToolInput name={request.toolName} input={request.input} />{/if}
     <div class="actions">
-      <button class="btn" onclick={() => app.decide(request.id, 'deny')}>{isPlan ? 'Keep planning' : 'Deny'}</button>
+      <button class="btn" onclick={() => chat.decide(request.id, 'deny')}>{isPlan ? 'Keep planning' : 'Deny'}</button>
       {#if request.canAlways && !isPlan}
-        <button class="btn" onclick={() => app.decide(request.id, 'always')}>{request.alwaysLabel ?? 'Always allow'}</button>
+        <button class="btn" onclick={() => chat.decide(request.id, 'always')}>{request.alwaysLabel ?? 'Always allow'}</button>
       {/if}
-      <button class="btn primary" onclick={() => app.decide(request.id, 'allow')}>
+      <button class="btn primary" onclick={() => chat.decide(request.id, 'allow')}>
         {isPlan ? 'Approve plan' : 'Allow once'}
       </button>
     </div>

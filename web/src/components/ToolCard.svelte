@@ -4,17 +4,20 @@
   import { chatFiles } from '../lib/chatFiles.svelte';
   import { app } from '../lib/state.svelte';
   import ToolInput from './ToolInput.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   let { item }: { item: Extract<Item, { kind: 'tool' }> } = $props();
 
   const status = $derived(
-    item.result ? (item.result.isError ? 'error' : 'done') : app.running ? 'running' : 'stopped',
+    item.result ? (item.result.isError ? 'error' : 'done') : chat.running ? 'running' : 'stopped',
   );
 
   /** The file a call read or changed, from the chat's folder, when it is in there: it can be opened in the Files view. */
   const openable = $derived.by(() => {
-    const cwd = app.meta?.cwd;
-    if (!cwd || app.meta?.folderMissing || item.result?.isError) return undefined;
+    const cwd = chat.meta?.cwd;
+    if (!cwd || chat.meta?.folderMissing || item.result?.isError) return undefined;
     const f = (item.input && typeof item.input === 'object' ? item.input : {}) as Record<string, unknown>;
     let path = '';
     if (['Read', 'Write', 'Edit', 'MultiEdit'].includes(item.name)) path = typeof f.file_path === 'string' ? f.file_path : '';
@@ -37,7 +40,7 @@
   const summary = $derived.by(() => {
     const f = (item.input && typeof item.input === 'object' ? item.input : {}) as Record<string, unknown>;
     const str = (value: unknown) => (typeof value === 'string' ? value : '');
-    const cwd = app.meta?.cwd;
+    const cwd = chat.meta?.cwd;
     switch (item.name) {
       case 'Bash':
         return str(f.command);
@@ -82,7 +85,7 @@
   </summary>
   <div class="body">
     {#if openable}
-      <button class="open" onclick={() => chatFiles.show(openable.path, openable.at)}>
+      <button class="open" onclick={() => chatFiles.show(openable.path, openable.at, chat.id ?? undefined)}>
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 1.75h5.5l3.5 3.5v9h-9z" /><path d="M9 1.75v3.5h3.5" /></svg>
         Open in Files
       </button>

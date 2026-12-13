@@ -34,9 +34,11 @@
   let filesButton = $state<HTMLButtonElement>();
   let fileList = $state<HTMLElement>();
 
-  const folder = $derived(app.meta?.folder ?? '');
+  /** The chat whose files these are, on whichever side it is. */
+  const chat = $derived(app.chatFor(chatFiles.chat) ?? app.left);
+  const folder = $derived(chat.meta?.folder ?? '');
   const place = $derived(isOutside(folder) ? folderPlace(folder, app.home) : `data/sessions/${folder}`);
-  const branch = $derived(chatFiles.status?.branch ?? app.meta?.gitBranch);
+  const branch = $derived(chatFiles.status?.branch ?? chat.meta?.gitBranch);
 
   // Opening the view with no file chosen shows the folder's README, as a repository page does.
   $effect(() => {
@@ -169,7 +171,7 @@
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8H3m5-5L3 8l5 5" /></svg>
       Back to chat
     </button>
-    <span class="chat-title">{app.currentChat?.title ?? app.meta?.title}</span>
+    <span class="chat-title">{chat.currentChat?.title ?? chat.meta?.title}</span>
     <PaneSwitch current="files" />
     <button class="refresh" title="Read the folder again" aria-label="Read the folder again" disabled={chatFiles.loading} onclick={() => chatFiles.refresh()}>
       <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a6 6 0 1 1-1.8-4.3M16.5 3.5v3h-3" /></svg>

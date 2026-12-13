@@ -6,6 +6,9 @@
   import { app } from '../lib/state.svelte';
   import ProviderMark from './ProviderMark.svelte';
   import UsageRing from './UsageRing.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // The context chip beside a chat's folder, and the breakdown it opens: how
   // full the context window is, and what is taking up the room.
@@ -21,9 +24,9 @@
   /** The part of the window being pointed at, picked out in both the bar and the list. */
   let hovered = $state<string | null>(null);
 
-  const id = $derived(app.sessionId);
+  const id = $derived(chat.id);
   const detail = $derived(id ? details[id] : undefined);
-  const known = $derived(app.meta?.context);
+  const known = $derived(chat.meta?.context);
   // The figure the server keeps after every turn; the breakdown brings it up to date when it is measured.
   const percent = $derived(known?.percent ?? detail?.percent);
 
@@ -133,7 +136,7 @@
     style:width={`${place.width}px`}
   >
     <header>
-      <h2>Context window <span class="whose"><ProviderMark provider={app.provider} size={12} /> {providerName(app.provider)}</span></h2>
+      <h2>Context window <span class="whose"><ProviderMark provider={chat.provider} size={12} /> {providerName(chat.provider)}</span></h2>
       <button class="refresh" class:spin={loading} aria-label="Measure again" title="Measure again" disabled={loading} onclick={measure}>
         <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M16 10a6 6 0 1 1-1.8-4.3M16.5 3.5v3h-3" />
@@ -287,7 +290,7 @@
     {:else if loading}
       <p class="wait">
         <span class="spinner"></span>
-        {app.provider === 'codex' ? 'Measuring…' : 'Measuring… The first time, Claude Code has to start for this chat.'}
+        {chat.provider === 'codex' ? 'Measuring…' : 'Measuring… The first time, Claude Code has to start for this chat.'}
       </p>
     {/if}
   </div>
@@ -536,6 +539,11 @@
     .word {
       display: none;
     }
+  }
+
+  /* In a narrow pane, two chats side by side: the title needs the room more. */
+  :global(.pane.compact) .word {
+    display: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

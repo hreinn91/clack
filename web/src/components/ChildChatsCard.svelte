@@ -3,6 +3,9 @@
   import { childrenSum } from '../lib/children';
   import { app } from '../lib/state.svelte';
   import ChildList from './ChildList.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // Where a chat started sub sessions (start_chats), in its conversation: the
   // chats it started, each with how it stands now, Open and Stop. When the
@@ -11,7 +14,7 @@
 
   const marker = $derived(/\[clack-children chat=([0-9a-f-]{36}) ids=([0-9a-f,-]+)\]/i.exec(item.result?.text ?? ''));
   const ids = $derived(marker ? marker[2]!.split(',') : []);
-  const children = $derived((app.meta?.children ?? []).filter((child) => ids.includes(child.chatId)));
+  const children = $derived((chat.meta?.children ?? []).filter((child) => ids.includes(child.chatId)));
   const planned = $derived(
     Array.isArray((item.input as { chats?: unknown })?.chats) ? ((item.input as { chats: { title?: unknown }[] }).chats.map((chat) => String(chat.title ?? ''))) : [],
   );
@@ -35,7 +38,7 @@
     {/if}
   </p>
   {#if children.length}
-    <ChildList {children} parentId={app.sessionId ?? ''} />
+    <ChildList {children} parentId={chat.id ?? ''} />
   {:else if marker}
     <p class="note">They are no longer this chat's (deleted, or the chat moved on).</p>
   {:else if outcome}

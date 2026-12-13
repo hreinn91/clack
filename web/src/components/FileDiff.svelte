@@ -5,6 +5,7 @@
   import type { DiffLine, Hunk } from '../lib/diff';
   import { areaLabel } from '../lib/gitChanges';
   import { app } from '../lib/state.svelte';
+  import { chatFiles } from '../lib/chatFiles.svelte';
 
   // One changed file, as a diff: removed lines over added ones, with their
   // numbers in the old and new file, coloured as code in the theme's own code
@@ -54,7 +55,8 @@
   // Refreshes of the same file keep its scroll position. A new file starts at the top.
   let shown = '';
   $effect(() => {
-    const session = load ? 'editor' : app.sessionId;
+    // In the Files view, the chat whose files these are (either side); elsewhere the chat on the left.
+    const session = load ? 'editor' : (chatFiles.chat ?? app.sessionId);
     if (!session) return;
     const file = change;
     const fetchDiff = load ?? ((change: GitChange, whole: boolean, context: number) => app.loadGitDiff(session, change, whole, context));

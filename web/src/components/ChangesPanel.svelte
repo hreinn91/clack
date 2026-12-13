@@ -5,13 +5,24 @@
   import { placeBelow } from '../lib/popover';
   import { app } from '../lib/state.svelte';
   import ChangedFileRow from './ChangedFileRow.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
-  const status = $derived(app.changesScope === app.focus ? app.changesStatus : null);
-  const repoSummary = $derived(app.meta?.gitChanges);
+  // The summary is read again whenever git looked at the chat's folder, while it is open or the sidebar is focused on a folder.
+  const gitCheckedAt = $derived(chat.meta?.gitChanges?.checkedAt);
+  $effect(() => {
+    if (chat.changesView === 'closed' && (app.focus === null || !chat.meta?.gitChanges?.files)) return;
+    gitCheckedAt;
+    void chat.refreshChanges();
+  });
+
+  const status = $derived(chat.changesScope === app.focus ? chat.changesStatus : null);
+  const repoSummary = $derived(chat.meta?.gitChanges);
   const summary = $derived(app.focus === null || !repoSummary?.files ? repoSummary : status);
   const waiting = $derived(!!repoSummary && !summary);
   const dirty = $derived((summary?.files ?? 0) > 0);
-  const open = $derived(app.changesView === 'summary');
+  const open = $derived(chat.changesView === 'summary');
   const totals = $derived(status ?? summary);
   let chip = $state<HTMLButtonElement>();
   let card = $state<HTMLElement>();
@@ -67,31 +78,31 @@
 
   async function toggle() {
     if (open) {
-      app.closeChanges();
+      chat.closeChanges();
       return;
     }
     position();
     query = '';
-    app.changesView = 'summary';
+    chat.changesView = 'summary';
     await tick();
     card?.focus({ preventScroll: true });
   }
 
   function dismissOutside(event: Event) {
     const target = event.target as Node;
-    if (open && !card?.contains(target) && !chip?.contains(target)) app.closeChanges();
+    if (open && !card?.contains(target) && !chip?.contains(target)) chat.closeChanges();
   }
 
   async function escape(event: KeyboardEvent) {
     if (!open || event.key !== 'Escape') return;
     event.preventDefault();
-    app.closeChanges();
+    chat.closeChanges();
     await tick();
     (chip && !chip.disabled ? chip : document.querySelector<HTMLButtonElement>('.pane-bar .title'))?.focus();
   }
 
   onDestroy(() => {
-    if (app.changesView === 'summary') app.closeChanges();
+    if (chat.changesView === 'summary') chat.closeChanges();
   });
 </script>
 
@@ -116,7 +127,7 @@
       <circle cx="8" cy="8" r="2.5" />
       <path d="M1.5 8h4M10.5 8h4" />
     </svg>
-    {#if waiting}<span>Changes{app.changesLoading ? '…' : ''}</span>
+    {#if waiting}<span>Changes{chat.changesLoading ? '…' : ''}</span>
     {:else if dirty && summary}
       <span>Changes</span>
       <strong>{summary.files}</strong>
@@ -145,8 +156,8 @@
         </div>
       {/if}
     </header>
-    {#if app.changesError}
-      <div class="notice" role="alert">{app.changesError} <button class="btn" onclick={() => { card?.focus(); void app.refreshChanges(); }}>Retry</button></div>
+    {#if chat.changesError}
+      <div class="notice" role="alert">{chat.changesError} <button class="btn" onclick={() => { card?.focus(); void chat.refreshChanges(); }}>Retry</button></div>
     {:else if changes.length}
       {#if changes.length > FILTER_FROM}
         <div class="filter">
@@ -173,7 +184,7 @@
             </div>
             <ul>
               {#each group.files as file (`${file.area}:${file.path}`)}
-                <li><ChangedFileRow {file} compact onpick={(change) => app.openChanges(change)} /></li>
+                <li><ChangedFileRow {file} compact onpick={(change) => chat.openChanges(change)} /></li>
               {/each}
             </ul>
           </li>
@@ -182,16 +193,16 @@
         {/each}
       </ul>
     {:else if !status || !status.files}
-      <p class="notice" role="status">{app.changesLoading ? 'Reading changes…' : status ? (app.focus === null ? 'Working tree is clean.' : 'No changes in the focused folder.') : 'Git repository unavailable.'}</p>
+      <p class="notice" role="status">{chat.changesLoading ? 'Reading changes…' : status ? (app.focus === null ? 'Working tree is clean.' : 'No changes in the focused folder.') : 'Git repository unavailable.'}</p>
     {/if}
-    {#if !app.changesError && (app.changesLoading || status?.files)}
+    {#if !chat.changesError && (chat.changesLoading || status?.files)}
       <footer>
         {#if status && changes.length}
           <span class="range">
             {query.trim() ? `${shown} of ${changes.length}` : `${changes.length} ${changes.length === 1 ? 'file' : 'files'}`}{status.truncated ? ' (more not listed)' : ''}
           </span>
         {/if}
-        <button class="review-link" onclick={() => app.openChanges()}>
+        <button class="review-link" onclick={() => chat.openChanges()}>
           Review all changes <span aria-hidden="true">→</span>
         </button>
       </footer>

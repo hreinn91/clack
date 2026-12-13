@@ -14,6 +14,9 @@ import { artifactsBus } from './artifacts.ts';
 import { isProvider } from './agents/registry.ts';
 
 
+/** How many chats one page may have open at once; the oldest is let go past this. */
+const MAX_OPEN = 4;
+
 export function registerWs(app: FastifyInstance): void {
   const alive = new Map<WebSocket, boolean>();
   /** The device each socket was opened by, so signing a device out can close its connections. */
@@ -79,39 +82,58 @@ export function registerWs(app: FastifyInstance): void {
 
   app.get('/ws', { websocket: true }, (socket, req) => {
     owners.set(socket, req.device?.id ?? null);
-    let current: LiveSession | null = null;
+    /**
+     * The chats this page has open, oldest first: the one on screen, and the
+     * one beside it when two are shown side by side.
+     */
+    const open = new Map<string, LiveSession>();
+    /** For each chat being opened, which 'open' asked last; a 'close' meanwhile drops it. */
+    const opening = new Map<string, number>();
     let openSeq = 0;
 
     const send: Listener = (msg) => {
       if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(msg));
     };
 
-    const leave = () => {
-      current?.unsubscribe(send);
-      current = null;
+    /** Lets go of one chat, or of all of them. */
+    const leave = (sessionId?: string) => {
+      for (const [id, session] of open) {
+        if (sessionId !== undefined && id !== sessionId) continue;
+        session.unsubscribe(send);
+        open.delete(id);
+      }
+      if (sessionId !== undefined) opening.delete(sessionId);
+      else opening.clear();
     };
 
     /** The session a message targets, provided this connection has it open. */
     const target = (sessionId: string): LiveSession => {
-      if (!current || current.sessionId !== sessionId) throw new Error('That session is not open on this connection.');
-      return current;
+      const session = open.get(sessionId);
+      if (!session) throw new Error('That session is not open on this connection.');
+      return session;
     };
 
     const handle = async (msg: ClientMessage): Promise<void> => {
       switch (msg.t) {
         case 'open': {
           const seq = ++openSeq;
-          leave();
+          opening.set(msg.sessionId, seq);
           const session = await openSession(msg.sessionId);
-          if (seq !== openSeq) return; // a newer 'open' overtook this one
-          current = session;
+          // A newer 'open' for this chat overtook this one, or it was closed meanwhile.
+          if (opening.get(msg.sessionId) !== seq) return;
+          opening.delete(msg.sessionId);
+          // Opened again: one subscription, moved to the end as the most recent.
+          if (open.has(session.sessionId)) leave(session.sessionId);
+          // A page shows two chats at once; more than a few means some were never closed.
+          while (open.size >= MAX_OPEN) leave(open.keys().next().value!);
+          open.set(session.sessionId, session);
           session.subscribe(send);
           send(session.snapshot());
           break;
         }
         case 'close':
-          openSeq++;
-          leave();
+          // Without a chat named, everything this page had open (as pages did before they could show two).
+          leave(msg.sessionId);
           break;
         case 'prompt': {
           const text = typeof msg.text === 'string' ? msg.text.trim() : '';

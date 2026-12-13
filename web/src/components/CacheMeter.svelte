@@ -3,6 +3,9 @@
   import { providerName, tokens } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import ProviderMark from './ProviderMark.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // Beside the usage ring: whether the prompt cache is still warm, so the next
   // message reads the conversation cheaply, and what the cache did lately.
@@ -14,11 +17,11 @@
   let now = $state(Date.now());
 
   /** The open chat's cache, while it is on the agent the chat runs on now. */
-  const cache = $derived(app.meta?.cache && app.meta.cache.provider === app.provider ? app.meta.cache : undefined);
+  const cache = $derived(chat.meta?.cache && chat.meta.cache.provider === chat.provider ? chat.meta.cache : undefined);
 
   // Another chat has a cache of its own: the card closes.
   $effect(() => {
-    void app.sessionId;
+    void chat.id;
     open = false;
   });
 
@@ -62,7 +65,7 @@
   const lifetime = $derived(cache ? (cache.ttl >= 3_600_000 ? 'an hour' : span(cache.ttl).replace(' min', ' minutes')) : '');
   /** About how big the prompt is: what the next message reads, from the cache or anew. */
   const size = $derived(cache ? cache.last.read + cache.last.write + cache.last.uncached : 0);
-  const agent = $derived(providerName(app.provider));
+  const agent = $derived(providerName(chat.provider));
 
   const summary = $derived(
     !cache
@@ -107,7 +110,7 @@
     {#if open}
       <div class="card" role="dialog" aria-label={`${agent}'s prompt cache`}>
         <p class="who">
-          <ProviderMark provider={app.provider} size={13} />
+          <ProviderMark provider={chat.provider} size={13} />
           Prompt cache · {agent}
         </p>
         <div class="line">

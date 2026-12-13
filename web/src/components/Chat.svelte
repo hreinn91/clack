@@ -24,10 +24,23 @@
   import PermissionCard from './PermissionCard.svelte';
   import ProviderChip from './ProviderChip.svelte';
   import ProviderMark from './ProviderMark.svelte';
+  import { getChat, setChat } from '../lib/chatContext';
+  import type { ChatSession } from '../lib/chat.svelte';
 
-  let { onmenu, embedded = false, editorFile }: { onmenu?: () => void; embedded?: boolean; editorFile?: string } = $props();
+  let { onmenu, embedded = false, editorFile, session }: {
+    onmenu?: () => void;
+    embedded?: boolean;
+    editorFile?: string;
+    /** The pane's chat: the one on the left by default, or the one beside it. */
+    session?: ChatSession;
+  } = $props();
 
-  const plans = $derived(app.items.filter((item): item is PlanItem => item.kind === 'plan' && !!(item.markdown || item.steps.length)));
+  /** The chat this shows. Everything inside (header chips, the conversation, the message box) reads it too. */
+  // svelte-ignore state_referenced_locally
+  const chat = session ?? getChat();
+  setChat(chat);
+
+  const plans = $derived(chat.items.filter((item): item is PlanItem => item.kind === 'plan' && !!(item.markdown || item.steps.length)));
   const latest = $derived(plans.at(-1));
   let planOpen = $state(false);
   let planButton = $state<HTMLButtonElement>();
@@ -40,7 +53,7 @@
   }
 
   $effect(() => {
-    app.sessionId;
+    chat.id;
     planOpen = false;
   });
 
@@ -55,19 +68,21 @@
 
   // The sidebar's title is the freshest one, so the two never disagree.
   const title = $derived(
-    app.sessions.find((s) => s.sessionId === app.sessionId)?.title ?? app.meta?.title ?? 'New chat',
+    app.sessions.find((s) => s.sessionId === chat.id)?.title ?? chat.meta?.title ?? 'New chat',
   );
 
-  const folder = $derived(app.meta?.folder ?? '');
+  const folder = $derived(chat.meta?.folder ?? '');
   /** A folder outside data/sessions goes by its own name, and is written out from the home folder (~/code/site). */
   const outside = $derived(isOutside(folder));
   const folderName = $derived(outside ? (folder.split('/').pop() ?? folder) : folder);
   const folderShown = $derived(outside ? folderPlace(folder, app.home) : folder);
   /** The chat's folder was deleted: it can be read, and continued once it has a folder again. */
-  const gone = $derived(app.meta?.folderMissing ?? false);
+  const gone = $derived(chat.meta?.folderMissing ?? false);
 
   /** This chat as the sidebar lists it. */
-  const summary = $derived(app.currentChat);
+  const summary = $derived(chat.currentChat);
+  /** What went wrong in this chat; the chat on the left also says what went wrong on the page as a whole. */
+  const shownError = $derived(chat.error ?? (chat.pane === 'left' ? app.error : null));
 
   let finder = $state<ReturnType<typeof ChatFind>>();
 
@@ -76,7 +91,7 @@
       ? [
           { label: `Find in chat (${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘F' : 'Ctrl+F'})`, run: () => void finder?.show() },
           { label: 'Rename…', run: () => startRename() },
-          ...(gone || !app.items.length ? [] : [{ label: 'Fork', run: () => void app.forkChat(summary.sessionId) }]),
+          ...(gone || !chat.items.length ? [] : [{ label: 'Fork', run: () => void app.forkChat(summary.sessionId) }]),
           ...(gone ? [{ label: 'Recreate folder', run: () => void app.restoreFolder(summary.sessionId) }] : []),
           { label: 'Change folder…', run: () => (app.dialog = { kind: 'move', session: summary }) },
           ...(summary.archived
@@ -105,7 +120,7 @@
 
   // Another chat was opened: an unfinished rename belonged to the old one.
   $effect(() => {
-    app.sessionId;
+    chat.id;
     renaming = false;
   });
 
@@ -113,11 +128,11 @@
     if (!renaming) return;
     renaming = false;
     const next = draftTitle.trim();
-    if (!next || next === title || !app.sessionId) return;
+    if (!next || next === title || !chat.id) return;
     try {
-      await app.renameChat(app.sessionId, next);
+      await app.renameChat(chat.id, next);
     } catch (err) {
-      app.error = err instanceof Error ? err.message : String(err);
+      chat.error = err instanceof Error ? err.message : String(err);
     }
   }
 
@@ -147,9 +162,9 @@
     let out: Group[] = [];
     let day = '';
     // The agent before the first switch, if the chat ever switched; otherwise the one it runs on.
-    let provider: Provider = app.items.find((item) => item.kind === 'divider')?.from ?? app.provider;
+    let provider: Provider = chat.items.find((item) => item.kind === 'divider')?.from ?? chat.provider;
     let turnModel: string | undefined;
-    for (const item of app.items) {
+    for (const item of chat.items) {
       // Calls that only update the checklist are shown through it. The Steps
       // view keeps them with the turn: a step starts after one of them.
       if (isPlanCall(item) && !stepsView) continue;
@@ -211,13 +226,13 @@
   });
 
   // Streaming text, the working indicator and questions for the person all belong to Claude's current turn.
-  const live = $derived(app.running || app.drafts.length > 0 || app.pending.length > 0);
+  const live = $derived(chat.running || chat.drafts.length > 0 || chat.pending.length > 0);
   const lastIsModel = $derived.by(() => {
     const last = groups.at(-1);
-    return last?.kind === 'model' && last.provider === app.provider && last.persona?.name === app.persona?.name && last.persona?.portrait === app.persona?.portrait;
+    return last?.kind === 'model' && last.provider === chat.provider && last.persona?.name === chat.persona?.name && last.persona?.portrait === chat.persona?.portrait;
   });
 
-  const streamingText = $derived(app.drafts.filter(draft => draft.kind === 'text').map(draft => draft.text).join('\n\n'));
+  const streamingText = $derived(chat.drafts.filter(draft => draft.kind === 'text').map(draft => draft.text).join('\n\n'));
 
   function messageText(group: Group, streaming: string): string {
     const parts = group.items.flatMap(item => {
@@ -235,7 +250,7 @@
   }
 
   $effect(() => {
-    app.sessionId;
+    chat.id;
     follow = true;
   });
 
@@ -262,15 +277,15 @@
 
   // A finished reply counts as read once its chat is open and on screen: it then leaves the Active list.
   $effect(() => {
-    const id = app.sessionId;
-    if (!id || !app.visible || app.meta?.sessionId !== id) return;
-    if (app.sessions.find((chat) => chat.sessionId === id)?.activity === 'done') app.seen(id);
+    const id = chat.id;
+    if (!id || !app.visible || chat.meta?.sessionId !== id) return;
+    if (app.sessions.find((chat) => chat.sessionId === id)?.activity === 'done') chat.seen(id);
   });
 
   /** This chat's artifacts, for the button between Context and Background. */
-  const chatArtifacts = $derived(artifacts.forChat(app.sessionId));
+  const chatArtifacts = $derived(artifacts.forChat(chat.id));
   /** The diagrams and charts drawn in this chat's replies, which the same panel shows. */
-  const chatDiagrams = $derived(diagramsIn(app.items));
+  const chatDiagrams = $derived(diagramsIn(chat.items));
   const chipTitle = $derived(
     [
       chatArtifacts.length ? `${chatArtifacts.length} ${chatArtifacts.length === 1 ? 'artifact' : 'artifacts'}` : '',
@@ -307,13 +322,13 @@
     <h1><button class="title" title={`${title} · Rename chat`} onclick={startRename}>{title}</button></h1>
   {/if}
   <p class="where">
-    {#if app.meta?.parent}
-      <a class="family" href={`#/s/${app.meta.parent.chatId}`} title={`Open parent chat · ${app.meta.parent.title}`}>
+    {#if chat.meta?.parent}
+      <a class="family" href={`#/s/${chat.meta.parent.chatId}`} title={`Open parent chat · ${chat.meta.parent.title}`}>
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M4 7l4-4 4 4" /></svg>
         Parent chat
       </a>
-    {:else if app.meta?.forkOf}
-      <a class="family" href={`#/s/${app.meta.forkOf.chatId}`} title={`A fork of ${app.meta.forkOf.title}. Open that chat.`}>
+    {:else if chat.meta?.forkOf}
+      <a class="family" href={`#/s/${chat.meta.forkOf.chatId}`} title={`A fork of ${chat.meta.forkOf.title}. Open that chat.`}>
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
           <circle cx="4.5" cy="3.5" r="1.6" /><circle cx="11.5" cy="3.5" r="1.6" /><circle cx="8" cy="12.5" r="1.6" />
           <path d="M4.5 5.1v1.4c0 1.4 1 2.2 2.3 2.6L8 9.4v1.5M11.5 5.1v1.4c0 1.4-1 2.2-2.3 2.6L8 9.4" />
@@ -326,7 +341,7 @@
       <ContextPanel />
       {#if chatArtifacts.length || chatDiagrams.length}
         <button class="artifacts-chip" aria-pressed={artifacts.panelOpen} title={chipTitle}
-          onclick={() => artifacts.togglePanel(app.sessionId!, chatDiagrams.map((d) => d.key))}>
+          onclick={() => artifacts.togglePanel(chat.id!, chatDiagrams.map((d) => d.key))}>
           {#if chatArtifacts.length}
             <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
               <rect x="2.5" y="3.5" width="15" height="13" rx="2.5" />
@@ -363,11 +378,31 @@
   {/if}
   {#if !app.connected}<span class="offline">Reconnecting…</span>{/if}
   {#if summary}<ActionMenu label="More for this chat" {actions} />{/if}
+  {#if chat.pane === 'right'}
+    <button class="icon-btn pane-btn" aria-label="Swap sides" title="Swap the two chats" onclick={() => app.swapPanes()}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2.5 5.5h10.5M10.5 3l2.5 2.5L10.5 8M13.5 10.5H3M5.5 8 3 10.5 5.5 13" />
+      </svg>
+    </button>
+    <button class="icon-btn pane-btn" aria-label="Close split" title="Back to one chat (this one stays a tab)" onclick={() => app.closeSplit()}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 4l8 8M12 4l-8 8" />
+      </svg>
+    </button>
+  {:else if app.route.name === 'session' && !app.panes.right}
+    <button class="icon-btn pane-btn" aria-label="Open a chat beside this one" title="Open a chat beside this one (or ⌥-click a chat in the sidebar)" onclick={() => (app.paletteOpen = 'beside')}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+        <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" />
+        <path d="M8 2.5v11" />
+        <path d="M10 8h2.5M11.25 6.75v2.5" stroke-linecap="round" />
+      </svg>
+    </button>
+  {/if}
 </header>
 {/if}
 
 {#snippet liveOutput()}
-  {#each app.drafts as draft (draft.id)}
+  {#each chat.drafts as draft (draft.id)}
     {#if draft.kind === 'text'}
       <div class="streaming"><Markdown text={draft.text} streaming /></div>
     {:else if draft.kind === 'thinking'}
@@ -377,18 +412,18 @@
     {/if}
   {/each}
 
-  {#if app.running && !app.drafts.length && !app.pending.length}
+  {#if chat.running && !chat.drafts.length && !chat.pending.length}
     <p class="working"><span class="spinner"></span> Working…</p>
   {/if}
 
-  {#each app.pending as request (request.id)}
+  {#each chat.pending as request (request.id)}
     {#if !request.planId}<PermissionCard {request} />{/if}
   {/each}
 {/snippet}
 
 {#snippet planWithApproval(plan: PlanItem)}
   <ChatPlan {plan} />
-  {#each app.pending.filter(request => request.planId === plan.id) as request (request.id)}
+  {#each chat.pending.filter(request => request.planId === plan.id) as request (request.id)}
     <PermissionCard {request} />
   {/each}
 {/snippet}
@@ -398,13 +433,13 @@
 <ChatFind bind:this={finder} {scroller} {thread} paused={planOpen && !!latest} />
 <div class="scroll" bind:this={scroller} {onscroll}>
   <div class="thread" bind:this={thread}>
-    {#if app.opening}
+    {#if chat.opening}
       <p class="empty"><span class="spinner"></span> Loading conversation…</p>
-    {:else if app.meta && !app.items.length}
+    {:else if chat.meta && !chat.items.length}
       <div class="empty">
         <Avatar kind="folder" label={folderName} size={48} />
         <h2>{folderName}</h2>
-        <p>This is the very beginning of this chat. {providerName(app.provider)} will work in <code>{folderShown}</code>. What would you like to do?</p>
+        <p>This is the very beginning of this chat. {providerName(chat.provider)} will work in <code>{folderShown}</code>. What would you like to do?</p>
       </div>
     {/if}
 
@@ -433,7 +468,7 @@
             <!-- The task a parent chat gave this one: a click away from the chat that sent it. -->
             <a class="from-parent" href={`#/s/${item.from.chatId}`} title="Open the chat that started this one">
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 13V3.5M4 7l4-4 4 4" /></svg>
-              Parent chat{app.meta?.parent?.chatId === item.from.chatId ? ` · ${app.meta.parent.title}` : ''}
+              Parent chat{chat.meta?.parent?.chatId === item.from.chatId ? ` · ${chat.meta.parent.title}` : ''}
             </a>
             <div class="task"><Markdown text={item.text} /></div>
           </Message>
@@ -447,7 +482,7 @@
         {/if}
       {:else}
         {@const current = live && lastIsModel && index === groups.length - 1}
-        <Message kind={group.kind} name={current && !group.model ? app.modelName : group.name} ts={group.ts} provider={group.provider} persona={group.persona ?? (current ? app.persona : undefined)}
+        <Message kind={group.kind} name={current && !group.model ? chat.modelName : group.name} ts={group.ts} provider={group.provider} persona={group.persona ?? (current ? chat.persona : undefined)}
           copyText={messageText(group, current ? streamingText : '')}>
           {#if stepsView && group.kind === 'model'}
             <TurnSteps items={group.items} before={groups[index - 1]?.items.at(-1)?.id} live={current}
@@ -470,29 +505,32 @@
 
     {#if live && !lastIsModel}
       <!-- Nothing finished to take a name from yet, so this is signed with who is expected to answer. -->
-      <Message kind="model" name={app.modelName} provider={app.provider} persona={app.persona} copyText={streamingText}>
+      <Message kind="model" name={chat.modelName} provider={chat.provider} persona={chat.persona} copyText={streamingText}>
         {@render liveOutput()}
       </Message>
     {/if}
 
-    {#if app.error}
+    {#if shownError}
       <p class="error" role="alert">
-        {app.error}
-        <button class="btn ghost" onclick={() => (app.error = null)}>Dismiss</button>
+        {shownError}
+        <button class="btn ghost" onclick={() => {
+          chat.error = null;
+          if (chat.pane === 'left') app.error = null;
+        }}>Dismiss</button>
       </p>
     {/if}
   </div>
 </div>
 
-{#if app.meta?.reportsWaiting && !app.running}
+{#if chat.meta?.reportsWaiting && !chat.running}
   <!-- Reports held back near the plan's limit (or after many wake-ups today), for the person to send. -->
   <div class="held" role="status">
     <p>
-      {app.meta.reportsWaiting === 1 ? 'A sub session reported back' : `${app.meta.reportsWaiting} sub sessions reported back`}.
-      Clack held {app.meta.reportsWaiting === 1 ? 'the report' : 'their reports'} instead of starting a turn, as the plan is near its limit. Send
-      {app.meta.reportsWaiting === 1 ? 'it' : 'them'} to {providerName(app.provider)} when you are ready.
+      {chat.meta.reportsWaiting === 1 ? 'A sub session reported back' : `${chat.meta.reportsWaiting} sub sessions reported back`}.
+      Clack held {chat.meta.reportsWaiting === 1 ? 'the report' : 'their reports'} instead of starting a turn, as the plan is near its limit. Send
+      {chat.meta.reportsWaiting === 1 ? 'it' : 'them'} to {providerName(chat.provider)} when you are ready.
     </p>
-    <button class="btn primary" onclick={() => app.sessionId && void app.sendReports(app.sessionId)}>Send {app.meta.reportsWaiting === 1 ? 'report' : 'reports'}</button>
+    <button class="btn primary" onclick={() => chat.id && void app.sendReports(chat.id)}>Send {chat.meta.reportsWaiting === 1 ? 'report' : 'reports'}</button>
   </div>
 {/if}
 

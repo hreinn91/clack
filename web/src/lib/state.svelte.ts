@@ -9,7 +9,6 @@ import type {
   ContextDetail,
   GitChange,
   GitDiff,
-  GitStatus,
   BrowseListing,
   FolderInfo,
   FolderRoot,
@@ -27,18 +26,20 @@ import type {
   PermissionRequest,
   PlanUsage,
   ServerMessage,
-  SessionEvent,
   SessionMeta,
   SessionSummary,
   TerminalInfo,
   Upload,
 } from '../../../shared/protocol';
-import { changesHref, type ChangesLocation } from './gitChanges';
+import type { ChangesLocation } from './gitChanges';
 import { api, ApiError } from './api';
-import { authorName, isOutside, within, withEffort } from './format';
+import { isOutside, within } from './format';
 import { drafts } from './drafts.svelte';
 import { artifacts } from './artifacts.svelte';
 import { libraries } from './notes.svelte';
+import { ChatSession, type Pane } from './chat.svelte';
+import * as panes from './panes';
+import type { Panes } from './panes';
 
 function readChatVisits(): string[] {
   try {
@@ -49,7 +50,8 @@ function readChatVisits(): string[] {
 
 export type Route =
   | { name: 'new'; folder?: string; elsewhere?: boolean }
-  | { name: 'session'; id: string }
+  /** A chat, and the one beside it when two are shown (a chat id, or 'new' for the folder chooser). */
+  | { name: 'session'; id: string; beside?: string }
   | { name: 'debug'; tab: 'log' }
   | { name: 'data' }
   | { name: 'devices' }
@@ -77,8 +79,8 @@ function takeFileLink(): FileLink | null {
 }
 
 function parseRoute(): Route {
-  const match = location.hash.match(/^#\/s\/([0-9a-f-]{36})$/i);
-  if (match) return { name: 'session', id: match[1]! };
+  const chats = panes.parseChatAddress(location.hash);
+  if (chats) return { name: 'session', id: chats.left, ...(chats.right ? { beside: chats.right } : {}) };
   const file = location.hash.match(/^#\/s\/([0-9a-f-]{36})\/files\?(.*)$/i);
   if (file) {
     const query = new URLSearchParams(file[2]);
@@ -143,12 +145,21 @@ function safeDecode(text: string): string {
 }
 
 const MAX_LOGS = 2000;
-/** The server refuses anything larger. */
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 
 /** How narrow and wide the sidebar can be dragged, and where it starts, in pixels. */
 export const SIDEBAR = { min: 180, max: 520, initial: 260 };
 const SIDEBAR_KEY = 'clack.sidebar';
+const TABS_KEY = 'clack.tabs';
+/** Addresses the tabs wrote themselves, so Back and Forward show them as they were (see #onRouteChange). */
+const TABS_STATE = { clack: 'tabs' } as const;
+
+function savedTabs(): Panes {
+  try {
+    return panes.restore(JSON.parse(localStorage.getItem(TABS_KEY) ?? 'null'));
+  } catch {
+    return panes.EMPTY;
+  }
+}
 const VIEW_KEY = 'clack.chatView';
 const FOCUS_KEY = 'clack.focus';
 const RAIL_KEY = 'clack.railPinned';
@@ -213,22 +224,19 @@ class AppState {
   usages = $state<Partial<Record<Provider, PlanUsage>>>({});
   /** True while the figures are being asked for. */
   usageLoading = $state(false);
-  /** Whether the quick switcher (Cmd+K) is showing. */
-  paletteOpen = $state(false);
+  /**
+   * Whether the quick switcher (Cmd+K) is showing: true as usual, or to pick a
+   * chat for a new tab ('tab', the tabs' +) or for beside the one shown ('beside').
+   */
+  paletteOpen = $state<boolean | 'tab' | 'beside'>(false);
   /** A question about one chat that is waiting for an answer: its new name, its new folder, or whether to delete it. */
   dialog = $state<{ kind: 'rename' | 'move' | 'delete' | 'archive'; session: SessionSummary } | null>(null);
   /** A folder in the chat tree waiting for its deletion to be confirmed: its name, as the tree has it. */
   deletingFolder = $state<string | null>(null);
   drawerOpen = $state(false);
-  changesView = $state<'closed' | 'summary'>('closed');
-  changesStatus = $state.raw<GitStatus | null>(null);
-  changesScope = $state<string | null>(null);
-  changesLoading = $state(false);
-  changesError = $state('');
-  #changesRequest = 0;
 
-  /** A switch of the open chat to the other agent, waiting to be confirmed. */
-  switching = $state<{ provider: Provider; model: string | null; effort: EffortLevel | null } | null>(null);
+  /** A switch of a chat on screen to the other agent, waiting to be confirmed. */
+  switching = $state<{ chatId: string; provider: Provider; model: string | null; effort: EffortLevel | null } | null>(null);
   /** An added outside folder waiting for its removal from clack to be confirmed. */
   removingRoot = $state<FolderRoot | null>(null);
   /**
@@ -261,12 +269,18 @@ class AppState {
   /** A link to a file the address held: opened in the Files view once its chat is open. */
   fileLink = $state<FileLink | null>(takeFileLink());
 
-  // The open session, kept in sync by snapshots and events from the server.
-  meta = $state<SessionMeta | null>(null);
-  items = $state<Item[]>([]);
-  drafts = $state<Draft[]>([]);
-  pending = $state<PermissionRequest[]>([]);
-  opening = $state(false);
+  /**
+   * The chats on screen: the one on the left (the only one, unless two are
+   * shown side by side) and the one on the right. Each is kept in sync by the
+   * snapshots and events the server sends for it.
+   */
+  left: ChatSession = new ChatSession('left', this);
+  right: ChatSession = new ChatSession('right', this);
+  /** The chat tabs, and which are on screen (see panes.ts). Kept in this browser. */
+  panes = $state<Panes>(savedTabs());
+  /** The New chat page was opened for a new tab (from the tabs' +): the chat started there opens in one. */
+  newChatInto = $state<'tab' | null>(null);
+  /** Something that went wrong outside any one chat (loading the list, a folder that could not be made). */
   error = $state<string | null>(null);
 
   // The Data page: the data directory as a tree, the file being looked at, and the shells opened in it.
@@ -310,43 +324,57 @@ class AppState {
   setEditorChat(id: string | null) {
     if (this.route.name !== 'edit' || this.editorChatId === id) return;
     this.editorChatId = id;
-    this.#switchConversation();
+    this.left.show(id);
   }
 
+  // ---- the chat on the left, as pages outside the chats see it ---------------------
+  // (A chat's own components read the chat of their pane instead: see chatContext.)
+
   get sessionId(): string | null {
-    return this.route.name === 'session' ? this.route.id : this.route.name === 'edit' ? this.editorChatId : null;
+    return this.left.id;
+  }
+
+  get meta(): SessionMeta | null {
+    return this.left.meta;
+  }
+
+  get items(): Item[] {
+    return this.left.items;
+  }
+
+  get drafts(): Draft[] {
+    return this.left.drafts;
+  }
+
+  get pending(): PermissionRequest[] {
+    return this.left.pending;
+  }
+
+  get opening(): boolean {
+    return this.left.opening;
   }
 
   get running(): boolean {
-    return this.meta?.state === 'running';
+    return this.left.running;
   }
 
-  /**
-   * The name Claude's next reply will be shown under, such as "Fable 5.2 High".
-   * Until Claude Code reports the model it is running, the model picker's own
-   * label stands in, then whoever replied last in this chat.
-   */
-  /**
-   * The open chat as the sidebar lists it, so menus and dialogs can act on it.
-   * A brand-new chat is not listed until it has something in it; it is made up from what is known.
-   */
   get currentChat(): SessionSummary | undefined {
-    const id = this.sessionId;
+    return this.left.currentChat;
+  }
+
+  /** The chat on screen with this id, on either side. */
+  chatFor(id: string | null | undefined): ChatSession | undefined {
     if (!id) return undefined;
-    const listed = this.sessions.find((chat) => chat.sessionId === id);
-    if (listed) return listed;
-    const meta = this.meta;
-    if (!meta) return undefined;
-    return {
-      sessionId: id,
-      provider: meta.provider,
-      title: meta.title ?? 'New chat',
-      folder: meta.folder,
-      lastModified: Date.now(),
-      running: this.running,
-      archived: false,
-      missing: meta.folderMissing,
-    };
+    return this.left.id === id ? this.left : this.right.id === id ? this.right : undefined;
+  }
+
+  /** The pane clicks and shortcuts go to: the one last clicked or typed in. */
+  get paneInUse(): Pane {
+    return this.route.name === 'session' ? panes.paneInUse(this.panes) : 'left';
+  }
+
+  get chatInUse(): ChatSession {
+    return this.paneInUse === 'right' ? this.right : this.left;
   }
 
   /** Every model of every provider that can be used, Claude's first. */
@@ -354,26 +382,20 @@ class AppState {
     return this.providers.flatMap((p) => (p.available ? p.models : []));
   }
 
-  /** The provider of the open chat; Claude where there is none. */
   get provider(): Provider {
-    return this.meta?.provider ?? 'claude';
+    return this.left.provider;
   }
 
-  /** The open chat's provider's plan usage, which is what the ring by the send button shows. */
   get usage(): PlanUsage | null {
-    return this.usages[this.provider] ?? null;
+    return this.left.usage;
   }
 
   get modelName(): string {
-    const meta = this.meta;
-    if (meta?.activeModel) return authorName(meta.activeModel, meta.effort);
-    const picked = meta?.model ? this.models.find((m) => m.provider === meta.provider && m.value === meta.model)?.label : undefined;
-    if (picked) return withEffort(picked, meta?.effort);
-    return authorName(meta?.model ?? undefined, meta?.effort, this.provider);
+    return this.left.modelName;
   }
 
   get persona() {
-    return this.meta?.persona;
+    return this.left.persona;
   }
 
   /** Sets the sidebar's width, kept within its limits. Resizing a hidden sidebar brings it back. */
@@ -450,6 +472,7 @@ class AppState {
       this.route = parseRoute();
       await this.#redeem(code);
     }
+    this.#startPanes();
     await this.#checkAuth();
   }
 
@@ -561,6 +584,11 @@ class AppState {
     try {
       this.sessions = await api<SessionSummary[]>('/api/sessions');
       this.sessionsLoaded = true;
+      // Deleted chats (here or elsewhere) lose their tabs; the ones on screen close when they are deleted.
+      const known = new Set(this.sessions.map((chat) => chat.sessionId));
+      if (this.emptyChat) known.add(this.emptyChat.sessionId);
+      const pruned = panes.prune(this.panes, known);
+      if (pruned !== this.panes) this.#setPanes(pruned, 'none');
       if (this.emptyChat && this.sessions.some(chat => chat.sessionId === this.emptyChat?.sessionId)) this.emptyChat = undefined;
     } catch (err) {
       this.#fail(err);
@@ -618,40 +646,17 @@ class AppState {
     return api<Capabilities>(`/api/capabilities${query ? `?${query}` : ''}`);
   }
 
-  /** Read the open chat’s Git summary, ignoring replies from an earlier request. */
-  async refreshChanges(): Promise<void> {
-    const id = this.sessionId;
-    if (!id) return;
-    const focus = this.focus;
-    const request = ++this.#changesRequest;
-    this.changesLoading = true;
-    this.changesError = '';
-    try {
-      const { status } = await api<{ status: GitStatus | null }>(`/api/sessions/${id}/git${focus === null ? '' : '?focus=' + encodeURIComponent(focus)}`);
-      if (request === this.#changesRequest) {
-        this.changesStatus = status;
-        this.changesScope = focus;
-      }
-    } catch (err) {
-      if (request === this.#changesRequest) this.changesError = err instanceof Error ? err.message : String(err);
-    } finally {
-      if (request === this.#changesRequest) this.changesLoading = false;
-    }
+  // The left chat's git summary, for pages outside the chat (each chat's header uses its own).
+  refreshChanges(): Promise<void> {
+    return this.left.refreshChanges();
   }
 
   openChanges(file?: GitChange): void {
-    if (!this.meta) return;
-    this.search = '';
-    if (this.sidebarHidden) this.toggleSidebar(false);
-    location.hash = changesHref({ folder: this.meta.cwd, file: file?.path, area: file?.area });
+    this.left.openChanges(file);
   }
 
   closeChanges(): void {
-    this.#changesRequest++;
-    this.changesView = 'closed';
-    this.changesStatus = null;
-    this.changesError = '';
-    this.changesLoading = false;
+    this.left.closeChanges();
   }
 
   /** One changed file's diff. Throws, so the diff view can say what went wrong. */
@@ -774,11 +779,17 @@ class AppState {
         if (this.sessionId === child.sessionId) location.hash = '#/new';
       }
     }
-    // A sub session goes back to the chat that started it (its Sub sessions panel stays open); any other to a new chat.
+    // A sub session on screen gives way to the chat that started it; any other to its neighbouring tab.
     const parent = this.sessions.find((chat) => chat.sessionId === id)?.parent;
     await api(`/api/sessions/${id}${query}`, undefined, 'DELETE');
     // Leave before the list refreshes, so the page never shows a chat that is gone.
-    if (this.sessionId === id) location.hash = parent ? `#/s/${parent}` : '#/new';
+    const shown = this.route.name === 'session' && this.chatFor(id);
+    if (shown) {
+      let next = panes.closeTab(this.panes, id);
+      if (parent && shown.pane === 'left' && !next.ids.includes(parent)) next = panes.show(panes.use(next, 'left'), parent, Date.now());
+      this.#setPanes(next, 'replace');
+    } else if (this.sessionId === id) location.hash = parent ? `#/s/${parent}` : '#/new';
+    else if (this.panes.ids.includes(id)) this.#setPanes(panes.closeTab(this.panes, id), 'none');
     await this.loadSessions();
   }
 
@@ -812,11 +823,16 @@ class AppState {
     }
   }
 
-  /** Starts a chat in a folder under data/sessions, creating the folder if the name is new. */
-  async newSession(folder: string): Promise<void> {
+  /**
+   * Starts a chat in a folder under data/sessions, creating the folder if the
+   * name is new. It shows in the pane in use, or in a new tab, or beside.
+   */
+  async newSession(folder: string, into?: 'tab' | 'beside'): Promise<void> {
     try {
       const { sessionId } = await api<{ sessionId: string }>('/api/sessions', { folder });
-      location.hash = `#/s/${sessionId}`;
+      if (into === 'beside') this.openBeside(sessionId);
+      else if (into === 'tab') this.openTab(sessionId, false);
+      else location.hash = `#/s/${sessionId}`;
       void this.loadFolders();
     } catch (err) {
       this.#fail(err);
@@ -915,14 +931,13 @@ class AppState {
     }
   }
 
-  /** The open chat is on screen: its finished reply leaves the Active list. */
+  /** A chat is on screen: its finished reply leaves the Active list. */
   seen(sessionId: string): void {
-    if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify({ t: 'seen', sessionId } satisfies ClientMessage));
+    this.transmit({ t: 'seen', sessionId });
   }
 
-  /** A model and effort for the open chat; a model of the other provider moves the chat over to it. */
   configure(model: string | null, effort: EffortLevel | null, provider: Provider = this.provider): void {
-    if (this.sessionId) this.#send({ t: 'config', sessionId: this.sessionId, provider, model, effort });
+    this.left.configure(model, effort, provider);
   }
 
   uploadDataPath(path: string): string | undefined {
@@ -931,49 +946,135 @@ class AppState {
   }
 
   attachmentImage(path: string): string {
-    const dataPath = this.uploadDataPath(path);
-    return dataPath
-      ? `/api/files/image?path=${encodeURIComponent(dataPath)}`
-      : `/api/sessions/${this.sessionId}/image?path=${encodeURIComponent(path)}`;
+    return this.left.attachmentImage(path);
   }
 
-  /** Saves a file in the data directory so it can be attached to a message. */
-  async upload(file: File, id = this.sessionId): Promise<Upload | null> {
-    if (!id) return null;
-    if (file.size > MAX_UPLOAD_BYTES) {
-      this.error = `${file.name} is larger than 25 MB, which is the most that can be attached.`;
-      return null;
-    }
-    try {
-      const res = await fetch(`/api/sessions/${id}/files?name=${encodeURIComponent(file.name)}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/octet-stream' },
-        body: file,
-      });
-      if (res.status === 401) this.authed = false;
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? `${file.name} could not be attached (${res.status}).`);
-      return (await res.json()) as Upload;
-    } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
-      return null;
-    }
+  upload(file: File, id = this.sessionId): Promise<Upload | null> {
+    return (this.chatFor(id) ?? this.left).upload(file, id);
   }
 
   prompt(text: string): boolean {
-    const id = this.sessionId;
-    return id !== null && this.#send({ t: 'prompt', sessionId: id, text });
+    return this.left.prompt(text);
   }
 
   interrupt(): void {
-    if (this.sessionId) this.#send({ t: 'interrupt', sessionId: this.sessionId });
+    this.left.interrupt();
   }
 
   decide(id: string, decision: PermissionDecision, answers?: Record<string, string>): void {
-    if (this.sessionId) this.#send({ t: 'permission', sessionId: this.sessionId, id, decision, answers });
+    this.left.decide(id, decision, answers);
   }
 
   setMode(mode: PermissionMode): void {
-    if (this.sessionId) this.#send({ t: 'mode', sessionId: this.sessionId, mode });
+    this.left.setMode(mode);
+  }
+
+  // ---- what each chat on screen needs from the page (see ChatHost) ---------------------
+
+  /** Sends on the page's connection; false while it is down. */
+  transmit(message: ClientMessage): boolean {
+    if (this.#ws?.readyState !== WebSocket.OPEN) return false;
+    this.#ws.send(JSON.stringify(message));
+    return true;
+  }
+
+  unauthorized(): void {
+    this.authed = false;
+  }
+
+  /** A chat's snapshot came: it is remembered as visited, and a new one is kept listed while it is empty. */
+  opened(chat: ChatSession, items: number): void {
+    const id = chat.id;
+    if (!id) return;
+    if (this.recentChats[0] !== id) {
+      this.recentChats = [id, ...this.recentChats.filter((other) => other !== id)].slice(0, 250);
+      try {
+        localStorage.setItem('clack.chatVisits', JSON.stringify(this.recentChats));
+      } catch {
+        // Private browsing.
+      }
+    }
+    const meta = chat.meta;
+    if (!items && meta && !meta.parent && !meta.folderMissing && !this.sessions.some((listed) => listed.sessionId === id)) {
+      this.emptyChat = chat.currentChat;
+    }
+  }
+
+  // ---- chat tabs, and two chats side by side (see panes.ts) -------------------------------
+
+  /** Shows a chat in the pane in use: what a click on it, or a link to it, does. */
+  showChat(id: string): void {
+    this.#setPanes(panes.show(this.panes, id, Date.now()), 'push');
+  }
+
+  /** ⌘-click or a middle click: a new tab, in the background unless `background` is false. */
+  openTab(id: string, background = true): void {
+    // In the background from another page (Notes, say): the tab is kept, and the page stays.
+    this.#setPanes(panes.openTab(this.panes, id, background, Date.now()), !background ? 'push' : this.route.name === 'session' ? 'replace' : 'none');
+  }
+
+  /** ⌥-click: the chat on the right, beside the one on the left. 'new' shows the folder chooser there. */
+  openBeside(id: string): void {
+    this.#setPanes(panes.openBeside(this.panes, id, Date.now()), 'push');
+  }
+
+  closeTab(id: string): void {
+    this.#setPanes(panes.closeTab(this.panes, id), 'push');
+  }
+
+  /** ⌃W (Alt+W): the chat tab in use closes; the folder chooser on the right just goes. */
+  closeTabInUse(): void {
+    const id = this.panes[panes.paneInUse(this.panes)];
+    if (!id) return;
+    if (id === panes.NEW_CHAT) this.closeSplit();
+    else this.closeTab(id);
+  }
+
+  /** Back to one chat; the one on the right stays a tab. */
+  closeSplit(): void {
+    this.#setPanes(panes.closeSplit(this.panes), 'push');
+  }
+
+  swapPanes(): void {
+    this.#setPanes(panes.swap(this.panes), 'replace');
+  }
+
+  /** The pane clicked or typed in becomes the one clicks and shortcuts go to. */
+  usePane(pane: Pane): void {
+    const next = panes.use(this.panes, pane);
+    if (next !== this.panes) this.#setPanes(next, 'none');
+  }
+
+  /**
+   * New tabs, and what is on screen. `push` and `replace` write the address
+   * (marked as the tabs' own, see #onRouteChange); `none` leaves it.
+   */
+  #setPanes(next: Panes, write: 'push' | 'replace' | 'none'): void {
+    this.panes = next;
+    try {
+      localStorage.setItem(TABS_KEY, JSON.stringify(next));
+    } catch {
+      // Not remembered this time; the tabs still change.
+    }
+    if (write !== 'none') {
+      const hash = panes.address(next);
+      if (hash !== location.hash || history.state?.clack !== TABS_STATE.clack) {
+        history[write === 'push' && hash !== location.hash ? 'pushState' : 'replaceState'](TABS_STATE, '', `${location.pathname}${location.search}${hash}`);
+      }
+      this.route = parseRoute();
+    }
+    this.#syncPanes();
+  }
+
+  /** The chats on screen follow the page: the tabs' left and right on a chat's page, the Edit-mode chat in Edit mode. */
+  #syncPanes(): void {
+    if (this.route.name === 'session') {
+      this.left.show(this.panes.left);
+      this.right.show(this.panes.right && this.panes.right !== panes.NEW_CHAT ? this.panes.right : null);
+    } else {
+      this.right.show(null);
+      this.left.show(this.route.name === 'edit' ? this.editorChatId : null);
+    }
   }
 
   // ---- connection -------------------------------------------------------------
@@ -1013,7 +1114,8 @@ class AppState {
       this.connected = true;
       this.#retryMs = 500;
       // The server keeps the transcript, so (re)opening always yields a full, current snapshot.
-      if (this.sessionId) this.#send({ t: 'open', sessionId: this.sessionId });
+      this.left.reopen();
+      this.right.reopen();
       // Entries written while the connection was down are picked up by loading again.
       if (this.#watchingLogs) void this.watchLogs(true);
       void this.loadSessions();
@@ -1061,16 +1163,6 @@ class AppState {
     this.#connect();
   }
 
-  #send(message: ClientMessage): boolean {
-    if (this.#ws?.readyState !== WebSocket.OPEN) {
-      this.error = 'Not connected to the server. Reconnecting…';
-      return false;
-    }
-    this.error = null;
-    this.#ws.send(JSON.stringify(message));
-    return true;
-  }
-
   #fail(err: unknown): void {
     if (err instanceof ApiError && err.status === 401) this.authed = false;
     else this.error = err instanceof Error ? err.message : String(err);
@@ -1078,48 +1170,41 @@ class AppState {
 
   // ---- routing and incoming messages -----------------------------------------
 
+  /**
+   * The address changed. On a chat's page, an address the tabs wrote (Back,
+   * Forward) shows what it says; any other, a link to a chat (the sidebar, a
+   * card, Parent chat), shows that chat in the pane in use, as a click on it
+   * would, and the address is put right.
+   */
   #onRouteChange(): void {
-    const before = this.sessionId;
     this.route = parseRoute();
     if (this.route.name !== 'edit') this.editorChatId = null;
+    if (this.route.name !== 'new') this.newChatInto = null;
     this.fileLink = takeFileLink();
-    if (before === this.sessionId && (before || this.route.name === 'edit')) return;
-    this.#switchConversation();
+    const route = this.route;
+    if (route.name === 'session') {
+      const theirs = history.state?.clack === TABS_STATE.clack;
+      if (!theirs && !route.beside) return this.#setPanes(panes.show(this.panes, route.id, Date.now()), 'replace');
+      this.#setPanes(panes.fromAddress(this.panes, route.id, route.beside ?? null, Date.now()), theirs ? 'none' : 'replace');
+      return;
+    }
+    this.#syncPanes();
   }
 
-  #switchConversation(): void {
-    // Another chat has other changes.
-    this.closeChanges();
-    this.meta = null;
-    this.items = [];
-    this.drafts = [];
-    this.pending = [];
-    this.error = null;
-    const id = this.sessionId;
-    this.opening = id !== null;
-    if (this.#ws?.readyState !== WebSocket.OPEN) return;
-    this.#send(id ? { t: 'open', sessionId: id } : { t: 'close' });
+  /** The page opened on a chat's address: what it shows becomes the tabs' own. */
+  #startPanes(): void {
+    const route = this.route;
+    if (route.name !== 'session') return;
+    this.#setPanes(panes.fromAddress(this.panes, route.id, route.beside ?? null, Date.now()), 'replace');
   }
 
   #onMessage(msg: ServerMessage): void {
     switch (msg.t) {
       case 'snapshot':
-        if (msg.sessionId !== this.sessionId) return;
-        if (this.recentChats[0] !== msg.sessionId) {
-          this.recentChats = [msg.sessionId, ...this.recentChats.filter(id => id !== msg.sessionId)].slice(0, 250);
-          try { localStorage.setItem('clack.chatVisits', JSON.stringify(this.recentChats)); } catch { /* Private browsing. */ }
-        }
-        this.meta = msg.meta;
-        if (!msg.items.length && !msg.meta.parent && !msg.meta.folderMissing && !this.sessions.some(chat => chat.sessionId === msg.sessionId)) {
-          this.emptyChat = this.currentChat;
-        }
-        this.items = msg.items;
-        this.drafts = msg.drafts;
-        this.pending = msg.pending;
-        this.opening = false;
+        for (const chat of [this.left, this.right]) if (chat.id === msg.sessionId) chat.snapshot(msg);
         break;
       case 'event':
-        if (msg.sessionId === this.sessionId) this.#apply(msg.event);
+        for (const chat of [this.left, this.right]) if (chat.id === msg.sessionId) chat.apply(msg.event);
         break;
       case 'sessions_changed':
         clearTimeout(this.#listTimer);
@@ -1161,55 +1246,16 @@ class AppState {
         if (this.logs.length > MAX_LOGS) this.logs.splice(0, this.logs.length - MAX_LOGS);
         break;
       case 'error':
-        if (msg.sessionId && msg.sessionId !== this.sessionId) return;
+        // About one chat: said in its pane, if it is on screen.
+        if (msg.sessionId) {
+          for (const chat of [this.left, this.right]) {
+            if (chat.id !== msg.sessionId) continue;
+            chat.error = msg.message;
+            chat.opening = false;
+          }
+          return;
+        }
         this.error = msg.message;
-        this.opening = false;
-        break;
-    }
-  }
-
-  #apply(event: SessionEvent): void {
-    switch (event.t) {
-      case 'item': {
-        if (event.replaces) this.drafts = this.drafts.filter((d) => d.id !== event.replaces);
-        // An item that replaces itself is one that changed (a todo list moving on): it keeps its place.
-        const at = event.replaces === event.item.id ? this.items.findIndex((item) => item.id === event.item.id) : -1;
-        if (at === -1) this.items.push(event.item);
-        else this.items[at] = event.item;
-        break;
-      }
-      case 'draft':
-        this.drafts.push(event.draft);
-        break;
-      case 'plan_delta': {
-        const plan = this.items.find(item => item.id === event.id);
-        if (plan?.kind === 'plan') plan.markdown = (plan.markdown ?? '') + event.text;
-        break;
-      }
-      case 'draft_delta': {
-        const draft = this.drafts.find((d) => d.id === event.id);
-        if (draft) draft.text += event.text;
-        break;
-      }
-      case 'draft_end':
-        this.drafts = this.drafts.filter((d) => d.id !== event.id);
-        break;
-      case 'drafts_clear':
-        this.drafts = [];
-        break;
-      case 'tool_result': {
-        const tool = this.items.find((i) => i.kind === 'tool' && i.id === event.id);
-        if (tool?.kind === 'tool') tool.result = { text: event.text, isError: event.isError };
-        break;
-      }
-      case 'permission':
-        this.pending.push(event.request);
-        break;
-      case 'permission_done':
-        this.pending = this.pending.filter((p) => p.id !== event.id);
-        break;
-      case 'meta':
-        this.meta = event.meta;
         break;
     }
   }

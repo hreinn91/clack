@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import Chat from './components/Chat.svelte';
+  import ChatPanes from './components/ChatPanes.svelte';
   import FilesPane from './components/FilesPane.svelte';
   import { chatFiles } from './lib/chatFiles.svelte';
   import ChatDialogs from './components/ChatDialogs.svelte';
@@ -49,32 +49,26 @@
    */
   const panelShown = $derived(artifacts.panelOpen && !!app.sessionId);
 
-  const gitCheckedAt = $derived(app.meta?.gitChanges?.checkedAt);
-  $effect(() => {
-    if (app.changesView === 'closed' && (app.focus === null || !app.meta?.gitChanges?.files)) return;
-    gitCheckedAt;
-    void app.refreshChanges();
-  });
-
   /** The chat Files view covers the chat (and the sidebar beside it). */
   const covered = $derived(chatFiles.open);
 
-  // A link to a file: the Files view opens on it once its chat has opened.
+  // A link to a file: the Files view opens on it once its chat has opened (on either side).
   $effect(() => {
     const link = app.fileLink;
-    if (!link || app.meta?.sessionId !== link.chat || app.sessionId !== link.chat) return;
+    if (!link || app.chatFor(link.chat)?.meta?.sessionId !== link.chat) return;
     app.fileLink = null;
     chatFiles.show(link.path, link.lines ? { lines: link.lines } : undefined);
   });
 
-  // The Files view belongs to one chat: going to another, or to a page, closes it.
+  // The Files view belongs to one chat: that chat leaving the screen, or going to a page, closes it.
   $effect(() => {
-    if (chatFiles.open && (app.route.name !== 'session' || app.sessionId !== chatFiles.chat)) chatFiles.close();
+    if (chatFiles.open && (app.route.name !== 'session' || !app.chatFor(chatFiles.chat))) chatFiles.close();
   });
 
   // While it is open, the list (and the open file) are read again when the agent may have changed
   // them: after git looked at the folder again, and when a turn ends.
-  const filesWatch = $derived(chatFiles.open ? `${app.meta?.gitChanges?.checkedAt ?? ''}:${app.running}` : '');
+  const filesChat = $derived(app.chatFor(chatFiles.chat));
+  const filesWatch = $derived(chatFiles.open ? `${filesChat?.meta?.gitChanges?.checkedAt ?? ''}:${filesChat?.running ?? false}` : '');
   let filesSeen = '';
   $effect(() => {
     const watch = filesWatch;
@@ -92,11 +86,11 @@
     app.toggleSidebar(false);
   }
 
-  // Another chat has artifacts and diagrams of its own: the panel closes unless it was opened for this one.
+  // Another chat has artifacts and diagrams of its own: the panel closes unless it was opened for a chat on screen.
   $effect(() => {
-    const id = app.sessionId;
+    const ids = [app.left.id, app.right.id].flatMap((id) => (id ? [id.toLowerCase()] : []));
     untrack(() => {
-      if (artifacts.panelOpen && artifacts.panelChat !== id?.toLowerCase()) artifacts.closePanel();
+      if (artifacts.panelOpen && !ids.includes(artifacts.panelChat ?? '')) artifacts.closePanel();
     });
   });
   let widthBeforeDrag = SIDEBAR.initial;
@@ -181,10 +175,17 @@
       if (app.sidebarHidden) app.toggleSidebar(false);
     } else if (event.code === 'Space' && event.shiftKey && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
       // Voice input: a tap starts recording and another stops it; held, it records until let go.
-      if (!app.voiceEnabled || !app.sessionId) return;
+      // The chat in use: the one last clicked or typed in, when two are side by side.
+      const id = app.chatInUse.id;
+      if (!app.voiceEnabled || !id) return;
       if (app.route.name === 'edit' && !(event.target instanceof Element && event.target.closest('#editor-chat'))) return;
       event.preventDefault();
-      if (!event.repeat) voice.press(app.sessionId);
+      if (!event.repeat) voice.press(id);
+    } else if (key === 'w' && !event.shiftKey && (mac ? event.ctrlKey && !event.metaKey && !event.altKey : event.altKey && !event.ctrlKey && !event.metaKey)) {
+      // Closes the chat tab in use. ⌘W (Ctrl+W) closes the browser's own tab, and a page cannot have it: so ⌃W, or Alt+W away from a Mac.
+      if (app.route.name !== 'session' || (app.panes.ids.length < 2 && !app.panes.right)) return;
+      event.preventDefault();
+      if (!event.repeat) app.closeTabInUse();
     } else if (key === 's' && !event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey) && app.route.name === 'edit') {
       // Saving happens by itself; this saves now, wherever the keyboard is in Edit mode.
       event.preventDefault();
@@ -258,7 +259,7 @@
     {/if}
     <main class:away={covered} inert={covered}>
       {#if app.route.name === 'session'}
-        <Chat onmenu={() => (app.drawerOpen = true)} />
+        <ChatPanes onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'debug'}
         <Debug onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'data'}

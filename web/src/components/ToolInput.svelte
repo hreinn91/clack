@@ -2,12 +2,15 @@
   import { relativeTo } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import Markdown from './Markdown.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   let { name, input }: { name: string; input: unknown } = $props();
 
   const fields = $derived((input && typeof input === 'object' ? input : {}) as Record<string, unknown>);
   const str = (value: unknown) => (typeof value === 'string' ? value : '');
-  const path = $derived(relativeTo(str(fields.file_path), app.meta?.cwd));
+  const path = $derived(relativeTo(str(fields.file_path), chat.meta?.cwd));
   type Change = { path: string; kind: 'add' | 'delete' | 'update'; movePath?: string; diff: string };
 </script>
 
@@ -25,7 +28,7 @@
   {#each fields.changes as Change[] as change (change.path)}
     <p class="path">
       <span class="kind {change.kind}">{change.kind === 'add' ? 'New' : change.kind === 'delete' ? 'Deleted' : 'Changed'}</span>
-      {relativeTo(change.path, app.meta?.cwd)}{#if change.movePath} → {relativeTo(change.movePath, app.meta?.cwd)}{/if}
+      {relativeTo(change.path, chat.meta?.cwd)}{#if change.movePath} → {relativeTo(change.movePath, chat.meta?.cwd)}{/if}
     </p>
     {#if change.diff}
       <pre class="code diff">{#each change.diff.split('\n') as line, i (i)}<span class:add={line.startsWith('+') && !line.startsWith('+++')} class:del={line.startsWith('-') && !line.startsWith('---')} class:hunk={line.startsWith('@@')}>{line}

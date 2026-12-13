@@ -25,12 +25,15 @@
 
   import { relativeChatFile } from '../lib/editorChats';
   import { workspace } from '../lib/workspace.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   let { editorFile, embedded = false }: { editorFile?: string; embedded?: boolean } = $props();
   // Undefined follows the active file until typing begins. Null omits it from this message.
   let pinnedFile = $state<string | null>();
   const contextPath = $derived(pinnedFile === undefined ? editorFile : pinnedFile ?? undefined);
-  const reference = $derived(relativeChatFile(contextPath, app.meta?.cwd));
+  const reference = $derived(relativeChatFile(contextPath, chat.meta?.cwd));
   const referenceTab = $derived(contextPath ? workspace.tab(contextPath) : undefined);
   let focusedOnOpen = false;
   $effect(() => {
@@ -95,10 +98,15 @@
   let field = $state<TextField>();
   let editorHost = $state<HTMLElement>();
   $effect(() => {
-    chatFiles.composer = field;
-    return () => { chatFiles.composer = undefined; };
+    const id = chat.id;
+    const box = field;
+    if (!id || !box) return;
+    chatFiles.composers.set(id, box);
+    return () => {
+      if (chatFiles.composers.get(id) === box) chatFiles.composers.delete(id);
+    };
   });
-  const placeholderText = $derived(app.running ? `${app.modelName} is working…` : `Message ${app.modelName}`);
+  const placeholderText = $derived(chat.running ? `${chat.modelName} is working…` : `Message ${chat.modelName}`);
 
   function savedMarkdown(): boolean {
     try {
@@ -122,13 +130,13 @@
   const markdownKey = (event: KeyboardEvent) =>
     (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'e';
   // A chat whose folder was deleted cannot go on until it has one again; the chat says how.
-  const ready = $derived(app.connected && app.meta !== null && !app.meta.folderMissing);
+  const ready = $derived(app.connected && chat.meta !== null && !chat.meta.folderMissing);
 
   /** The models of the chat's provider. */
-  const models = $derived(app.models.filter((m) => m.provider === app.provider));
+  const models = $derived(app.models.filter((m) => m.provider === chat.provider));
   /** No model chosen means the agent's default: Claude's list has a row for that, Codex's names its default model. */
   const modelValue = $derived(
-    app.meta?.model ?? (app.provider === 'claude' ? DEFAULT_MODEL : (models.find((m) => m.isDefault)?.value ?? models[0]?.value ?? '')),
+    chat.meta?.model ?? (chat.provider === 'claude' ? DEFAULT_MODEL : (models.find((m) => m.isDefault)?.value ?? models[0]?.value ?? '')),
   );
   const chosenModel = $derived(models.find((m) => m.value === modelValue));
   /** Effort levels the chosen model accepts; empty when it has none to choose from. */
@@ -138,7 +146,7 @@
       value: '',
       label: 'Default effort',
       description:
-        app.provider === 'codex'
+        chat.provider === 'codex'
           ? `What Codex uses for this model${chosenModel?.defaultEffort ? ` (${EFFORT_LABELS[chosenModel.defaultEffort]?.toLowerCase() ?? chosenModel.defaultEffort})` : ''}.`
           : 'Whatever Claude Code picks for this model.',
     },
@@ -159,29 +167,29 @@
     }),
   );
   /** The chat's agent is set up on the server but not signed in (or not there at all): said above the message box. */
-  const unavailable = $derived(app.providers.find((p) => p.provider === app.provider && !p.available));
+  const unavailable = $derived(app.providers.find((p) => p.provider === chat.provider && !p.available));
   // Switching mid-turn would change the model under a reply that is still being written.
-  const canConfigure = $derived(ready && !app.running);
+  const canConfigure = $derived(ready && !chat.running);
 
   function pickModel(choice: string) {
     const cut = choice.indexOf(':');
     const provider = choice.slice(0, cut) as Provider;
     const value = choice.slice(cut + 1);
     const next = app.models.find((m) => m.provider === provider && m.value === value);
-    const effort = app.meta?.effort ?? null;
+    const effort = chat.meta?.effort ?? null;
     // Keep the effort only if the new model has that level.
     const keep = effort && next?.efforts.includes(effort) ? effort : null;
     const model = provider === 'claude' && value === DEFAULT_MODEL ? null : value;
-    if (provider !== app.provider && app.items.length) {
+    if (provider !== chat.provider && chat.items.length) {
       // The chat has started on the other agent: switching it over is asked first.
-      app.switching = { provider, model, effort: keep };
+      if (chat.id) app.switching = { chatId: chat.id, provider, model, effort: keep };
       return;
     }
-    app.configure(model, keep, provider);
+    chat.configure(model, keep, provider);
   }
 
   function pickEffort(value: string) {
-    app.configure(app.meta?.model ?? null, value ? (value as EffortLevel) : null);
+    chat.configure(chat.meta?.model ?? null, value ? (value as EffortLevel) : null);
   }
 
   /** Files saved in the chat's folder, waiting to go out with the next message. */
@@ -193,7 +201,7 @@
 
   let pickingFor = $state<string | null>(null);
   function insertPrompt(body: string): string | undefined {
-    if (!field || !ready || !pickingFor || pickingFor !== app.sessionId) return 'Reopen this chat to insert the prompt.';
+    if (!field || !ready || !pickingFor || pickingFor !== chat.id) return 'Reopen this chat to insert the prompt.';
     const { start, end } = field.selection();
     const before = text.slice(0, start);
     const after = text.slice(end);
@@ -241,29 +249,29 @@
     field?.focus();
   }
 
-  const canSend = $derived(ready && !app.running && uploading === 0 && (text.trim() !== '' || attached.length > 0));
+  const canSend = $derived(ready && !chat.running && uploading === 0 && (text.trim() !== '' || attached.length > 0));
 
 
   let mounted = true;
   onDestroy(() => { mounted = false; });
 
   async function attach(files: Iterable<File>) {
-    const id = app.sessionId;
+    const id = chat.id;
     if (!id) return;
     if (pinnedFile === undefined) pinnedFile = reference ? contextPath : null;
     const uploadContext = reference ? contextPath : undefined;
     for (const file of files) {
       uploading++;
-      const saved = await app.upload(file, id);
+      const saved = await chat.upload(file, id);
       uploading--;
       if (!saved) continue;
-      if (mounted && app.sessionId === id) attached.push(saved);
+      if (mounted && chat.id === id) attached.push(saved);
       else {
         const draft = drafts.get(id);
         drafts.set(id, draft?.text ?? '', [...(draft?.attached ?? []), saved], draft?.pastes, draft?.editorFile ?? uploadContext);
       }
     }
-    if (mounted && app.sessionId === id) field?.focus();
+    if (mounted && chat.id === id) field?.focus();
   }
 
   function onpaste(event: ClipboardEvent) {
@@ -289,10 +297,10 @@
       attached.map((file) => file.path),
     );
     if (message.length > MAX_MESSAGE_CHARS) {
-      app.error = 'This message is too long. Shorten it before sending.';
+      chat.error = 'This message is too long. Shorten it before sending.';
       return;
     }
-    if (app.prompt(message)) {
+    if (chat.prompt(message)) {
       pinnedFile = undefined;
       text = '';
       attached = [];
@@ -304,7 +312,7 @@
   /** What was sent earlier in this chat, oldest first, without attachment lists or repeats in a row. */
   const sent = $derived.by(() => {
     const list: string[] = [];
-    for (const item of app.items) {
+    for (const item of chat.items) {
       if (item.kind !== 'user') continue;
       const said = splitAttachments(item.text).text.trim();
       if (said && said !== list.at(-1)) list.push(said);
@@ -325,7 +333,7 @@
    * starts over with each chat.
    */
   $effect(() => {
-    const id = app.sessionId;
+    const id = chat.id;
     void drafts.loaded;
     untrack(() => {
       // The drafts arrived after the chat opened: shown, unless typing has already begun.
@@ -365,7 +373,7 @@
   // The same chat's draft changed in another browser or on another device (or was sent from there): shown here too,
   // unless someone is typing in this box right now, whose text then wins.
   $effect(() => {
-    const id = app.sessionId;
+    const id = chat.id;
     const draft = id ? drafts.all[id] : undefined;
     untrack(() => {
       if (id !== shownFor || Date.now() - typedAt < 1500) return;
@@ -586,8 +594,8 @@
       <ul class="attached" aria-label="Attached files">
         {#each attached as file, index (file.path)}
           <li>
-            {#if isImagePath(file.path) && app.meta}
-              <img src={app.attachmentImage(file.path)} alt="" />
+            {#if isImagePath(file.path) && chat.meta}
+              <img src={chat.attachmentImage(file.path)} alt="" />
             {:else}
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
                 <path d="M4 1.75h5l3.25 3.25v8.25c0 .55-.45 1-1 1H4c-.55 0-1-.45-1-1v-10.5c0-.55.45-1 1-1z" />
@@ -620,13 +628,13 @@
     {/if}
     {#if unavailable}
       <p class="unavailable" role="status">
-        <CodeText text={unavailable.reason ?? `${providerName(app.provider)} cannot be used on this server.`} />
+        <CodeText text={unavailable.reason ?? `${providerName(chat.provider)} cannot be used on this server.`} />
         <a href="#/help">How to sign in</a>{app.providers.some((p) => p.available) ? ', or pick the other agent in the model menu.' : '.'}
       </p>
     {/if}
-    <MentionMenu bind:this={mentions} {field} chatId={app.sessionId} />
+    <MentionMenu bind:this={mentions} {field} chatId={chat.id} />
     <div class="field">
-      {#key app.sessionId}
+      {#key chat.id}
         <MarkdownField
           bind:host={editorHost}
           bind:field
@@ -650,7 +658,7 @@
       <div class="pickers">
         <ActionMenu label="Add to message" disabled={!ready} actions={[
           { label: 'Attach files', run: () => picker?.click() },
-          { label: 'Insert a prompt', run: () => (pickingFor = app.sessionId) },
+          { label: 'Insert a prompt', run: () => (pickingFor = chat.id) },
         ]}>
           {#snippet icon()}
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
@@ -670,21 +678,21 @@
             input.value = '';
           }}
         />
-        {#if app.voiceEnabled}<VoiceButton chatId={app.sessionId} disabled={!ready} />{/if}
+        {#if app.voiceEnabled}<VoiceButton chatId={chat.id} disabled={!ready} />{/if}
         <span class="sep" aria-hidden="true"></span>
         <Picker
           label="Permission mode"
-          value={app.meta?.mode ?? 'auto'}
-          options={MODES[app.provider]}
+          value={chat.meta?.mode ?? 'auto'}
+          options={MODES[chat.provider]}
           disabled={!ready}
-          onpick={(value) => app.setMode(value as PermissionMode)}
+          onpick={(value) => chat.setMode(value as PermissionMode)}
         />
         {#if modelOptions.length}
-          <Picker label="Model" value={key(app.provider, modelValue)} options={modelOptions} disabled={!canConfigure} onpick={pickModel}>
+          <Picker label="Model" value={key(chat.provider, modelValue)} options={modelOptions} disabled={!canConfigure} onpick={pickModel}>
             {#snippet groupLead(group)}<ProviderMark provider={group.startsWith('Codex') ? 'codex' : 'claude'} size={12} />{/snippet}
           </Picker>
           {#if efforts.length}
-            <Picker label="Effort" value={app.meta?.effort ?? ''} options={effortOptions} disabled={!canConfigure} onpick={pickEffort} />
+            <Picker label="Effort" value={chat.meta?.effort ?? ''} options={effortOptions} disabled={!canConfigure} onpick={pickEffort} />
           {/if}
         {/if}
         <ComposerOptions
@@ -700,8 +708,8 @@
         <CacheMeter />
         <UsageMeter />
         <FolderPrompt />
-      {#if app.running}
-        <button class="act stop" onclick={() => app.interrupt()}>
+      {#if chat.running}
+        <button class="act stop" onclick={() => chat.interrupt()}>
           <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="2" fill="currentColor" /></svg>
           Stop
         </button>
@@ -718,7 +726,7 @@
 </div>
 
 
-{#if pickingFor && pickingFor === app.sessionId}
+{#if pickingFor && pickingFor === chat.id}
   <PromptPicker onclose={closePromptPicker} oninsert={insertPrompt} />
 {/if}
 

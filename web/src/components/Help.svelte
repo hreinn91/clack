@@ -51,6 +51,11 @@
   const SHORTCUTS: { keys: string[]; what: string }[] = [
     { keys: [mod, 'K'], what: 'Quick switcher: jump to a chat, start a chat in a folder, or open a page' },
     { keys: [mod, 'F'], what: `In a chat: find text in the conversation (Enter or ${mac ? '⌘G' : 'Ctrl+G'} for the next match, ${mac ? '⇧Enter' : 'Shift+Enter'} for the one before)` },
+    { keys: [mac ? '⌥' : 'Alt', 'click'], what: 'On a chat in the sidebar or a tab: show it on the right, beside the chat you are in' },
+    { keys: [mod, 'click'], what: 'On a chat in the sidebar: open it in a tab, in the background (a middle click does the same)' },
+    { keys: [mod, 'Enter'], what: `In the quick switcher: open the chat in a new tab (${mac ? '⌥' : 'Alt+'}Enter shows it beside instead)` },
+    { keys: ['←', '→'], what: 'On the chat tabs: move along them; Enter shows one, Delete closes it' },
+    { keys: mac ? ['⌃', 'W'] : ['Alt', 'W'], what: `Close the chat tab in use (${mac ? '⌘W' : 'Ctrl+W'} stays the browser's, for closing Clack's own tab)` },
     { keys: [mod, 'P'], what: 'Open a file by its name, from any folder (Edit mode)' },
     { keys: [mod, mac ? '⌥' : 'Alt', 'Enter'], what: 'Open or hide chat beneath the current file or diff in Edit mode' },
     { keys: [mod, shift, 'F'], what: 'Search in files: look for text in every folder (Edit mode)' },
@@ -251,6 +256,12 @@
           hidden ones too, to open in tabs and edit; changes save themselves, and files an agent changes are read again.
           {mac ? '⌘P' : 'Ctrl+P'} opens a file by its name, {mac ? '⌘⇧F' : 'Ctrl+Shift+F'} looks for text in all of them.
           <strong>Chat mode</strong> brings the chats back.
+        </li>
+        <li>
+          <strong>Tabs, and two chats side by side.</strong> {mac ? '⌘' : 'Ctrl+'}-click a chat in the sidebar (or click it with the
+          middle button) to open it in a tab; {mac ? '⌥' : 'Alt+'}-click it to show it on the right, beside the one you are in. The
+          split button in a chat's header and {mac ? '⌥' : 'Alt+'}Enter in the quick switcher do that too. Clicks and shortcuts go to
+          the chat you last used; <strong>×</strong> in the right chat's header goes back to one chat, keeping the other as a tab.
         </li>
         <li>
           <strong>Attaching files.</strong> Choose <strong>+ → Attach files</strong>, drop files on the message box, or paste a picture

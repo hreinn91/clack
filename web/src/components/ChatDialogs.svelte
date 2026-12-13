@@ -132,7 +132,8 @@
   function confirmSwitch(event: SubmitEvent) {
     event.preventDefault();
     if (!switching) return;
-    app.configure(switching.model, switching.effort, switching.provider);
+    // The chat it was asked in, whichever side it is on.
+    app.chatFor(switching.chatId)?.configure(switching.model, switching.effort, switching.provider);
     app.switching = null;
   }
 
@@ -273,7 +274,7 @@
 
 {#if switching}
   {@const to = providerName(switching.provider)}
-  {@const from = providerName(app.provider)}
+  {@const from = providerName(app.chatFor(switching.chatId)?.provider ?? app.provider)}
   <Modal title={`Switch to ${to}`} onclose={closeSwitch}>
     <form onsubmit={confirmSwitch}>
       <h2>Carry on with {to}?</h2>

@@ -6,7 +6,13 @@
   import FolderFinder from './FolderFinder.svelte';
   import Picker from './Picker.svelte';
 
-  let { onmenu }: { onmenu: () => void } = $props();
+  let { onmenu, into, onclose }: {
+    onmenu?: () => void;
+    /** Shown in the right pane or a new tab: the chat started here opens there. */
+    into?: 'beside' | 'tab';
+    /** In the right pane: puts the folder chooser away again. */
+    onclose?: () => void;
+  } = $props();
 
   // A chat always works in a folder. This page is about choosing it: a new
   // one, created in the tree, or one that is already there.
@@ -56,7 +62,7 @@
 
   async function start(folder: string) {
     starting = true;
-    await app.newSession(folder);
+    await app.newSession(folder, into ?? app.newChatInto ?? undefined);
     starting = false;
   }
 
@@ -79,7 +85,7 @@
     starting = true;
     app.error = null;
     try {
-      await app.newSession(await app.addRoot(path));
+      await app.newSession(await app.addRoot(path), into ?? app.newChatInto ?? undefined);
     } catch (err) {
       app.error = err instanceof Error ? err.message : String(err);
     } finally {
@@ -125,13 +131,22 @@
 {/snippet}
 
 <header class="pane-bar">
-  <button class="icon-btn menu" aria-label="Open menu" onclick={onmenu}>
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-      <path d="M3 5.5h14M3 10h14M3 14.5h14" />
-    </svg>
-  </button>
-  <SidebarToggle />
-  <h1>New chat</h1>
+  {#if !into}
+    <button class="icon-btn menu" aria-label="Open menu" onclick={onmenu}>
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 5.5h14M3 10h14M3 14.5h14" />
+      </svg>
+    </button>
+    <SidebarToggle />
+  {/if}
+  <h1>New chat{into === 'beside' ? ' beside' : ''}</h1>
+  {#if onclose}
+    <button class="icon-btn close-pane" aria-label="Close this side" title="Close this side" onclick={onclose}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 4l8 8M12 4l-8 8" />
+      </svg>
+    </button>
+  {/if}
 </header>
 
 <div class="scroll">
@@ -537,5 +552,9 @@
     .actions .btn {
       flex: 1;
     }
+  }
+
+  .close-pane {
+    margin-left: auto;
   }
 </style>

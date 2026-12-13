@@ -4,6 +4,9 @@
   import { ago, folderPlace, fullDate, isOutside, modelName, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import Avatar from './Avatar.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const chat = getChat();
 
   // The sub sessions the open chat started, as cards, in the dropdown under its
   // Sub sessions chip (see SubSessionsChip): each with its persona and title,
@@ -13,8 +16,8 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
-  const parentId = $derived(app.sessionId ?? '');
-  const children = $derived(app.meta?.children ?? []);
+  const parentId = $derived(chat.id ?? '');
+  const children = $derived(chat.meta?.children ?? []);
   let stopping = $state<Record<string, boolean>>({});
   let stoppingAll = $state(false);
   let chosen = $state<'all' | 'working' | 'waiting' | 'finished'>('all');
@@ -110,7 +113,7 @@
   <header>
     <div class="heading">
       <h2>Sub sessions<span class="count">{children.length}</span></h2>
-      <p class="of">Started by this chat, <strong>{nameOf(parentId, app.meta?.persona)}</strong></p>
+      <p class="of">Started by this chat, <strong>{nameOf(parentId, chat.meta?.persona)}</strong></p>
     </div>
     {#if busy}
       <button class="stop-all" disabled={stoppingAll} title="Stop every sub session that is working or waiting to start" onclick={stopAll}>

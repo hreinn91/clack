@@ -37,7 +37,8 @@ class VoiceState {
   /** The chat the recording is for. */
   chatId = $state<string | null>(null);
 
-  #target: Target | undefined;
+  /** The message boxes on screen (two, when two chats are side by side); each takes words for its own chat. */
+  #targets = new Set<Target>();
   #stream: MediaStream | undefined;
   #context: AudioContext | undefined;
   #analyser: AnalyserNode | undefined;
@@ -77,11 +78,11 @@ class VoiceState {
     return this.#loading;
   }
 
-  /** The message box says where spoken words go; the returned function lets go again. */
+  /** A message box says where spoken words go; the returned function lets go again. */
   target(insert: Target): () => void {
-    this.#target = insert;
+    this.#targets.add(insert);
     return () => {
-      if (this.#target === insert) this.#target = undefined;
+      this.#targets.delete(insert);
     };
   }
 
@@ -227,7 +228,7 @@ class VoiceState {
 
   /** Into the message box, or into the chat's draft when another chat is open now. */
   #deliver(chatId: string, text: string): void {
-    if (this.#target?.(chatId, text)) return;
+    for (const insert of this.#targets) if (insert(chatId, text)) return;
     const draft = drafts.get(chatId);
     const before = draft?.text ?? '';
     const joined = before && !/\s$/.test(before) ? `${before} ${text}` : before + text;

@@ -1,13 +1,16 @@
 <script lang="ts">
   import { folderPlace, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
+  import { getChat } from '../lib/chatContext';
+  /** The chat of the pane this is in: the left one, or the one beside it. */
+  const session = getChat();
 
   // Where the chat works, written like a shell prompt (spaceship and its
   // kind): the folder, then "on" and the git branch when the folder is in a
   // repository. Clicking it changes the folder.
 
-  const meta = $derived(app.meta);
-  const chat = $derived(app.currentChat);
+  const meta = $derived(session.meta);
+  const chat = $derived(session.currentChat);
   const folder = $derived(meta?.folder ?? '');
   /** Deep paths keep their last two parts, as prompts usually do. */
   const shown = $derived.by(() => {
@@ -20,8 +23,8 @@
   const gone = $derived(meta?.folderMissing ?? false);
 
   const title = $derived(
-    app.running
-      ? `Works in ${folderPlace(folder, app.home)}. The folder can be changed once ${providerName(app.provider)} has finished.`
+    session.running
+      ? `Works in ${folderPlace(folder, app.home)}. The folder can be changed once ${providerName(session.provider)} has finished.`
       : `Works in ${folderPlace(folder, app.home)}${branch ? `, on git branch ${branch}${dirty ? ', with uncommitted changes' : ''}` : ''}${gone ? ' (deleted)' : ''}. Click to change the folder.`,
   );
 </script>
@@ -32,7 +35,7 @@
     class:gone
     aria-label={title}
     {title}
-    disabled={app.running}
+    disabled={session.running}
     onclick={() => (app.dialog = { kind: 'move', session: chat })}
   >
     <span class="dir">{shown}</span>

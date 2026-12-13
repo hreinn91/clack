@@ -5,8 +5,29 @@
   import Modal from './Modal.svelte';
 
   // The quick switcher: type a few letters, press Enter, and be in another
-  // chat, a new chat, a note, or another page.
-  type Entry = { id: string; kind: 'chat' | 'new' | 'page' | 'note'; label: string; hint?: string; run: () => void };
+  // chat, a new chat, a note, or another page. The open tabs come first.
+  // ⌥Enter opens a chat beside the one shown, ⌘Enter (Ctrl+Enter) in a new
+  // tab. Opened from the split button or the tabs' +, Enter does that, and
+  // only chats (and new ones) are offered.
+
+  /** Where a chat goes: the pane in use (as a click would), a new tab, or beside. */
+  type Into = 'go' | 'tab' | 'beside';
+  type Entry = { id: string; kind: 'chat' | 'new' | 'page' | 'note'; label: string; hint?: string; run: (into: Into) => void };
+
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const mode: Into = app.paletteOpen === 'tab' || app.paletteOpen === 'beside' ? app.paletteOpen : 'go';
+  const forChats = mode !== 'go';
+  const title = mode === 'beside' ? 'Open a chat beside this one' : mode === 'tab' ? 'Open a chat in a new tab' : 'Go to a chat';
+
+  function openChat(id: string, into: Into) {
+    if (into === 'beside') app.openBeside(id);
+    else if (into === 'tab') app.openTab(id, false);
+    else go(`#/s/${id}`);
+  }
+
+  function startChat(folder: string, into: Into) {
+    void app.newSession(folder, into === 'go' ? undefined : into);
+  }
 
   $effect(() => {
     for (const library of Object.values(libraries)) if (!library.loaded) void library.load();
@@ -39,21 +60,46 @@
     const matches = (text: string) => words.every((word) => text.toLowerCase().includes(word));
     const out: Entry[] = [];
 
-    if (!words.length) out.push({ id: 'new', kind: 'new', label: 'New chat…', hint: 'Choose a folder', run: () => go('#/new') });
+    if (!words.length) {
+      out.push({
+        id: 'new',
+        kind: 'new',
+        label: mode === 'beside' ? 'New chat beside…' : mode === 'tab' ? 'New chat in a new tab…' : 'New chat…',
+        hint: 'Choose a folder',
+        run: (into) => {
+          if (into === 'beside') app.openBeside('new');
+          else {
+            app.newChatInto = into === 'tab' ? 'tab' : null;
+            go('#/new');
+          }
+        },
+      });
+    }
 
-    // Chats in use first, most recent at the top; archived ones only when looked for.
-    for (const session of app.sessions) {
+    // The open tabs first, then the other chats in use, most recent at the top; archived ones only when looked for.
+    const tabs = new Set(app.panes.ids);
+    const sessions = [...app.sessions].sort((a, b) => Number(tabs.has(b.sessionId)) - Number(tabs.has(a.sessionId)) || (tabs.has(a.sessionId) ? app.panes.ids.indexOf(a.sessionId) - app.panes.ids.indexOf(b.sessionId) : 0));
+    for (const session of sessions) {
       if (session.archived ? !words.length || !matches(`${session.title} ${session.folder}`) : !matches(`${session.title} ${session.folder}`)) continue;
+      const shown = session.sessionId === app.left.id || session.sessionId === app.right.id;
       out.push({
         id: session.sessionId,
         kind: 'chat',
         label: session.title,
-        hint: `${session.folder} · ${providerName(session.provider)}${session.archived ? ' · archived' : ''}`,
-        run: () => go(`#/s/${session.sessionId}`),
+        hint: `${tabs.has(session.sessionId) ? (shown ? 'On screen · ' : 'Open tab · ') : ''}${session.folder} · ${providerName(session.provider)}${session.archived ? ' · archived' : ''}`,
+        run: (into) => openChat(session.sessionId, into),
       });
     }
 
-    if (words.length) {
+    if (forChats) {
+      // A few folders to start a new chat in, and any typed.
+      const folders = words.length ? app.pickableFolders.filter((folder) => matches(folder.name) && folder.name !== slug) : app.pickableFolders.slice(0, 4);
+      for (const folder of folders) out.push({ id: `folder:${folder.name}`, kind: 'new', label: `New chat in ${folder.name}`, hint: 'Existing folder', run: (into) => startChat(folder.name, into) });
+      if (words.length && slug) {
+        const known = app.folders.some((folder) => folder.name === slug);
+        out.push({ id: 'create', kind: 'new', label: `New chat in ${slug}`, hint: known ? 'Existing folder' : 'New folder', run: (into) => startChat(slug, into) });
+      }
+    } else if (words.length) {
       for (const library of Object.values(libraries)) {
         for (const { node } of flatten(library.tree)) {
           if (!matches(node.path)) continue;
@@ -64,11 +110,11 @@
       }
       for (const folder of app.pickableFolders) {
         if (!matches(folder.name) || folder.name === slug) continue;
-        out.push({ id: `folder:${folder.name}`, kind: 'new', label: `New chat in ${folder.name}`, hint: 'Existing folder', run: () => void app.newSession(folder.name) });
+        out.push({ id: `folder:${folder.name}`, kind: 'new', label: `New chat in ${folder.name}`, hint: 'Existing folder', run: (into) => startChat(folder.name, into) });
       }
       if (slug) {
         const known = app.folders.some((folder) => folder.name === slug);
-        out.push({ id: 'create', kind: 'new', label: `New chat in ${slug}`, hint: known ? 'Existing folder' : 'New folder', run: () => void app.newSession(slug) });
+        out.push({ id: 'create', kind: 'new', label: `New chat in ${slug}`, hint: known ? 'Existing folder' : 'New folder', run: (into) => startChat(slug, into) });
       }
       const title = query.trim();
       if (title && !title.includes('/')) out.push({ id: 'note-create', kind: 'new', label: `New note “${title}”`, hint: 'Note', run: () => void notes.create('', title) });
@@ -95,10 +141,18 @@
     app.paletteOpen = false;
   }
 
-  function choose(entry: Entry | undefined) {
+  /** ⌥ opens it beside, ⌘ (Ctrl) in a new tab; plain, as the palette was opened for. */
+  function intoFor(event: KeyboardEvent | MouseEvent): Into {
+    if (event.altKey) return 'beside';
+    if (mac ? event.metaKey : event.ctrlKey) return 'tab';
+    return mode;
+  }
+
+  function choose(entry: Entry | undefined, into: Into = mode) {
     if (!entry) return;
     close();
-    entry.run();
+    // Pages and notes open as usual, whatever was held.
+    entry.run(entry.kind === 'chat' || entry.kind === 'new' ? into : 'go');
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -107,12 +161,12 @@
       if (entries.length) at = (at + (event.key === 'ArrowDown' ? 1 : -1) + entries.length) % entries.length;
     } else if (event.key === 'Enter' && !event.isComposing) {
       event.preventDefault();
-      choose(entries[at]);
+      choose(entries[at], intoFor(event));
     }
   }
 </script>
 
-<Modal title="Go to a chat" onclose={close} top width={620}>
+<Modal {title} onclose={close} top width={620}>
   <label class="field">
     <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
       <circle cx="9" cy="9" r="5.5" />
@@ -120,8 +174,8 @@
     </svg>
     <input
       type="text"
-      placeholder="Go to a chat, or name a folder to start one in"
-      aria-label="Go to a chat, or name a folder to start one in"
+      placeholder={forChats ? `${title}, or name a folder to start one in` : 'Go to a chat, or name a folder to start one in'}
+      aria-label={forChats ? `${title}, or name a folder to start one in` : 'Go to a chat, or name a folder to start one in'}
       role="combobox"
       aria-expanded="true"
       aria-controls="palette-list"
@@ -137,7 +191,7 @@
   <ul id="palette-list" role="listbox" bind:this={list}>
     {#each entries as entry, index (entry.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <li id={`palette-${index}`} role="option" aria-selected={index === at} onpointermove={() => (at = index)} onclick={() => choose(entry)}>
+      <li id={`palette-${index}`} role="option" aria-selected={index === at} onpointermove={() => (at = index)} onclick={(event) => choose(entry, intoFor(event))}>
         <span class="icon" aria-hidden="true">
           {#if entry.kind === 'chat'}
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" /></svg>
@@ -157,7 +211,12 @@
     {/each}
   </ul>
 
-  <p class="keys"><kbd>↑</kbd><kbd>↓</kbd> to move <kbd>↵</kbd> to open <kbd>esc</kbd> to close</p>
+  <p class="keys">
+    <kbd>↑</kbd><kbd>↓</kbd> to move <kbd>↵</kbd> to open
+    {#if mode !== 'beside'}<kbd>{mac ? '⌥' : 'Alt'}↵</kbd> beside{/if}
+    {#if mode !== 'tab'}<kbd>{mac ? '⌘' : 'Ctrl'}↵</kbd> in a new tab{/if}
+    <kbd>esc</kbd> to close
+  </p>
 </Modal>
 
 <style>
