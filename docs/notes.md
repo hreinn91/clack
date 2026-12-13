@@ -46,7 +46,8 @@ symlinks are left out.
 
 ## Prompt library
 
-Open **Notes** in the rail, then **Prompt library** in the sidebar. Use the **+** beside
+Open **Notes** in the rail: the sidebar lists the **Prompt library** below the notes,
+unfolded like them (its arrow folds it away). Use the **+** beside
 the heading to create a prompt, or the **+** on a prompt’s row to nest another one
 under it. Prompts have the same Markdown editor, autosave, move and export controls
 as notes. They’re shared across chats and devices on the same server and stored in

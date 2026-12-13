@@ -1,4 +1,5 @@
 import { marked, type Token } from 'marked';
+import { jumped } from './chatScroll';
 import type { Item } from '../../../shared/protocol';
 
 // The Mermaid diagrams and charts drawn in a chat's replies, for the
@@ -127,6 +128,8 @@ export function showInChat(diagram: ChatDiagram): boolean {
   const figure = host?.querySelectorAll('figure.diagram')[diagram.n] ?? host;
   if (!figure) return false;
   for (let details = figure.closest('details'); details; details = details.parentElement?.closest('details') ?? null) details.open = true;
+  // Asked for: the chat stops following its end, so the diagram stays in sight.
+  jumped(figure);
   figure.scrollIntoView({ block: 'center', behavior: 'smooth' });
   figure.classList.remove('found-here');
   // Restarted, so a second click marks it again.

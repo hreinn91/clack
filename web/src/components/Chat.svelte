@@ -15,6 +15,7 @@
   import ChildReports from './ChildReports.svelte';
   import TurnSteps from './TurnSteps.svelte';
   import { isPlanCall } from '../lib/steps';
+  import { JUMP_EVENT } from '../lib/chatScroll';
   import { artifacts } from '../lib/artifacts.svelte';
   import Avatar from './Avatar.svelte';
   import Composer from './Composer.svelte';
@@ -65,6 +66,17 @@
   let follow = true;
   /** How far the view is from the end of the conversation, as of the last scroll or resize. */
   let fromEnd = 0;
+  /**
+   * Until when a scroll away from the end counts as the person's: set by their
+   * wheel, touch, keys or the scrollbar, and by code moving the view for them
+   * (a match found, a diagram; see lib/chatScroll).
+   */
+  let movedUntil = 0;
+  const moved = (ms = 1200) => {
+    movedUntil = Math.max(movedUntil, performance.now() + ms);
+  };
+  /** Keys that scroll a page, when not typing. */
+  const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
 
   // The sidebar's title is the freshest one, so the two never disagree.
   const title = $derived(
@@ -246,12 +258,47 @@
   function onscroll() {
     if (!scroller) return;
     fromEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-    follow = fromEnd < 80;
+    // Back at the end, new output is followed again. Away from it, only when the person went there: the browser
+    // moves the view by itself as a chat opens or renders, and that does not mean they left the end.
+    if (fromEnd < 80) follow = true;
+    else if (performance.now() < movedUntil) follow = false;
+  }
+
+  /** To the end of the conversation, now, and again once the browser has finished moving things itself. */
+  function toEnd() {
+    const view = scroller;
+    if (!view) return;
+    follow = true;
+    view.scrollTop = view.scrollHeight;
+    requestAnimationFrame(() => {
+      if (follow) view.scrollTop = view.scrollHeight;
+      requestAnimationFrame(() => {
+        if (follow) view.scrollTop = view.scrollHeight;
+      });
+    });
   }
 
   $effect(() => {
     chat.id;
     follow = true;
+  });
+
+  // A chat opened (from the sidebar, a tab, a link): it is shown at its newest message, once its conversation is here.
+  let shownAtEnd: string | null = null;
+  $effect(() => {
+    const id = chat.id;
+    if (!id || chat.opening || chat.meta?.sessionId !== id || shownAtEnd === id) return;
+    shownAtEnd = id;
+    void tick().then(toEnd);
+  });
+
+  // Code moving the conversation for the person (to a match, to a diagram) is them moving it.
+  $effect(() => {
+    const view = scroller;
+    if (!view) return;
+    const jump = () => moved(2000);
+    view.addEventListener(JUMP_EVENT, jump);
+    return () => view.removeEventListener(JUMP_EVENT, jump);
   });
 
   // Whenever the conversation grows or the view shrinks (the message box
@@ -295,6 +342,14 @@
       .join(' and ') + ' in this chat, beside it',
   );
 </script>
+
+<svelte:window
+  onkeydown={(event) => {
+    // Scrolling with the keys, outside a field being typed in.
+    const target = event.target as HTMLElement | null;
+    if (SCROLL_KEYS.has(event.key) && !target?.closest?.('input, textarea, select, [contenteditable]')) moved();
+  }}
+/>
 
 {#if !embedded}
 <header class="pane-bar">
@@ -431,7 +486,17 @@
 <div class="workspace">
 <div class="conversation" class:covered={planOpen && latest} inert={planOpen && !!latest}>
 <ChatFind bind:this={finder} {scroller} {thread} paused={planOpen && !!latest} />
-<div class="scroll" bind:this={scroller} {onscroll}>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div
+  class="scroll"
+  data-conversation
+  bind:this={scroller}
+  {onscroll}
+  onwheel={() => moved()}
+  ontouchstart={() => moved()}
+  ontouchmove={() => moved()}
+  onpointerdown={() => moved()}
+>
   <div class="thread" bind:this={thread}>
     {#if chat.opening}
       <p class="empty"><span class="spinner"></span> Loading conversation…</p>

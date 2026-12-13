@@ -154,6 +154,11 @@ while the others wait in the background.
 
 ## Managing chats
 
+A chat opens at its newest message, ready for the next one, and keeps new output in sight
+while you are at the end. Scroll up and it stays where you are, even while a reply is
+written; scroll back to the end and it follows again. Jumping to a match (⌘F) or a diagram
+counts as scrolling up.
+
 The sidebar shows every folder under `data/sessions` as a tree, at any depth. The tree
 starts at `data/sessions` itself, with thin lines showing what is inside what, since
 every chat works in a folder in there. Hidden folders (such as `.git`) and

@@ -1,3 +1,4 @@
+import { jumped } from './chatScroll';
 // Find in a chat: looks for text in the conversation as it is drawn, so what
 // is found is what can be read (markdown already formatted, tables, code), and
 // marks it with the CSS Custom Highlight API, which colours ranges of text
@@ -186,6 +187,8 @@ export function rectOf(match: FindMatch, root: Element): DOMRect | null {
  * much of the conversation's top is covered (by the find bar).
  */
 export function reveal(match: FindMatch, scroller: HTMLElement, top: number): void {
+  // The person asked for this match: the chat stops following its end and leaves it in sight.
+  jumped(scroller);
   const pad = 24;
   for (let element = match.range.startContainer.parentElement; element && element !== scroller; element = element.parentElement) {
     const rect = match.range.getBoundingClientRect();

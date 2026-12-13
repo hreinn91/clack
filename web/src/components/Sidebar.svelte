@@ -22,7 +22,8 @@
   const finder = $derived(app.route.name === 'edit' && !reviewing);
   let fuzzy = $state(false);
   let filterInput: HTMLInputElement;
-  let expanded = $state<Record<string, boolean>>({ notes: true, prompts: false });
+  // Both libraries start unfolded, the prompts as well as the notes; folding one keeps it folded while Clack is open.
+  let expanded = $state<Record<string, boolean>>({ notes: true, prompts: true });
   $effect(() => {
     if (activeLibrary) expanded[activeLibrary.collection] = true;
     if (onNotes) for (const library of Object.values(libraries)) if (!library.loaded) void library.load();
