@@ -54,8 +54,8 @@ COPY --from=build /app/server server
 COPY --from=build /app/web/dist web/dist
 
 # Codex, the second agent: the codex command and its app-server, at the version
-# clack's Codex support was written against (see server/src/agents/codex).
-ARG CODEX_VERSION=0.170.0
+# clack's Codex support is checked against (see server/src/agents/codex/protocol.ts).
+ARG CODEX_VERSION=0.177.4
 RUN npm install -g "@openai/codex@${CODEX_VERSION}" && npm cache clean --force
 
 # Claude Code comes with the Agent SDK. Putting it, and codex, on the PATH as

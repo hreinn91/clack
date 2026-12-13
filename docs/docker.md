@@ -51,8 +51,8 @@ After changing `.env`, run `docker compose up -d` again. After updating the code
 ## What is in the image
 
 Debian with Node, the app, Claude Code (the copy that comes with the Agent SDK, on the
-`PATH` as `claude`), Codex (`codex`, at the version Clack's Codex support was written
-for; `CODEX_VERSION` is a build argument), and a few tools a shell is expected to have: `git`, `curl`,
+`PATH` as `claude`), Codex (`codex` 0.177.4, the version Clack's Codex support is checked
+against; `CODEX_VERSION` is a build argument), and a few tools a shell is expected to have: `git`, `curl`,
 `python3`, `ripgrep`, `jq`, `nano`, `less` and an SSH client. Terminals on the
 [data page](interface.md#data-page) are shells inside the container, running `bash` as the app's
 user, so they see the container's files and tools, not the host's. To have more tools,

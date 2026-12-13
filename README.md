@@ -54,6 +54,7 @@ from your browser, phone or desktop app while the agents run on your server.
   comes with Clack (through the Agent SDK); sign it in once with `claude auth login`.
 - **Codex** needs a ChatGPT plan (Plus or higher) or an OpenAI API key, and the `codex`
   command: `brew install codex` or `npm install -g @openai/codex`, then `codex login`.
+  Clack is checked against Codex CLI 0.177.4 ([which versions](docs/agents.md#which-versions)).
 
 See [Claude and Codex](docs/agents.md) for API keys, signing in on a server without a
 browser, and how the two work together.

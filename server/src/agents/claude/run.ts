@@ -208,6 +208,10 @@ export class ClaudeRun implements AgentRun {
       mcpServers: { clack: clackTools(host) },
       allowedTools: CLACK_TOOL_NAMES.map((name) => `mcp__clack__${name}`),
       canUseTool: this.canUseTool,
+      // Where Auto mode's safety check cannot run (a gateway that drops it, say), the call comes to the person as a
+      // permission card. Without this, since SDK 0.3.337 such a call ends the reply with an error. canUseTool never
+      // allows by itself (it asks the person, or refuses a path outside the folder), as the option requires.
+      askWhenAutoModeCannotCheck: true,
       hooks: { PreToolUse: [{ hooks: [this.autoFence] }] },
       ...(host.model ? { model: host.model } : {}),
       ...(host.effort ? { effort: host.effort as Options['effort'] } : {}),
@@ -541,8 +545,11 @@ export class ClaudeRun implements AgentRun {
         input,
         title: opts.title,
         description: opts.description,
-        reason: opts.decisionReason,
-        canAlways: !!opts.suggestions?.length && !opts.suppressAlwaysAllowRule,
+        reason: opts.autoModeUnchecked
+          ? `Auto mode's safety check could not run for this, so it is asked of you.${opts.decisionReason ? ` ${opts.decisionReason}` : ''}`
+          : opts.decisionReason,
+        // An allow for an unchecked call covers that call only.
+        canAlways: !!opts.suggestions?.length && !opts.suppressAlwaysAllowRule && !opts.autoModeUnchecked,
         alwaysLabel: 'Always allow',
       };
       if (toolName === 'ExitPlanMode' && !opts.agentID && this.plans.turnId) {

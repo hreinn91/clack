@@ -1,7 +1,9 @@
 // The part of the Codex app-server protocol clack uses, written out by hand
 // from the types `codex app-server generate-ts --experimental` produces
 // (`npm run codex:types` writes them to server/codex-types to compare with).
-// Checked against Codex CLI 0.170.0. Types only.
+// Written against Codex CLI 0.170.0, checked against 0.177.4 (every method,
+// notification and server request clack uses is unchanged or only gained
+// optional fields). Types only.
 
 export type RequestId = string | number;
 

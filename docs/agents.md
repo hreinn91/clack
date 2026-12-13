@@ -35,6 +35,18 @@ On a server without a browser, use `codex login --device-auth` and complete the
 login on another device. For Claude, run `claude setup-token` on a computer with a
 browser and set `CLAUDE_CODE_OAUTH_TOKEN` on the server.
 
+### Which versions
+
+- **Claude Code** comes with Clack: the copy bundled with the Claude Agent SDK in
+  `server/package.json` (0.3.346) is used unless `CLACK_CLAUDE_PATH` names another one,
+  which should be at least as new.
+- **Codex** is the one you install. Clack talks to it through `codex app-server`, a
+  protocol that is still partly experimental, and is checked against **Codex CLI 0.177.4**
+  (written against 0.170.0); the Docker image installs that version. Newer releases
+  usually work, since Clack ignores what it does not know. After updating Codex,
+  `npm run codex:types` (in `server/`) writes the protocol's types for the installed
+  version to `server/codex-types/`, to compare with `server/src/agents/codex/protocol.ts`.
+
 ## How the two work together
 
 Clack runs each chat on one of two agents: **Claude Code** (Anthropic, through the Claude

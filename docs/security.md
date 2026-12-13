@@ -18,6 +18,10 @@ Anyone who can sign in can make Claude Code run commands on the server computer 
   server checks the file tools itself before that happens and refuses any path outside
   the chat's folder. Claude Code's own files for that folder (its memory, saved tool
   output) stay reachable, as they are in the other modes.
+- When that safety check cannot run (behind a gateway that drops it, for example), the
+  action is not run unchecked: it comes to you as a permission card that says so, and
+  allowing it covers that one action, with no "Always allow". Actions the check refuses, or
+  that time out, stay refused.
 - One exception, in every mode: the chat's own attachments (`data/uploads/<chat-id>/`)
   can be read, without asking, wherever the chat works. Only read: editing or writing
   there is refused like anywhere else outside the folder, and another chat's
