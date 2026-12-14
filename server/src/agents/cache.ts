@@ -53,7 +53,7 @@ export function codexReport(usage: unknown, at: number, model?: string): CacheRe
 /** What is known after one more request. A request on another provider starts the count over. */
 export function addReport(before: CacheInfo | undefined, provider: Provider, report: CacheReport): CacheInfo {
   const same = before?.provider === provider ? before : undefined;
-  const ttl = report.ttl ?? same?.ttl ?? (provider === 'claude' ? CLAUDE_TTL : CODEX_TTL);
+  const ttl = report.ttl ?? same?.ttl ?? (provider === 'claude' ? CLAUDE_TTL : provider === 'codex' ? CODEX_TTL : 0);
   return {
     provider,
     ...((report.model ?? same?.model) ? { model: report.model ?? same?.model } : {}),

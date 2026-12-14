@@ -218,7 +218,9 @@
           </p>
         </div>
       </div>
-      {#if detail.provider === 'codex'}
+      {#if detail.provider === 'antigravity'}
+        <p class="note">Antigravity reports the total after each turn and manages compaction automatically.</p>
+      {:else if detail.provider === 'codex'}
         <p class="note">
           Codex reports how much of the window the last reply used, not what it is made of.
           {#if detail.autoCompactAt}
@@ -237,7 +239,7 @@
         <p class="note">Automatic compacting is off: when the window is full, the conversation has to be compacted or cleared by hand.</p>
       {/if}
 
-      {@render compactSetting()}
+      {#if chat.provider !== 'antigravity'}{@render compactSetting()}{/if}
 
       <section>
         <h3>What is in it</h3>
@@ -360,10 +362,10 @@
       {#if loading}
         <p class="wait">
           <span class="spinner"></span>
-          {chat.provider === 'codex' ? 'Measuring…' : 'Measuring… The first time, Claude Code has to start for this chat.'}
+          {chat.provider !== 'claude' ? 'Measuring…' : 'Measuring… The first time, Claude Code has to start for this chat.'}
         </p>
       {/if}
-      {#if id}{@render compactSetting()}{/if}
+      {#if id && chat.provider !== 'antigravity'}{@render compactSetting()}{/if}
     {/if}
   </div>
 {/if}

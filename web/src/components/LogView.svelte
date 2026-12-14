@@ -147,6 +147,10 @@
     color: var(--provider-codex);
   }
 
+  .agent.antigravity {
+    color: var(--provider-antigravity);
+  }
+
   .tools {
     display: flex;
     flex-wrap: wrap;

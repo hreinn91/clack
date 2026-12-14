@@ -32,7 +32,7 @@ export function withBrief(task: string, from: ChatRef & { title: string }): stri
 
 /** A message without its brief block, and the chat that sent it, when it had one. */
 export function stripBrief(text: string): { text: string; from?: ChatRef } {
-  const head = new RegExp(`^${FROM_OPEN} chat="([0-9a-f-]{36})" provider="(claude|codex)"(?: model="([^"]*)")?(?: persona="([a-z ]{1,40})" portrait="([0-9]{1,3})")?>[\\s\\S]*?${FROM_CLOSE}\\s*`, 'i').exec(text);
+  const head = new RegExp(`^${FROM_OPEN} chat="([0-9a-f-]{36})" provider="(claude|codex|antigravity)"(?: model="([^"]*)")?(?: persona="([a-z ]{1,40})" portrait="([0-9]{1,3})")?>[\\s\\S]*?${FROM_CLOSE}\\s*`, 'i').exec(text);
   if (!head) return { text };
   const from: ChatRef = { chatId: head[1]!.toLowerCase(), provider: head[2] as Provider, ...(head[3] ? { model: head[3] } : {}) };
   if (head[4] && head[5]) from.persona = { name: head[4], portrait: Number(head[5]) };

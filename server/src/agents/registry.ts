@@ -1,10 +1,11 @@
 import type { Provider } from '../../../shared/protocol.ts';
 import { claude } from './claude/index.ts';
+import { antigravity } from './antigravity/index.ts';
 import { codex } from './codex/index.ts';
 import type { AgentBackend } from './types.ts';
 
 /** Every provider clack knows, in the order the UI lists them. */
-const all: AgentBackend[] = [claude, codex];
+const all: AgentBackend[] = [claude, codex, antigravity];
 
 /** The providers switched on for this server. */
 export function backends(): AgentBackend[] {
@@ -13,7 +14,7 @@ export function backends(): AgentBackend[] {
 
 export function backend(provider: Provider): AgentBackend {
   const found = all.find((b) => b.provider === provider);
-  if (!found || !found.enabled()) throw new Error(`${provider === 'codex' ? 'Codex' : 'Claude'} is not available on this server.`);
+  if (!found || !found.enabled()) throw new Error(`${found?.name ?? provider} is not available on this server.`);
   return found;
 }
 
@@ -31,6 +32,4 @@ export async function startingProvider(wanted: Provider): Promise<Provider> {
   return backends().some((b) => b.provider === wanted) ? wanted : 'claude';
 }
 
-export function isProvider(value: unknown): value is Provider {
-  return value === 'claude' || value === 'codex';
-}
+export { isProvider } from '../../../shared/providers.mts';

@@ -420,10 +420,13 @@
       { label: 'Change folder…', run: () => (app.dialog = { kind: 'move', session: chat }) },
       ...(chat.archived
         ? [{ label: 'Take out of archive', run: () => void app.archiveChat(chat.sessionId, false) }]
-        : chat.missing
+        : chat.missing || chat.imported
           ? []
           : [{ label: 'Archive', run: () => app.askArchive(chat) }]),
-      { label: 'Delete…', danger: true, run: () => (app.dialog = { kind: 'delete', session: chat }) },
+      ...(chat.imported && chat.archived ? [] : [{
+        label: chat.imported ? 'Remove from Clack…' : 'Delete…', danger: !chat.imported,
+        run: () => (app.dialog = { kind: 'delete', session: chat }),
+      }]),
     ];
   }
 </script>
@@ -959,6 +962,10 @@
 
   .agent.codex {
     color: var(--provider-codex);
+  }
+
+  .agent.antigravity {
+    color: var(--provider-antigravity);
   }
 
   section + section {

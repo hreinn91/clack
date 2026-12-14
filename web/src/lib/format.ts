@@ -1,4 +1,6 @@
-import type { EffortLevel } from '../../../shared/protocol';
+import { providerName } from '../../../shared/providers.mts';
+export { providerName, providerMaker } from '../../../shared/providers.mts';
+import type { EffortLevel, Provider } from '../../../shared/protocol';
 
 /** Shows a path relative to a base directory when it is inside it. */
 export function relativeTo(path: string, base: string | undefined): string {
@@ -37,6 +39,7 @@ const titleCase = (word: string) => (word ? word[0]!.toUpperCase() + word.slice(
  * dates, regions and other decoration are dropped.
  */
 export function modelName(id: string): string {
+  if (/^gemini-/i.test(id)) return id.split('-').map(titleCase).join(' ');
   // OpenAI's names: a family and version, then words.
   if (/^(gpt-|o\d|codex-)/i.test(id)) {
     const parts = id.toLowerCase().split('-').filter(Boolean);
@@ -58,8 +61,8 @@ export function modelName(id: string): string {
 }
 
 /** The name a reply is shown under: the model, then the effort it ran at, such as "Fable 5.2 High". */
-export function authorName(model: string | undefined, effort: EffortLevel | null | undefined, provider: 'claude' | 'codex' = 'claude'): string {
-  return withEffort(model ? modelName(model) : provider === 'codex' ? 'Codex' : 'Claude', effort);
+export function authorName(model: string | undefined, effort: EffortLevel | null | undefined, provider: Provider = 'claude'): string {
+  return withEffort(model ? modelName(model) : providerName(provider), effort);
 }
 
 export function withEffort(name: string, effort: EffortLevel | null | undefined): string {
@@ -222,14 +225,4 @@ export function within(folder: string, dir: string): boolean {
 export function folderPlace(folder: string, home = ''): string {
   if (!isOutside(folder)) return `data/sessions/${folder}`;
   return home && within(folder, home) ? `~${folder.slice(home.length)}` : folder;
-}
-
-/** The agent's name as people know it. */
-export function providerName(provider: 'claude' | 'codex' | undefined): string {
-  return provider === 'codex' ? 'Codex' : 'Claude';
-}
-
-/** Who makes the agent, for where the two are listed side by side. */
-export function providerMaker(provider: 'claude' | 'codex'): string {
-  return provider === 'codex' ? 'OpenAI' : 'Anthropic';
 }

@@ -142,6 +142,7 @@
     if (!dialog) return;
     const { kind, session } = dialog;
     if (kind === 'rename') void run(() => app.renameChat(session.sessionId, value));
+    else if (kind === 'delete' && session.imported) void run(() => app.archiveChat(session.sessionId, true));
     else if (kind === 'delete') void run(() => app.deleteChat(session.sessionId, artifactChoice === 'delete', childChoice === 'too'));
     else if (kind === 'archive') void run(() => app.archiveChat(session.sessionId, true, childChoice === 'too'));
     // Moving happens when a folder is picked in the finder.
@@ -150,7 +151,7 @@
 
 {#if dialog}
   {@const session = dialog.session}
-  <Modal title={dialog.kind === 'rename' ? 'Rename chat' : dialog.kind === 'move' ? 'Change folder' : dialog.kind === 'archive' ? 'Archive chat' : 'Delete chat'} onclose={close}>
+  <Modal title={dialog.kind === 'rename' ? 'Rename chat' : dialog.kind === 'move' ? 'Change folder' : dialog.kind === 'archive' ? 'Archive chat' : dialog.session.imported ? 'Remove from Clack' : 'Delete chat'} onclose={close}>
     <form onsubmit={submit}>
       {#if dialog.kind === 'rename'}
         <h2>Rename chat</h2>
@@ -179,6 +180,10 @@
           <label><input type="radio" bind:group={childChoice} value="too" /> Archive {chatChildren.length === 1 ? 'it' : 'them'} too</label>
           <label><input type="radio" bind:group={childChoice} value="keep" /> Leave {chatChildren.length === 1 ? 'it' : 'them'} in the list</label>
         </fieldset>
+      {:else if session.imported}
+        <h2>Remove this chat from Clack?</h2>
+        <p>“{session.title}” will move to Archived. You can restore it there at any time.</p>
+        <p class="reassurance"><strong>The original Antigravity conversation and all files stay intact.</strong></p>
       {:else}
         <h2>Delete this chat?</h2>
         <p>
@@ -209,7 +214,7 @@
         {#if dialog.kind === 'rename'}
           <button class="btn primary" disabled={busy || !value.trim() || value.trim() === session.title}>Save</button>
         {:else if dialog.kind === 'delete'}
-          <button class="btn delete" disabled={busy}>Delete</button>
+          <button class="btn" class:delete={!session.imported} disabled={busy}>{session.imported ? 'Remove from Clack' : 'Delete'}</button>
         {:else if dialog.kind === 'archive'}
           <button class="btn primary" disabled={busy}>Archive</button>
         {/if}
@@ -283,8 +288,11 @@
         ({providerMaker(switching.provider)}). {to} starts fresh: with your next message it is handed the conversation so far as text,
         with older parts shortened. What {from} changed in the folder stays on disk; what it read or ran is not in {to}'s memory.
       </p>
+      {#if switching.provider === 'antigravity'}
+        <p>Antigravity starts in <strong>{app.chatFor(switching.chatId)?.meta?.mode === 'plan' ? 'Plan only' : 'Ask before changes'}</strong>.</p>
+      {/if}
       <p>
-        Usage from then on counts against your {switching.provider === 'codex' ? 'ChatGPT' : 'Claude'} plan{tightest
+        Usage from then on counts against your {switching.provider === 'codex' ? 'ChatGPT' : to} plan{tightest
           ? ` (${tightest.label.toLowerCase()}: ${tightest.used}% used)`
           : ''}. You can switch back later; the chat keeps both parts.
       </p>

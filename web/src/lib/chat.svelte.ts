@@ -102,6 +102,10 @@ export class ChatSession {
     if (meta?.activeModel) return authorName(meta.activeModel, meta.effort);
     const picked = meta?.model ? this.#host.models.find((m) => m.provider === meta.provider && m.value === meta.model)?.label : undefined;
     if (picked) return withEffort(picked, meta?.effort);
+    if (this.provider === 'antigravity' && !meta?.model) {
+      const first = this.#host.models.find(m => m.provider === this.provider);
+      if (first) return withEffort(first.label, meta?.effort);
+    }
     return authorName(meta?.model ?? undefined, meta?.effort, this.provider);
   }
 

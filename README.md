@@ -1,6 +1,6 @@
 # Clack
 
-Clack is a self-hosted workspace for Claude Code and Codex. Work on the same project
+Clack is a self-hosted workspace for Claude Code, Codex and Google Antigravity. Work on the same project
 from your browser, phone or desktop app while the agents run on your server.
 
 ![Clack’s Synthwave workspace with project chats in the sidebar and an open conversation](docs/images/screenshot-synthwave.png)
@@ -16,7 +16,7 @@ from your browser, phone or desktop app while the agents run on your server.
 - Follow a live plan, approve the next step, or hand a saved plan to another model in a different chat. [Plans and progress](docs/chats.md#saved-plans)
 - Read each reply as a short checklist of steps with the details folded, or switch to the raw view. [Steps and Raw](docs/chats.md#steps-and-raw)
 - Write messages with Markdown formatted as you type, the signs showing only on the line you are editing; make the message box as tall as you like. [The interface](docs/interface.md)
-- Speak a message instead of typing it, with Claude or Codex: tap ⌘⇧Space (or hold it to talk), and your words land in the message box to read over. Transcribed on your own server by whisper.cpp; optional. [Voice input](docs/chats.md#voice-input)
+- Speak a message instead of typing it with any agent. Tap ⌘⇧Space (or hold it to talk), and your words land in the message box to read over. Transcribed on your own server by whisper.cpp; optional. [Voice input](docs/chats.md#voice-input)
 - Set several chats going and see which are working, which need you and which have a reply to read. [The Active list](docs/chats.md#the-active-list)
 - Keep the chats you work in open as tabs, and show two of them side by side: ⌘-click for a tab, ⌥-click for beside. [Tabs and two chats side by side](docs/chats.md#tabs-and-two-chats-side-by-side)
 - Keep Markdown notes and a library of reusable prompts you can edit in any chat. [Notes and prompt library](docs/notes.md)
@@ -35,7 +35,7 @@ from your browser, phone or desktop app while the agents run on your server.
   </tr>
   <tr>
     <td width="50%"><a href="docs/diagrams.md"><img src="docs/images/screenshot-diagrams.png" alt="A diagram of Clack's architecture drawn in a reply"></a><br><sub><b>Diagrams</b>: Mermaid drawn in the reply, click to zoom.</sub></td>
-    <td width="50%"><a href="docs/usage-and-tools.md#usage"><img src="docs/images/screenshot-usage.png" alt="The Usage page with Claude's and Codex's plan limits"></a><br><sub><b>Usage</b>: both agents' plan limits at a glance.</sub></td>
+    <td width="50%"><a href="docs/usage-and-tools.md#usage"><img src="docs/images/screenshot-usage.png" alt="The Usage page with Claude's and Codex's plan limits"></a><br><sub><b>Usage</b>: plan limits at a glance.</sub></td>
   </tr>
 </table>
 
@@ -44,20 +44,22 @@ from your browser, phone or desktop app while the agents run on your server.
 | | From source | Desktop app | Docker |
 | --- | :---: | :---: | :---: |
 | [Node.js](https://nodejs.org) 24 or newer | ✓ | to build the app or start a local server | — |
-| Claude Code and/or Codex, signed in | on the server | on the server you connect to | inside the container |
+| At least one signed-in agent | on the server | on the server you connect to | inside the container |
 | [Rust](https://rustup.rs) (and WebKitGTK on Linux) | — | to build it | — |
 | [Docker](https://docs.docker.com/get-docker/) with Compose 2.24+ | — | — | ✓ |
 
-**The agents.** One is enough; with both, a chat can use either and move between them.
+Sign in to one or more agents on the server. You can switch agents during a chat.
 
 - **Claude Code** needs a Claude subscription (Pro or Max) or an Anthropic API key. It
   comes with Clack (through the Agent SDK); sign it in once with `claude auth login`.
 - **Codex** needs a ChatGPT plan (Plus or higher) or an OpenAI API key, and the `codex`
   command: `brew install codex` or `npm install -g @openai/codex`, then `codex login`.
   Clack is checked against Codex CLI 0.177.4 ([which versions](docs/agents.md#which-versions)).
+- **Google Antigravity** uses the [Antigravity CLI](https://antigravity.google/docs/cli/acp/).
+  Install `agy`, run `agy login` and choose a Gemini model. See [setup and permissions](docs/agents.md#google-antigravity).
 
-See [Claude and Codex](docs/agents.md) for API keys, signing in on a server without a
-browser, and how the two work together.
+See [Agents](docs/agents.md) for API keys, signing in on a server without a
+browser, and switching between agents.
 
 ## Install and run
 
@@ -146,6 +148,8 @@ The first run builds the image, which takes a few minutes. (Homebrew installs Co
    sign-in QR code at startup, also set `CLACK_URL` to the host’s reachable address,
    such as `http://192.168.1.20:4317`. [Devices](docs/devices.md)
 
+For Google models, use the [optional Antigravity overlay](docs/docker.md#google-antigravity).
+
 The data directory is `./data` on the host; the agents' sign-ins and conversations are
 in the `clack-home` volume. After changing `.env`, run `docker compose up -d` again; after
 updating the code, `docker compose up -d --build`. See [Docker](docs/docker.md) for what
@@ -158,12 +162,12 @@ lives where, the settings, what the image holds, and using your SSH keys in it.
 | [The interface](docs/interface.md) | The window and sidebar, the Data page with its file tree and terminals, and the themes (saved themes, background pictures) |
 | [Edit mode](docs/editor.md) | Every file in your folders: the file tree, tabs, editing and saving, changes made on disk by agents, git changes, quick open and search in files |
 | [Chats and folders](docs/chats.md) | Where chats work, managing chats and folders, model and effort, the Steps and Raw views, context, background work, plans, reviewing changes, reading the folder's files, @ mentions, attachments |
-| [Claude and Codex](docs/agents.md) | Signing in, how the two agents work side by side, switching a chat between them |
+| [Agents](docs/agents.md) | Sign-in, permissions and switching between Claude Code, Codex and Antigravity |
 | [Artifacts](docs/artifacts.md) | What agents make for you beside the chat: kinds, versions, the Artifacts page, and how pages are sealed off |
 | [Notes](docs/notes.md) | Nested notes, reusable prompts, Markdown editing and export |
 | [Diagrams](docs/diagrams.md) | Mermaid diagrams in replies and notes, the viewer, and the diagram skill |
 | [Usage, tools and the activity log](docs/usage-and-tools.md) | Plan limits, the prompt cache, MCP servers and skills, and the log of everything that happened |
-| [Stats](docs/stats.md) | Your use of Claude and Codex over time, where the figures come from, and what is read |
+| [Stats](docs/stats.md) | Your use of each agent over time, where the figures come from, and what is read |
 | [Devices](docs/devices.md) | Signing in another device with a QR code, the code printed at startup, and the list of signed-in devices |
 | [Desktop app](docs/desktop.md) | The desktop app in full, and building it |
 | [Docker](docs/docker.md) | What lives where, settings, the image, SSH keys |
@@ -176,7 +180,7 @@ lives where, the settings, what the image holds, and using your SSH keys in it.
 Clack lets whoever signs in have an agent run commands on the server computer as you.
 Read [Security](docs/security.md) before sharing it, but in short:
 
-- **Folder limits vary by agent.** Claude checks file paths and Codex uses its sandbox.
+- **Folder limits vary by agent.** Claude checks file paths. Codex and Antigravity use sandboxes.
   A signed-in user can approve commands and add project folders.
 - **Terminals** on the Data page are shells on the server as your user; set
   `CLACK_TERMINAL=off` to remove them.

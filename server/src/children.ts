@@ -1,3 +1,4 @@
+import { providerName as agent } from '../../shared/providers.mts';
 import { randomUUID } from 'node:crypto';
 import type { ChildChat, ChildPlan, ChildReport, ChildStatus, EffortLevel, PermissionMode, Provider, SessionMeta } from '../../shared/protocol.ts';
 import { chatName } from '../../shared/names.mts';
@@ -32,8 +33,6 @@ const STRICTNESS: Record<PermissionMode, number> = { plan: 0, default: 1, accept
 const MODE_NAME: Record<PermissionMode, string> = { plan: 'Plan only', default: 'Ask before changes', acceptEdits: 'Accept file edits', auto: 'Auto' };
 /** Waking a parent costs a turn of the plan: at most this many times a day each, then the reports wait for the person. */
 const WAKES_PER_DAY = 10;
-
-const agent = (provider: Provider) => (provider === 'codex' ? 'Codex' : 'Claude');
 
 /** A chat's title as known now: the open chat's, or its record's. */
 function titleOf(chatId: string): string | undefined {
@@ -171,7 +170,7 @@ async function planOne(raw: unknown, parent: LiveSession, n: number): Promise<Pl
   if (STRICTNESS[mode] > STRICTNESS[parent.mode]) {
     throw new ChildError(`Chat ${n} ("${title}") cannot run in ${MODE_NAME[mode]}: sub sessions never get more freedom than this chat (${MODE_NAME[parent.mode]}).`);
   }
-  return { title, task, cwd, folder: folderLabel(cwd), provider, ...(model ? { model } : {}), ...(effort ? { effort: effort as EffortLevel } : {}), mode };
+  return { title, task, cwd, folder: folderLabel(cwd), provider, ...(model ? { model } : {}), ...(effort ? { effort: effort as EffortLevel } : {}), mode: provider === 'antigravity' && mode === 'auto' ? 'default' : mode };
 }
 
 /** The name a chat goes by: its persona's now, or (for one with none yet) one from its id. */

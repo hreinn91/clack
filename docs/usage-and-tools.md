@@ -16,6 +16,10 @@ For Codex: the windows your ChatGPT plan has (five hours and a week on Plus), wi
 each starts over, and prepaid credits when there are any. These cover everything you do
 with Codex: the Codex app, the `codex` command, editors and Clack.
 
+For Antigravity, Clack reads `agy usage --json`. Each bar shows the percentage
+**used** in a shared model group, with the reset time when Google reports one.
+Account limits include work outside Clack. A missing reading stays unavailable.
+
 In a chat, the small ring beside the send button shows the limit of that chat's agent that
 is closest to running out; its card says whose figures they are. It is blue while there is plenty left, turns amber as it runs low and red
 near the end. Clicking it lists every limit, and how full the model's context window is
@@ -49,6 +53,11 @@ agents' own logs, so they are there after a server restart.
   Codex the card says **Probably warm**, then **May still be warm**, then **Probably
   cold**.
 
+- **Antigravity** can report cache reads and writes per turn. Clack shows the
+  counts without estimating expiry. Its Context panel uses the last reported
+  window size and token count. Antigravity manages compaction and does not
+  provide Clack with separate background task controls.
+
 Each model has its own cache, so the first message after choosing another model, or
 switching the chat to the other agent, starts a new one.
 
@@ -61,8 +70,7 @@ then shows what it can still read.
 
 ## Tools and skills
 
-**Tools** in the rail lists what an agent can use in your chats. With Codex set up, a
-**Claude | Codex** switch at the top picks whose: each has its own MCP servers (Codex's
+**Tools** in the rail lists what an agent can use in your chats. Pick the agent at the top of the page. Each has its own MCP servers (Codex's
 are in `~/.codex/config.toml`, added with `codex mcp add`), skills and built-in tools. For
 Claude:
 
@@ -86,9 +94,15 @@ asked and not sent anything, so it costs no tokens. MCP servers connect in the
 background, so it takes a few seconds; the answer is kept for five minutes, and
 **Refresh** asks again.
 
+For **Antigravity**, Clack lists its own MCP tools and bundled skills, plus configuration
+found under `~/.gemini/config`, `.agents` and `.agent`. **Configured** means the server
+appears in configuration. Clack does not launch third-party servers to probe them.
+Native tools and commands appear as the CLI reports them. Pick a specific folder
+to see its project skills and commands.
+
 ## Activity log
 
-Everything that happens in a chat is logged: your prompts, Claude's responses (with the
+Everything that happens in a chat is logged: your prompts, agent responses (with the
 model that wrote them), tool calls and their results, permission decisions including
 requests the server refused on its own, and errors.
 

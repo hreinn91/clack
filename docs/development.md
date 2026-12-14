@@ -40,6 +40,7 @@ affects setup, requirements or the feature overview. Put screenshots in `docs/im
 | `server/src/chats.ts` | Chats as chains of agent conversations, for chats that ran on Codex or switched agent (`data/chats.json`) |
 | `server/src/agents/` | The agents behind one interface (`types.ts`, `registry.ts`); `handover.ts` writes the conversation out for the agent a chat moves to |
 | `server/src/agents/claude/` | Claude Code through the Agent SDK: running a chat (`run.ts`), its transcript, models, plan limits, sign-in, the Tools page, background tasks, and moving a conversation when a chat changes folder |
+| `server/src/agents/antigravity/` | Google Antigravity through `agy acp`, with session replay, tool events, permissions and live usage. `server/test/antigravity.test.ts` runs against an offline CLI fixture. |
 | `server/src/agents/codex/` | Codex through `codex app-server`: the shared process (`appserver.ts`), running a chat, turning its items into the transcript, models, plan limits and sign-in |
 | `server/src/folders.ts` | The chat folders under `data/sessions` and the folders added from the computer |
 | `server/src/git.ts` | A chat's uncommitted changes and diffs, from git |

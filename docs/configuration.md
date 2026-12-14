@@ -29,8 +29,11 @@ Docker Compose applies `CLACK_HOST` and `CLACK_PORT` to its published port on th
 | Voice input | `CLACK_VOICE_INPUT` | `off` | `on` adds a microphone to the message box, to [speak a message](chats.md#voice-input) instead of typing it. It is transcribed on the server by whisper.cpp. Without whisper.cpp or a model, Clack starts as usual and says voice input is not enabled. |
 | Voice input | `CLACK_WHISPER_PATH` | `whisper-cli` on the `PATH` | A whisper.cpp `whisper-cli` command that is not on the `PATH`. |
 | Voice input | `CLACK_WHISPER_MODEL` | a model downloaded from the UI | A whisper.cpp model file (`ggml-*.bin`) to use instead of the ones downloaded into `data/whisper`. |
-| Agents | `CLACK_CODEX` | `auto` | `off` leaves Codex out altogether. Otherwise it is listed, and shows as not available until `codex` is installed and signed in. See [Claude and Codex](agents.md). |
+| Agents | `CLACK_CODEX` | `auto` | `off` leaves Codex out altogether. Otherwise it is listed, and shows as not available until `codex` is installed and signed in. See [Agents](agents.md). |
 | Agents | `CLACK_CODEX_PATH` | `codex` on the `PATH` | A `codex` command that is not on the `PATH`. |
+| Agents | `CLACK_ANTIGRAVITY` | `auto` | Discover `agy` when installed. Set `on` to show setup help even if missing or `off` to disable the provider. See [Antigravity](agents.md#google-antigravity). |
+| Agents | `CLACK_ANTIGRAVITY_PATH` | `agy` on the `PATH` | Absolute path to the Antigravity CLI on the server. |
+| Docker | `CLACK_AGY_BINARY` | — | Host path to a Linux `agy` executable for the [optional Compose overlay](docker.md#google-antigravity). |
 | Agents | `CLACK_CLAUDE_PATH` | the one in the Agent SDK | A specific `claude` binary to use instead of the copy that comes with the Agent SDK. |
 | Agents | `ANTHROPIC_API_KEY` | — | Use Claude with an API key (billed per token) instead of a Claude subscription. |
 | Agents | `CLAUDE_CODE_OAUTH_TOKEN` | — | A long-lived Claude sign-in made with `claude setup-token` on any computer; useful in Docker. |

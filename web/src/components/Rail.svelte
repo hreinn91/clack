@@ -464,6 +464,10 @@
     color: var(--provider-codex);
   }
 
+  .agents li.antigravity {
+    color: var(--provider-antigravity);
+  }
+
   .agents span {
     color: var(--text);
     font-weight: 600;

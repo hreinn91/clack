@@ -14,14 +14,15 @@ On first start the server creates a `data` directory next to the code. It is not
 ```
 data/
   sessions/
-    new-chat-session/     one folder per project; Claude Code runs with this as its working directory
+    new-chat-session/     one folder per project, used as the agent's working directory
     work/
       client-a/           folders can be nested; a chat can work in any of them
   logs/
     clack-2026-11-14.jsonl  the activity log, one file per day
+  antigravity/            CLI conversation metadata and per-turn usage measured in Clack
   preferences.json        the model and effort chosen for each chat
   roots.json              the folders outside data/sessions that were added
-  chats.json              chats that ran on Codex or switched agent: which conversations each is made of;
+  chats.json              chats that ran on Codex or Antigravity or switched agent: which conversations each is made of;
                           and new chats whose first message is not sent yet: where they work
   avatar.webp             your picture, if you uploaded one (or avatar.png / avatar.jpg)
   drafts.json             what was typed in each chat's message box and not sent yet
@@ -226,7 +227,7 @@ every folder again. Nothing else is added to the sidebar.
   menu. A search box finds any folder under `data/sessions`, fuzzy like fzf: the letters
   you type must appear in order, gaps allowed, so `wca` finds `work/client-a`; spaces
   separate words that must all match. Pick with the arrow keys and Enter, or click. A
-  name that is not a folder yet is offered as **Create**. Claude works there from the
+  name that is not a folder yet is offered as **Create**. The agent works there from the
   next message and keeps the conversation so far. No files are moved: what the chat made or was given earlier stays in the old
   folder, and pictures attached before the move are shown by name only.
 - **Archive:** puts a chat in the **Archived** section, folded shut at the bottom of the
@@ -237,7 +238,8 @@ every folder again. Nothing else is added to the sidebar.
   from its menu or from the bar above the message box. Either one puts it back in the
   tree.
 - **Delete:** removes the conversation for good, after asking. The files in its folder
-  stay.
+  stay. Chats containing an imported Antigravity conversation offer **Remove from Clack**
+  instead. Restore them from **Archived**.
 
 **Filter chats and folders** looks for the exact text you type anywhere in a chat
 title or folder name, ignoring case. For example, `notes` finds **Release notes**.
@@ -267,8 +269,8 @@ agents can address a sub session by it (or by its id). Clack gives sibling sub s
 menu) makes a copy of the chat with its whole conversation, to take another way, and opens
 it. The copy works in the same folder on the same model; the original is left as it is.
 Each agent copies its own part of the conversation (Claude Code with `forkSession`, Codex
-with its thread fork), so the fork remembers everything the original did, and a chat that
-switched agents forks both parts. A fork says **Fork** in its header, which leads back to
+with its thread fork, Antigravity with `session/fork`), so the fork remembers everything the original did, and a chat that
+switched agents forks every part. A fork says **Fork** in its header, which leads back to
 the original. Wait for the agent to finish before forking.
 
 ### Sub sessions
@@ -359,7 +361,7 @@ The **⋮** right of the effort menu sets how the agent's replies are shown, in 
 
 **Where the steps come from.** When the agent writes a plan for the turn, those are the
 steps, in its own words ("Find where the token is checked"). That plan can be Claude
-Code's to-do list, Codex's plan, or Clack's own `update_steps` tool, which both agents
+Code's to-do list, Codex's plan, or Clack's own `update_steps` tool, which all agents
 get with Clack's other tools. Each call is filed under the step that was under way when
 it was made. When the agent wrote no plan, Clack makes the steps itself from the calls
 in a row: "Read index.ts and auth.ts", "Edited index.ts", "Ran npm test". Housekeeping
@@ -439,7 +441,7 @@ would end the work. When a background agent is done, the chat says so in a short
 and Claude usually replies to what it found.
 
 For example, ask *“Add a confirmation when my settings are saved. Test what happens
-if saving fails.”* When Claude or Codex reports a plan, its steps appear in the conversation and update
+if saving fails.”* When an agent reports a plan, its steps appear in the conversation and update
 as the agent works (in the [Steps view](#steps-and-raw), with each step's work folded under it).
 In **Plan only** mode, the proposed plan appears as Markdown. Click **Latest** or
 the progress count beside **Plans** to read the current chat's latest proposal or
@@ -568,8 +570,7 @@ in quotes, `@"docs/my notes.md"`. The list follows `.gitignore` like the
 
 When the message is sent, **Claude** reads each mentioned file and gets its contents
 with your message, as in Claude Code's own terminal; a mentioned folder is listed. A
-very long file is cut short. **Codex** gets the paths, and reads the files as it needs
-them. In the conversation, the mentions in your messages are links: a file opens in
+very long file is cut short. **Codex and Antigravity** get the paths and read the files as needed. In the conversation, the mentions in your messages are links: a file opens in
 the Files view, a folder shows its files there. An `@name` that is not a path (no `/`
 or `.` in it) is left as it is, and so is an email address.
 
@@ -597,7 +598,8 @@ until you send it, and can be taken off again with its ×.
 Attachments are saved under `data/uploads/<chat-id>/`, with a limit of 25 MB per file.
 The message includes the file's path for the agent to read. That works wherever the chat
 works, also in a folder far from Clack's: the chat's own attachments are the one place
-outside its folder its agent may read (only read). Codex is also handed attached pictures
+outside its folder that Claude's file tools may read. Codex and image-capable
+Antigravity models also receive attached pictures
 with the message itself. Duplicate names get a number added, and removing an attachment
 from a draft leaves the saved file on disk.
 In the conversation, attached pictures are shown as pictures and other files by name.
@@ -621,7 +623,7 @@ While it records, the button turns red, swells with your voice and shows how lon
 been going; it stops by itself after five minutes. Then the words go into the message box
 at the cursor, so you can read them over and change them before you press Send. Nothing is
 sent by itself. If you opened another chat meanwhile, the words go into the message box of
-the chat you spoke in. It works the same with Claude and Codex, since it only fills the box.
+the chat you spoke in. It works the same with every agent, since it only fills the box.
 
 **Turning it on.** Voice input is optional and off by default. The words are worked out
 on the Clack server by [whisper.cpp](https://github.com/ggml-org/whisper.cpp), so the

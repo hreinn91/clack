@@ -1,8 +1,8 @@
 // Wire protocol shared by the server and the web UI.
 // Types only: nothing in this file may have a runtime footprint.
 
-/** The agent a chat runs on: Claude Code (Anthropic) or Codex (OpenAI). */
-export type Provider = 'claude' | 'codex';
+/** The agent a chat runs on: Claude Code (Anthropic), Codex (OpenAI) or Antigravity (Google). */
+export type Provider = 'claude' | 'codex' | 'antigravity';
 export type Persona = { name: string; portrait: number };
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export type SessionState = 'idle' | 'running';
@@ -478,6 +478,8 @@ export type ClientMessage =
   | { t: 'logs'; on: boolean };
 
 export type SessionSummary = {
+  /** Includes an Antigravity CLI conversation created outside Clack. */
+  imported?: boolean;
   sessionId: string;
   /** The agent it runs on now. */
   provider: Provider;
@@ -521,7 +523,7 @@ export type Capabilities = {
   measuredAt: number;
   mcpServers: {
     name: string;
-    status: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled';
+    status: 'connected' | 'failed' | 'needs-auth' | 'pending' | 'disabled' | 'configured';
     /** Where it is set up: user, project, local, claudeai, plugin, managed… */
     scope?: string;
     version?: string;
@@ -839,7 +841,7 @@ export type StatsReport = {
   tokens: TokenSplit;
   streak: { current: number; longest: number };
   /** One per day in the range, in the browser's time zone. */
-  days: { day: string; prompts: number; tokens: number; claude: number; codex: number; costUsd: number; agentMs: number }[];
+  days: { day: string; prompts: number; tokens: number; claude: number; codex: number; antigravity: number; costUsd: number; agentMs: number }[];
   /** The last 53 weeks, for the calendar, whatever the range. */
   calendar: { day: string; prompts: number; tokens: number }[];
   /** Messages by weekday (0 is Monday) and hour. */

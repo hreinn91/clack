@@ -65,7 +65,9 @@ import { createPairing, dropPairings, PAIR_TTL_MS, pairLink, shareUrls, STARTUP_
 import { flushDrafts, listDrafts, saveDraft } from './drafts.ts';
 import { statsReport } from './stats/index.ts';
 import { ArtifactError, artifactFile, deleteArtifact, listArtifacts, settleChatArtifacts } from './artifacts.ts';
-import { CLACK_TOOLS, runClackTool, validToolToken } from './agents/clackTools.ts';
+import { planTools } from './agents/antigravity/permissions.ts';
+import { normalizeSteps } from './agents/antigravity/events.ts';
+import { ANTIGRAVITY_TOOLS, CLACK_TOOLS, readSkill, runClackTool, scopedToolToken, validToolToken } from './agents/clackTools.ts';
 import { notes, prompts, NoteError } from './notes.ts';
 import { bus, contextDetail, createSession, deleteChat, deleteFolder, forgetRoot, forkChat, personaOf, gitDetail, gitDiff, listSummaries, moveChat, openSession, renameChat, restoreFolder, setArchived, setCompactLimit, shutdownAll, stopTask } from './sessions.ts';
 // Loaded after the chats: sub sessions build on them, and register their tools with the agents' (see children.ts).
@@ -110,7 +112,7 @@ function logRefusedOrigin(origin: string, what: string, ip: string): void {
 // and percent-encoded paths ("/%61pi/…"), which a check on the raw URL misses.
 // Everything is closed unless it is the web app's own files or an open route.
 const STATIC_ROUTES = new Set(['/', '/*']);
-/** Called by Clack's own tool server for Codex, with the secret Clack gave it, not a person's cookie. */
+/** Called by Clack's own stdio tool servers, with the secret Clack gave it, not a person's cookie. */
 const AGENT_TOOLS_ROUTE = '/api/agent-tools';
 
 app.addHook('onRequest', async (req, reply) => {
@@ -344,20 +346,30 @@ app.delete('/api/artifacts/:chat', async (req) => {
   return { removed };
 });
 
-// Clack's tools, called by its MCP server for Codex (see plugin/mcp/clack-tools.mjs). The token is checked above.
+// Clack's tools, called by its MCP server for Codex and Antigravity (see plugin/mcp/clack-tools.mjs). The token is checked above.
 app.post(AGENT_TOOLS_ROUTE, async (req, reply) => {
   const body = (req.body ?? {}) as { chatId?: unknown; list?: unknown; name?: unknown; arguments?: unknown };
-  if (body.list) return { tools: CLACK_TOOLS };
+  const scoped = scopedToolToken(req.headers['x-clack-tool-token']);
+  if (body.list) return { tools: scoped ? ANTIGRAVITY_TOOLS : CLACK_TOOLS };
   if (typeof body.chatId !== 'string' || typeof body.name !== 'string') return reply.code(400).send({ error: 'Which chat, and which tool?' });
+  if (!validToolToken(req.headers['x-clack-tool-token'], body.chatId)) return reply.code(403).send({ error: 'Wrong chat' });
   let cwd: string;
   try {
-    cwd = (await openSession(body.chatId)).cwd;
+    const session = await openSession(body.chatId);
+    if (scoped && (session.provider !== 'antigravity' || session.state !== 'running' || !validToolToken(req.headers['x-clack-tool-token'], body.chatId))) {
+      return reply.code(403).send({ error: 'This turn has ended.' });
+    }
+    if (scoped && session.mode === 'plan' && !planTools.has(body.name)) {
+      return { isError: true, text: 'Plan only allows read-only tools and updating steps.' };
+    }
+    cwd = session.cwd;
   } catch {
     return reply.code(404).send({ error: 'That chat is not known to Clack.' });
   }
   const args = body.arguments && typeof body.arguments === 'object' ? (body.arguments as Record<string, unknown>) : {};
   try {
-    return { text: await runClackTool(body.chatId, cwd, body.name, args) };
+    if (scoped && body.name === 'read_skill') return { text: await readSkill(args.name) };
+    return { text: await runClackTool(body.chatId, cwd, body.name, scoped && body.name === 'update_steps' ? normalizeSteps(args) : args) };
   } catch (err) {
     return { text: err instanceof Error ? err.message : String(err), isError: true };
   }
@@ -444,7 +456,7 @@ app.delete('/api/sessions/:id', async (req, reply) => {
     const id = (req.params as { id: string }).id;
     // Its artifacts are kept unless asked otherwise, with the chat's title so they can still be told apart.
     const title = (await listSummaries()).find((chat) => chat.sessionId === id)?.title;
-    await deleteChat(id);
+    if (await deleteChat(id) === 'archived') return { ok: true };
     await settleChatArtifacts(id, (req.query as { artifacts?: string }).artifacts === 'delete', title).catch(() => 0);
     return { ok: true };
   } catch (err) {

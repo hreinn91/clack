@@ -172,6 +172,10 @@
     color: var(--provider-codex);
   }
 
+  .chip.antigravity :global(.mark) {
+    color: var(--provider-antigravity);
+  }
+
   .chip:hover,
   .chip.open {
     border-color: var(--border-strong);
@@ -239,6 +243,10 @@
 
   .tile.codex {
     background: var(--provider-codex);
+  }
+
+  .tile.antigravity {
+    background: var(--provider-antigravity);
   }
 
   dl {

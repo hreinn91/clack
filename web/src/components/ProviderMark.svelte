@@ -6,7 +6,11 @@
   let { provider, size = 14 }: { provider: Provider; size?: number } = $props();
 </script>
 
-{#if provider === 'codex'}
+{#if provider === 'antigravity'}
+  <svg class="mark" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M1.5 12.5C5 12 5.2 3 8 3s3 9 6.5 9.5M5.5 12.5 8 9l2.5 3.5" />
+  </svg>
+{:else if provider === 'codex'}
   <svg class="mark" width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <rect x="1.75" y="2.5" width="12.5" height="11" rx="2.5" />
     <path d="M4.75 6.25 7 8.25l-2.25 2M8.5 10.5h3" />

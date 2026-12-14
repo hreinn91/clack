@@ -78,11 +78,11 @@ export async function removePlan(id: string): Promise<boolean> {
   return true;
 }
 
-type Summaries = () => Promise<Pick<SessionSummary, 'sessionId' | 'title' | 'folder'>[]>;
+type Summaries = () => Promise<Pick<SessionSummary, 'sessionId' | 'title' | 'folder' | 'provider'>[]>;
 
 /** Also used before deleting an old chat if the library hasn't been opened yet. */
 export async function importSnapshot(file: string, source: PlanSource) {
-  const match = /^(claude|codex)-[a-f0-9]{64}\.json$/.exec(file);
+  const match = /^(claude|codex|antigravity)-[a-f0-9]{64}\.json$/.exec(file);
   if (!match || existsSync(marker)) return;
   const path = join(snapshots, file);
   try {
@@ -117,7 +117,7 @@ async function loadCards(summaries: Summaries) {
   if (existsSync(marker)) return;
   const sources = new Map<string, PlanSource>();
   for (const chat of await summaries()) {
-    for (const segment of segmentsOf(chat.sessionId) ?? [{ provider: 'claude', sessionId: chat.sessionId }]) {
+    for (const segment of segmentsOf(chat.sessionId) ?? [{ provider: chat.provider, sessionId: chat.sessionId }]) {
       sources.set(snapshotName(segment.provider, segment.sessionId), {
         chatId: chat.sessionId, chatTitle: chat.title, folder: chat.folder,
       });

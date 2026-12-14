@@ -51,6 +51,11 @@
       { value: 'plan', label: 'Plan only', description: 'Claude looks and plans, and changes nothing.' },
       { value: 'auto', label: 'Auto', description: 'A safety check approves routine actions; Claude asks about the rest.' },
     ],
+    antigravity: [
+      { value: 'default', label: 'Ask before changes', description: 'Antigravity asks before edits and commands according to your CLI permissions.' },
+      { value: 'acceptEdits', label: 'Accept file edits', description: 'Allow edits inside the chat folder. Commands follow your CLI permissions.' },
+      { value: 'plan', label: 'Plan only', description: 'Review the work and save a plan without editing project files.' },
+    ],
     codex: [
       { value: 'default', label: 'Ask before changes', description: 'Codex can look around; it asks before changing anything or going online.' },
       { value: 'acceptEdits', label: 'Accept file edits', description: 'Codex edits and runs commands inside the folder; it asks before going outside it or online.' },
@@ -146,8 +151,8 @@
       value: '',
       label: 'Default effort',
       description:
-        chat.provider === 'codex'
-          ? `What Codex uses for this model${chosenModel?.defaultEffort ? ` (${EFFORT_LABELS[chosenModel.defaultEffort]?.toLowerCase() ?? chosenModel.defaultEffort})` : ''}.`
+        chat.provider !== 'claude'
+          ? `What ${providerName(chat.provider)} uses for this model${chosenModel?.defaultEffort ? ` (${EFFORT_LABELS[chosenModel.defaultEffort]?.toLowerCase() ?? chosenModel.defaultEffort})` : ''}.`
           : 'Whatever Claude Code picks for this model.',
     },
     ...efforts.map((effort) => ({ value: effort, label: EFFORT_LABELS[effort] ?? effort })),
@@ -167,7 +172,11 @@
     }),
   );
   /** The chat's agent is set up on the server but not signed in (or not there at all): said above the message box. */
-  const unavailable = $derived(app.providers.find((p) => p.provider === chat.provider && !p.available));
+  const unavailable = $derived(
+    app.providers.find((p) => p.provider === chat.provider && !p.available) ??
+      (chat.provider === 'antigravity' && app.providers.length && !app.providers.some(p => p.provider === chat.provider)
+        ? { reason: 'Antigravity is unavailable on this server.' } : undefined),
+  );
   // Switching mid-turn would change the model under a reply that is still being written.
   const canConfigure = $derived(ready && !chat.running);
 
@@ -261,7 +270,7 @@
     field?.focus();
   }
 
-  const canSend = $derived(ready && !chat.running && uploading === 0 && (text.trim() !== '' || attached.length > 0));
+  const canSend = $derived(ready && !(chat.provider === 'antigravity' && unavailable) && !chat.running && uploading === 0 && (text.trim() !== '' || attached.length > 0));
 
 
   let mounted = true;
@@ -641,7 +650,7 @@
     {#if unavailable}
       <p class="unavailable" role="status">
         <CodeText text={unavailable.reason ?? `${providerName(chat.provider)} cannot be used on this server.`} />
-        <a href="#/help">How to sign in</a>{app.providers.some((p) => p.available) ? ', or pick the other agent in the model menu.' : '.'}
+        <a href="#/help">How to sign in</a>{app.providers.some((p) => p.available) ? ', or pick another agent in the model menu.' : '.'}
       </p>
     {/if}
     <MentionMenu bind:this={mentions} {field} chatId={chat.id} />
@@ -697,12 +706,12 @@
           label="Permission mode"
           value={chat.meta?.mode ?? 'auto'}
           options={MODES[chat.provider]}
-          disabled={!ready}
+          disabled={!ready || (chat.provider === 'antigravity' && chat.running)}
           onpick={(value) => chat.setMode(value as PermissionMode)}
         />
         {#if modelOptions.length}
           <Picker label="Model" value={key(chat.provider, modelValue)} options={modelOptions} disabled={!canConfigure} onpick={pickModel}>
-            {#snippet groupLead(group)}<ProviderMark provider={group.startsWith('Codex') ? 'codex' : 'claude'} size={12} />{/snippet}
+            {#snippet groupLead(group)}<ProviderMark provider={app.providers.find(p => group.startsWith(providerName(p.provider)))?.provider ?? 'claude'} size={12} />{/snippet}
           </Picker>
           {#if efforts.length}
             <Picker label="Effort" value={chat.meta?.effort ?? ''} options={effortOptions} disabled={!canConfigure} onpick={pickEffort} />

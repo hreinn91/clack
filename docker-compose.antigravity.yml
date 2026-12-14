@@ -1,0 +1,14 @@
+# Opt-in only. Supply a Linux agy executable for the container architecture.
+# Keep credentials in the container's existing home volume.
+services:
+  clack:
+    environment:
+      CLACK_ANTIGRAVITY: "on"
+      CLACK_ANTIGRAVITY_PATH: /usr/local/bin/agy
+    volumes:
+      - type: bind
+        source: ${CLACK_AGY_BINARY:?Set CLACK_AGY_BINARY to an absolute path to the Linux agy executable}
+        target: /usr/local/bin/agy
+        read_only: true
+        bind:
+          create_host_path: false

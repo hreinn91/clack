@@ -5,7 +5,8 @@ import type { Provider, StatsRange, StatsReport, StatsScope, StatsTotals, TokenS
 import { chatOf } from '../chats.ts';
 import { config } from '../config.ts';
 import { folderLabel, insideDir, shortPath } from '../folders.ts';
-import { claudeRoot, codexRoots, folderExists, readClaude, readCodex, transcriptFiles } from './sources.ts';
+import { statsDir as antigravityStats } from '../agents/antigravity/storage.ts';
+import { readAntigravity, claudeRoot, codexRoots, folderExists, readClaude, readCodex, transcriptFiles } from './sources.ts';
 import type { Fact, FileFacts } from './sources.ts';
 import { readTurns } from './turns.ts';
 
@@ -55,6 +56,7 @@ async function scan(): Promise<void> {
     const wanted: [string, Provider][] = [];
     for (const path of await transcriptFiles(claudeRoot())) wanted.push([path, 'claude']);
     for (const root of codexRoots()) for (const path of await transcriptFiles(root)) wanted.push([path, 'codex']);
+    for (const path of await transcriptFiles(antigravityStats)) wanted.push([path, 'antigravity']);
     const seen = new Set<string>();
     for (const [path, provider] of wanted) {
       seen.add(path);
@@ -62,7 +64,7 @@ async function scan(): Promise<void> {
       if (!info?.isFile()) continue;
       const kept = files!.get(path);
       if (kept && kept.size === info.size && kept.mtime === info.mtimeMs) continue;
-      const data = await (provider === 'claude' ? readClaude(path) : readCodex(path)).catch(() => undefined);
+      const data = await ({ claude: readClaude, codex: readCodex, antigravity: readAntigravity }[provider](path)).catch(() => undefined);
       files!.set(path, { size: info.size, mtime: info.mtimeMs, data: data ?? null });
       dirty = true;
     }
@@ -176,6 +178,7 @@ export async function statsReport(query: StatsQuery): Promise<StatsReport> {
   type Conversation = FileFacts & { chatId?: string };
   const conversations: Conversation[] = [];
   const sources: StatsReport['sources'] = {
+    antigravity: { found: await folderExists(antigravityStats), files: 0 },
     claude: { found: await folderExists(claudeRoot()), files: 0 },
     codex: { found: (await Promise.all(codexRoots().map(folderExists))).some(Boolean), files: 0 },
   };
@@ -215,7 +218,7 @@ export async function statsReport(query: StatsQuery): Promise<StatsReport> {
   const totals = emptyTotals();
   const previous = emptyTotals();
   const split: TokenSplit = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0 };
-  const days = new Map(dayList.map((day) => [day, { day, prompts: 0, tokens: 0, claude: 0, codex: 0, costUsd: 0, agentMs: 0 }]));
+  const days = new Map(dayList.map((day) => [day, { day, prompts: 0, tokens: 0, claude: 0, codex: 0, antigravity: 0, costUsd: 0, agentMs: 0 }]));
   const weekHours = Array.from({ length: 7 }, () => Array<number>(24).fill(0));
   const models = new Map<string, { model: string; provider: Provider; tokens: number; replies: number; costUsd: number }>();
   const projects = new Map<string, StatsReport['projects'][number] & { ids: Set<string> }>();

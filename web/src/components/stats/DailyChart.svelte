@@ -1,11 +1,12 @@
 <script lang="ts">
-  import type { StatsReport } from '../../../../shared/protocol';
+  import { providerName } from '../../lib/format';
+  import type { Provider, StatsReport } from '../../../../shared/protocol';
   import { compact, dayName, duration, full, money, ticks } from '../../lib/statsFormat';
 
   // A column a day (a week, for long ranges): tokens stacked by agent, or one
   // other measure. Hover or arrow keys show a day's figures; the table view has them all.
   type Metric = 'tokens' | 'prompts' | 'agentMs' | 'costUsd';
-  let { days, metric, agents, view }: { days: StatsReport['days']; metric: Metric; agents: ('claude' | 'codex')[]; view: 'chart' | 'table' } = $props();
+  let { days, metric, agents, view }: { days: StatsReport['days']; metric: Metric; agents: Provider[]; view: 'chart' | 'table' } = $props();
 
   const HEIGHT = 210;
   const LEFT = 46;
@@ -21,13 +22,14 @@
     const weeks: (StatsReport['days'][number] & { label: string; short: string })[] = [];
     for (let i = 0; i < days.length; i += 7) {
       const group = days.slice(i, i + 7);
-      const sum = (key: 'prompts' | 'tokens' | 'claude' | 'codex' | 'costUsd' | 'agentMs') => group.reduce((s, d) => s + d[key], 0);
+      const sum = (key: 'prompts' | 'tokens' | Provider | 'costUsd' | 'agentMs') => group.reduce((s, d) => s + d[key], 0);
       weeks.push({
         day: group[0]!.day,
         prompts: sum('prompts'),
         tokens: sum('tokens'),
         claude: sum('claude'),
         codex: sum('codex'),
+        antigravity: sum('antigravity'),
         costUsd: sum('costUsd'),
         agentMs: sum('agentMs'),
         label: `Week of ${dayName(group[0]!.day, false)}`,
@@ -60,7 +62,7 @@
   }
 
   /** The pieces of a column, bottom up: Claude then Codex for tokens, one piece otherwise; 2px of page between pieces. */
-  function pieces(c: (typeof columns)[number]): { d: string; agent: 'claude' | 'codex' | 'one' }[] {
+  function pieces(c: (typeof columns)[number]): { d: string; agent: Provider | 'one' }[] {
     const x = LEFT + slot * columns.indexOf(c) + (slot - barWidth) / 2;
     if (!stacked) return [{ d: column(x, y(valueOf(c)), barWidth, TOP + plotHeight - y(valueOf(c)), true), agent: 'one' }];
     const parts = agents.map((agent) => ({ agent, value: c[agent] })).filter((p) => p.value > 0);
@@ -96,8 +98,7 @@
           <th>{days.length > 120 ? 'Week' : 'Day'}</th>
           <th>Messages</th>
           <th>Tokens</th>
-          {#if agents.includes('claude') && agents.length > 1}<th>Claude</th>{/if}
-          {#if agents.includes('codex') && agents.length > 1}<th>Codex</th>{/if}
+          {#if agents.length > 1}{#each agents as agent (agent)}<th>{providerName(agent)}</th>{/each}{/if}
           <th>Agent time</th>
           <th>Cost (Claude)</th>
         </tr>
@@ -108,8 +109,7 @@
             <td>{c.label}</td>
             <td>{full(c.prompts)}</td>
             <td>{full(c.tokens)}</td>
-            {#if agents.includes('claude') && agents.length > 1}<td>{full(c.claude)}</td>{/if}
-            {#if agents.includes('codex') && agents.length > 1}<td>{full(c.codex)}</td>{/if}
+            {#if agents.length > 1}{#each agents as agent (agent)}<td>{full(c[agent])}</td>{/each}{/if}
             <td>{duration(c.agentMs)}</td>
             <td>{money(c.costUsd)}</td>
           </tr>
@@ -152,7 +152,7 @@
         <span class="when">{tip.label}</span>
         {#if stacked}
           {#each agents as agent (agent)}
-            <span class="row"><span class="key {agent}"></span><strong>{full(tip[agent])}</strong> {agent === 'claude' ? 'Claude' : 'Codex'}</span>
+            <span class="row"><span class="key {agent}"></span><strong>{full(tip[agent])}</strong> {providerName(agent)}</span>
           {/each}
           {#if agents.length > 1}<span class="row"><span class="key none"></span><strong>{full(tip.tokens)}</strong> tokens in all</span>{/if}
         {:else}
@@ -202,6 +202,10 @@
 
   .bar.codex {
     fill: var(--series-3);
+  }
+
+  .bar.antigravity {
+    fill: var(--provider-antigravity);
   }
 
   .bar.one {
@@ -264,6 +268,10 @@
 
   .key.codex {
     background: var(--series-3);
+  }
+
+  .key.antigravity {
+    background: var(--provider-antigravity);
   }
 
   .key.one {

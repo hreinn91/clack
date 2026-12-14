@@ -23,10 +23,11 @@
   /** Each agent's models in colours of their own, by the word that names the model's family. */
   const MODEL_COLORS: Record<Provider, Record<string, string>> = {
     claude: { fable: '#3667c8', opus: '#c2571a', sonnet: '#7c3085', haiku: '#2b8a6e' },
+    antigravity: { hydrogen: '#3066c6', pro: '#5948b7', flash: '#277f65' },
     codex: { sol: '#1f7a8c', astra: '#4a8f3c', terra: '#8a6418', luna: '#5a4fb8' },
   };
 
-  const OTHER_MODEL: Record<Provider, string> = { claude: '#d1345b', codex: '#1f7a8c' };
+  const OTHER_MODEL: Record<Provider, string> = { claude: '#d1345b', codex: '#1f7a8c', antigravity: '#4774d6' };
 
   /** The person's own picture, when they have one. Initials show again if it cannot be loaded. */
   let broken = $state<number | undefined>();

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Clack's tools (artifacts) for Codex, as an MCP server over stdio. Codex starts
-// it for a chat; each call is passed on to the Clack server that started Codex,
+// Clack's tools for Codex and Antigravity, as an MCP server over stdio.
+// The agent starts it for a chat. Each call goes back to the Clack server,
 // which does the work and keeps the files. Nothing to install: plain Node.
 //
 // Set by Clack: CLACK_TOOLS_URL (where to call), CLACK_TOOLS_TOKEN (a secret
-// made when Clack started), CLACK_CHAT_ID (the chat this Codex thread belongs to).
+// for this server or turn), CLACK_CHAT_ID (the chat the call belongs to).
 
 import { appendFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';

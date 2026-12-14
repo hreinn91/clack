@@ -103,6 +103,14 @@ export const config = {
     if (/^(1|on|true|yes)$/.test(value)) return 'on';
     return 'auto';
   })(),
+  /** Antigravity is discovered on PATH. 'on' also shows setup help when missing. */
+  antigravity: ((): 'auto' | 'on' | 'off' => {
+    const value = process.env.CLACK_ANTIGRAVITY?.trim() ?? '';
+    if (/^(0|off|false|no)$/i.test(value)) return 'off';
+    if (/^(1|on|true|yes)$/i.test(value)) return 'on';
+    return 'auto';
+  })(),
+  antigravityPath: process.env.CLACK_ANTIGRAVITY_PATH?.trim() || 'agy',
   /** The codex command; found on the PATH unless CLACK_CODEX_PATH says where. */
   codexPath: process.env.CLACK_CODEX_PATH?.trim() || 'codex',
   /**

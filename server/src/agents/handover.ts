@@ -1,3 +1,4 @@
+import { providerName as name } from '../../../shared/providers.mts';
 import type { Item, Provider } from '../../../shared/protocol.ts';
 
 // When a chat moves to the other agent, the new one starts with an empty
@@ -14,10 +15,6 @@ const CLOSE = '</clack-handover>';
 const BUDGET = 40_000;
 /** The latest entries kept whole; older ones are cut short. */
 const RECENT = 12;
-
-function name(provider: Provider): string {
-  return provider === 'codex' ? 'Codex' : 'Claude';
-}
 
 function cut(text: string, max: number): string {
   const flat = text.trim();
@@ -102,7 +99,7 @@ export function stripHandover(text: string): { text: string; from?: Provider } {
   if (start === -1) return { text };
   const end = text.indexOf(CLOSE, start);
   if (end === -1) return { text };
-  const from = /from="(claude|codex)"/.exec(text.slice(start, start + 80))?.[1] as Provider | undefined;
+  const from = /from="(claude|codex|antigravity)"/.exec(text.slice(start, start + 80))?.[1] as Provider | undefined;
   const rest = `${text.slice(0, start)}${text.slice(end + CLOSE.length)}`.trim();
   return { text: rest, ...(from ? { from } : {}) };
 }

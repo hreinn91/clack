@@ -37,12 +37,13 @@
   const MAYBE = 60 * 60_000;
   const left = $derived(cache ? cache.lastAt + cache.ttl - now : 0);
   const warmth = $derived<'warm' | 'maybe' | 'cold'>(
+    cache?.provider === 'antigravity' ? 'cold' :
     !cache || left <= 0 ? (cache && !cache.ttlKnown && now - cache.lastAt < MAYBE ? 'maybe' : 'cold') : 'warm',
   );
   /** How much of the cache's time is left, for the ring. */
-  const fraction = $derived(cache && left > 0 ? Math.min(1, left / cache.ttl) : 0);
+  const fraction = $derived(cache?.provider === 'antigravity' ? share(cache.last) / 100 : cache && left > 0 ? Math.min(1, left / cache.ttl) : 0);
   const label = $derived(
-    warmth === 'warm' ? (cache?.ttlKnown ? 'Warm' : 'Probably warm') : warmth === 'maybe' ? 'May still be warm' : cache?.ttlKnown === false ? 'Probably cold' : 'Cold',
+    cache?.provider === 'antigravity' ? 'Cache usage' : warmth === 'warm' ? (cache?.ttlKnown ? 'Warm' : 'Probably warm') : warmth === 'maybe' ? 'May still be warm' : cache?.ttlKnown === false ? 'Probably cold' : 'Cold',
   );
 
   /** "47 min", "3 min", "40 s". */
@@ -70,6 +71,7 @@
   const summary = $derived(
     !cache
       ? ''
+      : cache.provider === 'antigravity' ? `Prompt cache · ${share(cache.last)}% of last turn read from cache`
       : warmth === 'warm'
         ? `Prompt cache: ${label.toLowerCase()}${cache.ttlKnown ? `, for ${span(left)} more` : ''}`
         : `Prompt cache: ${label.toLowerCase()}. Last request ${span(now - cache.lastAt)} ago.`,
@@ -78,7 +80,7 @@
   // The ring: a full circle is the whole lifetime; orange while warm, amber near the end, grey once cold.
   const radius = 7;
   const around = 2 * Math.PI * radius;
-  const tone = $derived(warmth === 'cold' ? 'var(--muted)' : warmth === 'maybe' || fraction < 0.15 ? 'hsl(40 90% 50%)' : 'hsl(24 92% 55%)');
+  const tone = $derived(cache?.provider === 'antigravity' ? 'var(--provider-antigravity)' : warmth === 'cold' ? 'var(--muted)' : warmth === 'maybe' || fraction < 0.15 ? 'hsl(40 90% 50%)' : 'hsl(24 92% 55%)');
 </script>
 
 <svelte:window
@@ -118,7 +120,9 @@
           <span class="label">{label}</span>
           {#if warmth === 'warm' && cache.ttlKnown}<strong>{span(left)}</strong>{/if}
         </div>
-        {#if warmth === 'cold' || warmth === 'maybe'}
+        {#if cache.provider === 'antigravity'}
+          <p class="sub">Antigravity reports cached tokens per turn. Cache lifetime is unknown.</p>
+        {:else if warmth === 'cold' || warmth === 'maybe'}
           <p class="sub">
             Last request {span(now - cache.lastAt)} ago. {warmth === 'cold' ? 'The next message writes' : 'If it has gone, the next message writes'} about
             {tokens(size)} tokens to the cache again.
@@ -131,7 +135,7 @@
 
         <div class="line apart">
           <span class="dot" aria-hidden="true"></span>
-          <span class="label">Last request</span>
+          <span class="label">{cache.provider === 'antigravity' ? 'Last turn' : 'Last request'}</span>
           <strong>{share(cache.last)}%</strong>
         </div>
         <p class="sub">
@@ -142,7 +146,7 @@
           <span class="label">This chat</span>
           <strong>{share(cache.total)}%</strong>
         </div>
-        <p class="sub">from the cache, over {cache.total.requests.toLocaleString()} {cache.total.requests === 1 ? 'request' : 'requests'}</p>
+        <p class="sub">from the cache, over {cache.total.requests.toLocaleString()} {cache.provider === 'antigravity' ? (cache.total.requests === 1 ? 'turn' : 'turns') : (cache.total.requests === 1 ? 'request' : 'requests')}</p>
 
         <p class="note">
           From what {agent} reports with each reply: checking costs nothing. Another model, or a switch of agent, starts a new cache.

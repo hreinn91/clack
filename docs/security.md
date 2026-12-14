@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [All docs](../README.md#documentation)
 
-Anyone who can sign in can make Claude Code run commands on the server computer as you.
+Anyone who can sign in can ask an agent to run commands on the server computer as you.
 
 ### What the folder limit covers
 
@@ -33,6 +33,20 @@ asks and you allow it. Reading is not limited to the folder: Codex's sandbox doe
 offer that. In Docker, where bubblewrap often cannot run, Clack checks at the first use;
 if Codex's sandbox does not work there, the container itself is the sandbox and Codex is
 not held to the folder inside it.
+
+Antigravity starts with [its terminal sandbox](https://antigravity.google/docs/ide/extensions/acp/)
+and a separate write restriction for the worker and its children. Clack uses
+`sandbox-exec` on macOS and bubblewrap on Linux. Project files stay read-only in
+Plan mode. The CLI needs a private temporary directory and its own conversation
+stores under `~/.gemini` in every mode. File edit requests outside the chat folder
+are declined. CLI permission settings, hooks and MCP servers still matter. The
+write restriction does not isolate reads or network access. Only use trusted
+projects and configurations.
+
+Clack gives its MCP bridge a temporary token scoped to one chat and revokes it
+after the turn. Sign in with `agy login` as the server user. Keep that user's
+home directory private. Antigravity keeps its own history there. Clack stores
+local titles, archive state and usage under `data/antigravity`.
 
 **Sub sessions** (see [Sub sessions](chats.md#sub-sessions)) are held to the same rules as any
 chat: they only start in folders Clack manages, never in the starting chat's own folder,

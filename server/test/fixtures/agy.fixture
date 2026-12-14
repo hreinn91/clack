@@ -1,0 +1,133 @@
+#!/usr/bin/env node
+// Offline ACP peer. Every invocation is a new process, like the real CLI.
+const fs = require('node:fs');
+const { join } = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { createInterface } = require('node:readline');
+const dir = join(process.env.HOME, '.gemini', 'antigravity-cli');
+const file = id => join(dir, id + '.json');
+const read = id => JSON.parse(fs.readFileSync(file(id)));
+const write = data => fs.writeFileSync(file(data.sessionId), JSON.stringify(data));
+const out = value => console.log(JSON.stringify(value));
+const [cmd, ...args] = process.argv.slice(2);
+if (process.env.CLACK_TOKEN || process.env.NODE_OPTIONS || process.env.CLACK_DATA_DIR) process.exit(44);
+if (cmd === 'login') { console.log('Signed in'); process.exit(); }
+if (cmd === 'models') {
+  console.log('gemini-test-high\tGemini Test (High)\ngemini-test-low\tGemini Test (Low)\ngemini-next\tGemini Next');
+  process.exit();
+}
+if (cmd === 'usage') {
+  out({ command: { data: { groups: [{ name: 'Gemini', buckets: [
+    { id: 'weekly', name: 'Weekly Limit Remaining', remaining_fraction: 0.75, reset_time: '2030-07-14T00:00:00Z' },
+  ] }] } } });
+  process.exit();
+}
+if (cmd === 'conversations') {
+  const id = args.at(-1);
+  if (args[1] === '--dry-run') console.log('Matched 1 conversation(s) to delete\n  ' + id + '  12KB');
+  else if (args[1] === '--yes') fs.unlinkSync(file(id));
+  else process.exit(45);
+  process.exit();
+}
+if (cmd !== 'acp' || !args.includes('--sandbox') || args.includes('--dangerously-skip-permissions')) process.exit(46);
+
+let session, promptId, mode, text, bridge;
+const configOptions = [
+  { id: 'model', currentValue: 'gemini-test', options: [{ value: 'gemini-test' }, { value: 'gemini-next' }] },
+  { id: 'thought_level', currentValue: 'high', options: [{ value: 'high' }, { value: 'low' }] },
+];
+function emit(update) {
+  out({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: session.sessionId, update } });
+}
+function event(update) { session.events.push(update); emit(update); }
+function finish(stopReason, answer) {
+  if (answer) {
+    for (const part of ['Got ', answer]) event({ sessionUpdate: 'agent_message_chunk', messageId: 'message', content: { type: 'text', text: part } });
+  }
+  write(session);
+  const usage = { inputTokens: 10, outputTokens: 7, cachedReadTokens: 3, thoughtTokens: 2 };
+  emit({ sessionUpdate: 'usage_update', used: 100, size: 2000, _meta: { antigravity: { turnUsage: usage } } });
+  out({ id: promptId, result: { stopReason, usage } });
+}
+createInterface({ input: process.stdin }).on('line', line => {
+  const { id, method, params, result } = JSON.parse(line);
+  const reply = result => out({ jsonrpc: '2.0', id, result });
+  if (method === 'initialize') return reply({ protocolVersion: 1, agentCapabilities: {
+    loadSession: true, promptCapabilities: { image: true }, sessionCapabilities: { fork: {}, resume: {} },
+  } });
+  if (method === 'session/list') {
+    return reply({ sessions: fs.readdirSync(dir).filter(f => f.endsWith('.json')).map(f => {
+      const { events, ...meta } = read(f.slice(0, -5));
+      return meta;
+    }) });
+  }
+  if (method === 'session/fork') {
+    const copy = { ...read(params.sessionId), sessionId: randomUUID() };
+    write(copy);
+    return reply({ sessionId: copy.sessionId });
+  }
+  if (['session/load', 'session/new', 'session/resume'].includes(method)) {
+    session = params.sessionId ? read(params.sessionId) : { sessionId: randomUUID(), cwd: params.cwd, events: [] };
+    if (method === 'session/load') session.events.forEach(emit);
+    else {
+      bridge = params.mcpServers.find(s => s.name === 'clack');
+      if (!bridge?.env.some(e => e.name === 'CLACK_TOOLS_TOKEN')) process.exit(47);
+      session.cwd = params.cwd;
+      emit({ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review' }] });
+    }
+    return reply({ sessionId: session.sessionId, modes: { availableModes: ['default', 'plan', 'accept-edits'].map(id => ({ id })) }, configOptions });
+  }
+  if (method === 'session/set_mode') { mode = params.modeId; return reply({}); }
+  if (method === 'session/set_config_option') {
+    configOptions.find(o => o.id === params.configId).currentValue = params.value;
+    return reply({ configOptions });
+  }
+  if (method === 'session/cancel') return finish('cancelled');
+  if (id === 'question') return finish('end_turn', result.content?.format ?? result.action);
+  if (id === 'approval') return finish('end_turn', result.outcome.optionId ?? 'cancelled');
+  if (method !== 'session/prompt' || !mode) process.exit(48);
+  promptId = id;
+  text = params.prompt[0].text;
+  session.updatedAt = new Date().toISOString();
+  session.sent = { mode, text, effort: configOptions[1].currentValue, image: params.prompt[1]?.mimeType };
+  session.events.push({ sessionUpdate: 'user_message_chunk', content: params.prompt[0] });
+  event({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Checking' } });
+  if (text === 'artifact') {
+    // Exercise the same stdio bridge as agy, with Clack's HTTP server running.
+    const request = { name: 'create_artifact', arguments: { type: 'markdown', title: 'Bridge test', content: '# Working' } };
+    const env = Object.fromEntries(bridge.env.map(e => [e.name, e.value]));
+    const lines = require('node:child_process').execFileSync(bridge.command, bridge.args, {
+      env, input: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: request }) + '\n',
+    });
+    const answer = JSON.parse(lines).result;
+    event({ sessionUpdate: 'tool_call', toolCallId: randomUUID(), status: answer.isError ? 'failed' : 'completed',
+      name: 'call_mcp_tool', rawInput: { ServerName: 'clack', ToolName: request.name, Arguments: request.arguments },
+      rawOutput: answer.content[0].text });
+    return finish('end_turn', answer.isError ? 'rejected' : 'artifact');
+  }
+  if (text === 'question') return out({ id: 'question', method: 'elicitation/create', params: {
+    sessionId: session.sessionId, mode: 'form', message: 'Which format?', requestedSchema: {
+      properties: { format: { type: 'string', oneOf: [{ const: 'md', title: 'Markdown' }] } }, required: ['format'],
+    },
+  } });
+  if (text === 'crash') process.exit(1);
+  if (text === 'wait') return;
+  if (text === 'sandbox') {
+    const canWrite = path => { try { fs.writeFileSync(path, 'test'); return true; } catch { return false; } };
+    return finish('end_turn', [canWrite('new-file'), canWrite('../outside'), canWrite('link/outside')].join(','));
+  }
+  if (text.startsWith('edit')) {
+    return out({ id: 'approval', method: 'session/request_permission', params: {
+      sessionId: session.sessionId, toolCall: { kind: 'edit', name: 'write_file', rawInput: { Path: text.slice(5) } },
+      options: [{ kind: 'allow_always', optionId: 'always' }, { kind: 'allow_once', optionId: 'allow' }, { kind: 'reject_once', optionId: 'deny' }],
+    } });
+  }
+  const toolCallId = randomUUID();
+  const markdown = '# Small plan\n\n1. Test it';
+  event({ sessionUpdate: 'tool_call', toolCallId, status: 'pending', ...(
+    mode === 'plan' ? { name: 'write_file', kind: 'edit', rawInput: { Content: markdown, Path: '/brain/implementation_plan.md', ArtifactMetadata: {} } }
+      : { name: 'call_mcp_tool', rawInput: { ServerName: 'clack', ToolName: 'update_steps', Arguments: { steps: [{ title: 'Check', status: 'done' }] } } }
+  ) });
+  event({ sessionUpdate: 'tool_call_update', toolCallId, status: 'completed', rawOutput: 'Shown' });
+  finish('end_turn', 'answer');
+});

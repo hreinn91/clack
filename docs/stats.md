@@ -2,7 +2,7 @@
 
 [← README](../README.md) · [All docs](../README.md#documentation)
 
-**Stats** in the rail shows how you have used Claude and Codex over time: how much,
+**Stats** in the rail shows how you have used the agents over time: how much,
 when, with which models, in which projects and with which tools. Where
 [Usage](usage-and-tools.md#usage) shows your plan's limits right now (like `/usage`),
 Stats is the history, in the spirit of Claude Code's `/stats`.
@@ -36,7 +36,7 @@ Hover over the charts for exact figures, or focus them and use the arrow keys.
 ## Filters
 
 One row at the top scopes the whole page: **7 days**, **30 days**, **90 days** or
-**All time**; **Both** agents, **Claude** or **Codex**; and **Only Clack's chats**,
+**All time**; **All** agents, **Claude**, **Codex** or **Antigravity**; and **Only Clack's chats**,
 which leaves out what you did with the `claude` and `codex` commands and apps. The
 choices are remembered in the browser.
 
@@ -49,6 +49,10 @@ choices are remembered in the browser.
   `CODEX_HOME`): when each turn started and ended, the tokens of every response, and the
   tools used. **Codex records no cost and does not count lines changed**, so those
   show as missing for Codex.
+- **Antigravity** reports token and cache counts for live turns. Clack keeps counts,
+  tool names, time and folder in `data/antigravity/stats`. Opening a conversation
+  or forking it adds no usage. Earlier CLI activity, costs and changed line counts
+  are unavailable.
 - **Clack's own records:** which conversations are Clack's chats, the answers to
   permission cards (`data/logs`), and a line for each reply in Clack's chats with how
   long it took and how it ended (`data/stats/turns.jsonl`, kept from when this page was

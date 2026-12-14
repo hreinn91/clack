@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import { lstat, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Provider, Stamp } from '../../../shared/protocol.ts';
 
@@ -29,6 +29,18 @@ export type Fact =
 
 /** The facts of one transcript file, with the conversation and folder they belong to. */
 export type FileFacts = { provider: Provider; session: string; cwd: string; facts: Fact[] };
+
+// ACP reports cumulative token counts once per turn. Clack records these only
+// for live turns, so loading history or forking never counts usage twice.
+export async function readAntigravity(path: string): Promise<FileFacts> {
+  const data: FileFacts = { provider: 'antigravity', session: basename(path, '.jsonl'), cwd: '', facts: [] };
+  await eachLine(path, () => true, entry => {
+    if (typeof entry.cwd !== 'string' || !Array.isArray(entry.facts)) return;
+    data.cwd = entry.cwd;
+    data.facts.push(...entry.facts);
+  });
+  return data;
+}
 
 export function claudeRoot(): string {
   return join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');

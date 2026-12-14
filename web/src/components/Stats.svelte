@@ -2,7 +2,8 @@
   import SidebarToggle from './SidebarToggle.svelte';
   import type { Provider, StatsRange, StatsReport, StatsScope } from '../../../shared/protocol';
   import { api } from '../lib/api';
-  import { ago, modelName } from '../lib/format';
+  import { app } from '../lib/state.svelte';
+  import { ago, modelName, providerName } from '../lib/format';
   import { change, compact, dayName, duration, full, money, share } from '../lib/statsFormat';
   import Calendar from './stats/Calendar.svelte';
   import DailyChart from './stats/DailyChart.svelte';
@@ -74,7 +75,9 @@
     void load();
   });
 
-  const agents = $derived<('claude' | 'codex')[]>(provider === 'all' ? ['claude', 'codex'] : [provider]);
+  const showGoogle = $derived(provider === 'antigravity' || report?.sources.antigravity.found || app.providers.some(p => p.provider === 'antigravity'));
+  const choices = $derived<Provider[]>(showGoogle ? ['claude', 'codex', 'antigravity'] : ['claude', 'codex']);
+  const agents = $derived<Provider[]>(provider === 'all' ? choices : [provider]);
   const periodName = $derived(range === 'all' ? '' : `previous ${RANGES.find((r) => r.value === range)!.label}`);
   const t = $derived(report?.totals);
   const p = $derived(report?.previous ?? undefined);
@@ -87,7 +90,7 @@
   const permissionCount = $derived(report ? report.permissions.allowed + report.permissions.always + report.permissions.declined : 0);
   const nothing = $derived(!!report && !report.totals.prompts && !report.totals.tokens);
   const selection = $derived(report?.days.length ? { from: report.days[0]!.day, to: report.days.at(-1)!.day } : undefined);
-  const claudeOnly = $derived(provider === 'codex');
+  const missingClaudeMetrics = $derived(provider !== 'all' && provider !== 'claude');
 
   /** "mcp__github__create_issue" reads better as "github · create_issue". */
   function toolName(name: string): string {
@@ -112,7 +115,7 @@
 {/snippet}
 
 {#snippet agentDot(agent: Provider)}
-  <span class="agent-dot {agent}" title={agent === 'claude' ? 'Claude' : 'Codex'}></span>
+  <span class="agent-dot {agent}" title={providerName(agent)}></span>
 {/snippet}
 
 <header class="pane-bar">
@@ -142,9 +145,10 @@
         {/each}
       </div>
       <div class="seg" role="group" aria-label="Agent">
-        <button class:on={provider === 'all'} aria-pressed={provider === 'all'} onclick={() => (provider = 'all')}>Both</button>
-        <button class:on={provider === 'claude'} aria-pressed={provider === 'claude'} onclick={() => (provider = 'claude')}><ProviderMark provider="claude" size={12} /> Claude</button>
-        <button class:on={provider === 'codex'} aria-pressed={provider === 'codex'} onclick={() => (provider = 'codex')}><ProviderMark provider="codex" size={12} /> Codex</button>
+        <button class:on={provider === 'all'} aria-pressed={provider === 'all'} onclick={() => (provider = 'all')}>All</button>
+        {#each choices as choice (choice)}
+          <button class:on={provider === choice} aria-pressed={provider === choice} onclick={() => (provider = choice)}><ProviderMark provider={choice} size={12} /> {providerName(choice)}</button>
+        {/each}
       </div>
       <label class="switch" title="Count only chats run through Clack, not the claude and codex commands or apps">
         <input type="checkbox" checked={scope === 'clack'} onchange={(e) => (scope = e.currentTarget.checked ? 'clack' : 'all')} />
@@ -162,7 +166,7 @@
       {#each agents as agent (agent)}
         {#if !report.sources[agent].found}
           <p class="missing">
-            {agent === 'claude' ? 'No Claude Code use found on this computer (~/.claude).' : 'No Codex use found on this computer (~/.codex).'}
+            {agent === 'antigravity' ? 'No Antigravity turns recorded by Clack yet.' : agent === 'claude' ? 'No Claude Code use found on this computer (~/.claude).' : 'No Codex use found on this computer (~/.codex).'}
           </p>
         {/if}
       {/each}
@@ -182,13 +186,13 @@
         {@render tile('Tokens', compact(t.tokens), `${share(report.tokens.cacheRead, tokenTotal)} from cache`, change(t.tokens, p?.tokens))}
         {@render tile('Agent time', duration(t.agentMs), 'the agents spent working', change(t.agentMs, p?.agentMs))}
         {@render tile('Tool calls', compact(t.toolCalls), `${compact(report.tools.length)} different tools`, change(t.toolCalls, p?.toolCalls))}
-        {#if claudeOnly}
-          {@render tile('Cost at API prices', '—', 'Codex records no cost', null)}
+        {#if missingClaudeMetrics}
+          {@render tile('Cost at API prices', '—', 'Cost unavailable', null)}
         {:else}
-          {@render tile('Cost at API prices', money(t.costUsd), provider === 'all' ? 'Claude only; Codex records none' : 'as Claude Code reports it', change(t.costUsd, p?.costUsd))}
+          {@render tile('Cost at API prices', money(t.costUsd), provider === 'all' ? 'Claude only' : 'as Claude Code reports it', change(t.costUsd, p?.costUsd))}
         {/if}
-        {#if claudeOnly}
-          {@render tile('Lines changed', '—', 'Codex does not count them', null)}
+        {#if missingClaudeMetrics}
+          {@render tile('Lines changed', '—', 'Line counts unavailable', null)}
         {:else}
           {@render tile('Lines changed', `+${compact(t.linesAdded)}`, `and −${compact(t.linesRemoved)} removed, by Claude`, null)}
         {/if}
@@ -212,7 +216,7 @@
             <button class:on={metric === 'tokens'} onclick={() => (metric = 'tokens')}>Tokens</button>
             <button class:on={metric === 'prompts'} onclick={() => (metric = 'prompts')}>Messages</button>
             <button class:on={metric === 'agentMs'} onclick={() => (metric = 'agentMs')}>Agent time</button>
-            {#if !claudeOnly}<button class:on={metric === 'costUsd'} onclick={() => (metric = 'costUsd')}>Cost</button>{/if}
+            {#if !missingClaudeMetrics}<button class:on={metric === 'costUsd'} onclick={() => (metric = 'costUsd')}>Cost</button>{/if}
           </div>
           <div class="seg small" role="group" aria-label="Show as">
             <button class:on={view === 'chart'} onclick={() => (view = 'chart')}>Chart</button>
@@ -221,11 +225,10 @@
         </div>
         {#if metric === 'tokens' && agents.length > 1 && view === 'chart'}
           <div class="legend">
-            <span><span class="swatch claude"></span>Claude</span>
-            <span><span class="swatch codex"></span>Codex</span>
+            {#each agents as agent (agent)}<span><span class="swatch {agent}"></span>{providerName(agent)}</span>{/each}
           </div>
         {/if}
-        <DailyChart days={report.days} metric={metric === 'costUsd' && claudeOnly ? 'tokens' : metric} {agents} {view} />
+        <DailyChart days={report.days} metric={metric === 'costUsd' && missingClaudeMetrics ? 'tokens' : metric} {agents} {view} />
       </section>
 
       <div class="two">
@@ -241,7 +244,7 @@
                 </li>
               {/each}
             </ul>
-            {#if agents.length > 1}<p class="foot">{@render agentDot('claude')} Claude {@render agentDot('codex')} Codex</p>{/if}
+            {#if agents.length > 1}<p class="foot">{#each agents as agent (agent)}{@render agentDot(agent)} {providerName(agent)} {/each}</p>{/if}
           {:else}
             <p class="none">No replies in this period.</p>
           {/if}
@@ -353,7 +356,7 @@
                   {#if s.chatId}
                     <a href={`#/s/${s.chatId}`}>{s.title ?? 'A chat'}</a>
                   {:else}
-                    <span>{s.provider === 'claude' ? 'claude' : 'codex'} in {s.label}</span>
+                    <span>{providerName(s.provider)} in {s.label}</span>
                   {/if}
                   <span class="meta">{s.chatId ? `${s.label} · ` : ''}{dayName(new Date(s.lastActive).toISOString().slice(0, 10), false)}</span>
                 </span>
@@ -386,7 +389,7 @@
         These figures come from Claude Code's and Codex's own records on this computer (<code>~/.claude</code> and
         <code>~/.codex</code>) and from Clack's. Only numbers are read out of them, never what was said, and reading them uses no
         tokens. They include the <code>claude</code> and <code>codex</code> commands and apps unless <strong>Only Clack's chats</strong> is
-        on. Codex records no cost and does not count lines changed. Cost is what the same use would cost at API prices; on a plan you pay the plan instead.
+        on. Antigravity figures cover turns run through Clack. Only Claude reports costs and changed lines. Cost is what the same use would cost at API prices; on a plan you pay the plan instead.
       </p>
     {/if}
   </div>
@@ -672,6 +675,12 @@
   .agent-dot.codex,
   .fill.codex {
     background: var(--series-3);
+  }
+
+  .swatch.antigravity,
+  .agent-dot.antigravity,
+  .fill.antigravity {
+    background: var(--provider-antigravity);
   }
 
   .fill.one {

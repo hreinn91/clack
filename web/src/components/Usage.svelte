@@ -36,6 +36,7 @@
       session: 'Everything you do with Claude in the current five-hour window, across all your devices.',
       week: 'Everything you do with Claude in the current week.',
     },
+    antigravity: {},
     codex: {
       session: 'Everything you do with Codex in this window: the Codex app, the codex command, editors and clack.',
       week: 'Everything you do with Codex in the current week.',
@@ -133,6 +134,8 @@
           <p class="note">
             {#if usage.error}
               The figures could not be read: {usage.error}
+            {:else if provider === 'antigravity'}
+              Antigravity has no quota windows to report for this account.
             {:else}
               There are no plan limits to show. They apply to {provider === 'codex' ? 'ChatGPT' : 'Claude'} subscriptions; with an API key
               or a cloud provider, usage is billed as it goes instead.
@@ -140,8 +143,11 @@
           </p>
         {:else}
           <p class="hint">
-            How much of your {provider === 'codex' ? 'ChatGPT' : 'Claude'} plan is used by {name}. These limits are shared by everything
-            you do with {name}, not only what goes through clack.
+            {#if provider === 'antigravity'}
+              Google reports shared limits for each model group. The bars show the percentage used across Antigravity.
+            {:else}
+              How much of your {provider === 'codex' ? 'ChatGPT' : 'Claude'} plan is used by {name} across all your devices.
+            {/if}
           </p>
           {@render limits(provider, usage)}
         {/if}
@@ -199,6 +205,10 @@
 
   .badge.codex {
     background: var(--provider-codex);
+  }
+
+  .badge.antigravity {
+    background: var(--provider-antigravity);
   }
 
   .plan {

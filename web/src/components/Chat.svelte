@@ -474,7 +474,7 @@
           {/if}
         </button>
       {/if}
-      <TasksPanel />
+      {#if chat.provider !== 'antigravity'}<TasksPanel />{/if}
       <SubSessionsChip />
     {/if}
     {#if gone}

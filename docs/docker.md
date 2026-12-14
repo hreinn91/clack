@@ -23,6 +23,24 @@ Chats started without Docker do not show up in the container, and the other way 
 Claude Code files conversations under the path of the folder they ran in, and that path
 is different inside the container. The files in the data directory are shared either way.
 
+## Google Antigravity
+
+The standard image stays unchanged. To opt in, set `CLACK_AGY_BINARY` in `.env` to
+the absolute path on the host of a **Linux** `agy` executable for the container's
+CPU architecture. The overlay mounts that file read-only. Sign in as the `node`
+user so the credentials and CLI history live in the existing home volume.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.antigravity.yml up -d
+docker compose exec --user node clack agy login --no-browser
+docker compose exec --user node clack agy login --status
+```
+
+Use both Compose files for subsequent starts. The runtime must support bubblewrap
+and unprivileged user namespaces for Antigravity. If that check fails, run the
+Clack server directly on the host to use Antigravity. The other agents keep their
+usual setup.
+
 ## Settings
 
 Copy `.env.example` to `.env`. Docker Compose reads it and hands every line to the

@@ -57,6 +57,8 @@ export type StoredSession = {
   sessionId: string;
   /** Local log for checking a previously read transcript. Only needed on lookup. */
   transcriptPath?: string;
+  /** A provider revision when the transcript is only available through an API. */
+  revision?: string;
   cwd: string;
   title?: string;
   gitBranch?: string;
@@ -127,6 +129,8 @@ export interface AgentRun {
   readonly provider: Provider;
   /** The provider's id for the conversation; unknown for Codex until its thread exists. */
   readonly sessionId: string | undefined;
+  /** The last window reading, if this provider keeps it between runs. */
+  readonly context?: ContextUsage;
   /** A process is running for this chat. */
   readonly alive: boolean;
   /** The provider has saved the conversation (it is resumed, not created, next time). */

@@ -1,3 +1,4 @@
+import { providerName as agentName } from '../../shared/providers.mts';
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { stat } from 'node:fs/promises';
@@ -29,12 +30,14 @@ import type {
   SessionState,
   SessionSummary,
 } from '../../shared/protocol.ts';
+import { imported as importedAntigravity, metadata as antigravityMeta } from './agents/antigravity/storage.ts';
 import { MAX_COMPACT_LIMIT, MIN_COMPACT_LIMIT } from '../../shared/compactLimits.mts';
 import { catalogPersona } from '../../shared/names.mts';
 import { importPersonas, isReply, restoreReplyPersonas, selectPersona, type PersonaRoster } from './personas.ts';
 import { buildHandover, stripHandover, withHandover } from './agents/handover.ts';
 import { parseReports, reportsMessage, stripBrief, withBrief } from './agents/briefs.ts';
 import { childEntry, forgetRelations, forkSource, noteFork, updateChild } from './family.ts';
+import { antigravity } from './agents/antigravity/index.ts';
 import { backend, backends } from './agents/registry.ts';
 import type { AgentRun, RunHost, StoredSession, ToolItem } from './agents/types.ts';
 import { allRecords, chatOf, forgetChat, isEarlierSegment, noteChat, recordOf, saveSegments, segmentsOf, startChat } from './chats.ts';
@@ -103,14 +106,14 @@ function clip(text: string, max = 2000): string {
   return text.length > max ? `${text.slice(0, max)}… (${text.length - max} more characters)` : text;
 }
 
-/** "Claude" or "Codex", for what a chat says about its agent. */
-function agentName(provider: Provider): string {
-  return provider === 'codex' ? 'Codex' : 'Claude';
+type FileVersion = { path: string; size: number; mtimeMs: number; ino: number };
+type TranscriptVersion = FileVersion | { revision: string };
+
+async function transcriptVersion(info?: StoredSession): Promise<TranscriptVersion | undefined> {
+  return info?.revision ? { revision: info.revision } : versionOf(info?.transcriptPath);
 }
 
-type TranscriptVersion = { path: string; size: number; mtimeMs: number; ino: number };
-
-async function versionOf(path?: string): Promise<TranscriptVersion | undefined> {
+async function versionOf(path?: string): Promise<FileVersion | undefined> {
   if (!path) return;
   const file = await stat(path).catch(() => undefined);
   if (file?.isFile()) return { path, size: file.size, mtimeMs: file.mtimeMs, ino: file.ino };
@@ -130,7 +133,7 @@ export class LiveSession implements RunHost {
   items: Item[];
   drafts: Draft[] = [];
   state: SessionState = 'idle';
-  /** Chats start in auto mode; the agent falls back where auto is unavailable. */
+  /** Antigravity starts in Ask before changes. Other agents start in Auto where available. */
   mode: PermissionMode = 'auto';
   provider: Provider;
   /** Chosen model and effort; null leaves the choice to the agent. */
@@ -192,6 +195,7 @@ export class LiveSession implements RunHost {
     this.title = init.title;
     // A sub session keeps the mode it was started in (never looser than its parent's) across restarts.
     this.mode = childEntry(init.chatId)?.mode ?? 'auto';
+    if (this.provider === 'antigravity' && this.mode === 'auto') this.mode = 'default';
     this.items = init.items ?? [];
     const stored = personasFor(init.chatId);
     this.personas = stored ?? importPersonas(this.items, this.provider, this.model, castingFor(init.chatId, init.parentId));
@@ -203,6 +207,7 @@ export class LiveSession implements RunHost {
     if (!init.segments.length && !prefsFor(init.chatId)) saveSessionPrefs(init.chatId, init.prefs, this.personas);
     else if (!stored) savePersonas(init.chatId, this.personas);
     this.run = this.makeRun();
+    this.context = this.run.context;
   }
 
   get persona(): Persona {
@@ -219,7 +224,10 @@ export class LiveSession implements RunHost {
     const current = last && last.provider === this.provider ? last : undefined;
     // A chat's first Claude conversation takes the chat's own id; one started later, after a switch, a new one.
     const fresh = !current && this.provider === 'claude' && this.segments.length ? randomUUID() : undefined;
-    return backend(this.provider).run(this, current?.sessionId ?? fresh, current !== undefined);
+    // A mixed chat must still open and allow a switch when agy has been removed.
+    // Creating the idle run does no I/O with the CLI. Sending checks availability.
+    const agent = this.provider === 'antigravity' ? antigravity : backend(this.provider);
+    return agent.run(this, current?.sessionId ?? fresh, current !== undefined);
   }
 
   get hasProcess(): boolean {
@@ -302,9 +310,14 @@ export class LiveSession implements RunHost {
 
   async historyUnchanged(): Promise<boolean> {
     if (Date.now() - Math.max(this.lastActivity, this.lastSeen) >= config.idleMs) return false;
-    const checks = this.segments.map(async (_, i) => {
+    const checks = this.segments.map(async (part, i) => {
       const before = this.versions[i];
       if (!before) return false;
+      if ('revision' in before) {
+        const agent = backends().find(b => b.provider === part.provider);
+        const info = await agent?.find(part.sessionId).catch(() => undefined);
+        return info?.revision === before.revision;
+      }
       const now = await versionOf(before.path);
       return now && now.size === before.size && now.mtimeMs === before.mtimeMs && now.ino === before.ino;
     });
@@ -316,8 +329,10 @@ export class LiveSession implements RunHost {
     const index = this.segments.length - 1;
     const last = this.segments[index];
     if (!last || last.provider !== this.provider) return;
-    const path = this.versions[index]?.path ?? (await backend(last.provider).find(last.sessionId))?.transcriptPath;
-    this.versions[index] = await versionOf(path);
+    const before = this.versions[index];
+    this.versions[index] = before && 'path' in before
+      ? await versionOf(before.path)
+      : await transcriptVersion(await backend(last.provider).find(last.sessionId));
   }
 
   // ---- actions from the UI -------------------------------------------------
@@ -332,6 +347,7 @@ export class LiveSession implements RunHost {
     if (!isFolder(this.cwd)) {
       throw new Error(`This chat's folder, ${folderLabel(this.cwd)}, was deleted. Recreate it or pick another folder to continue.`);
     }
+    if (this.provider === 'antigravity') backend(this.provider);
     const id = randomUUID();
     if (!this.title) {
       // A list of attached files at the end of the message is not what the chat is about.
@@ -367,6 +383,10 @@ export class LiveSession implements RunHost {
   }
 
   async setMode(mode: PermissionMode): Promise<void> {
+    if (this.provider === 'antigravity') {
+      if (mode === 'auto') throw new Error('Antigravity does not support Auto in Clack.');
+      if (this.state === 'running') throw new Error('Wait for Antigravity to finish before changing permissions.');
+    }
     this.mode = mode;
     if (childEntry(this.sessionId)) updateChild(this.sessionId, { mode });
     await this.run.setMode(mode);
@@ -383,11 +403,14 @@ export class LiveSession implements RunHost {
     if (this.state === 'running') throw new Error(`Wait for ${agentName(this.provider)} to finish before changing the model or effort.`);
     const switching = provider !== this.provider;
     if (switching) {
+      // Check availability before tearing down the current agent.
+      backend(provider);
       const started = this.savedOnDisk || this.items.some((item) => item.kind === 'user');
       const from = this.provider;
       const fromModel = this.activeModel ?? this.model ?? undefined;
       await this.run.settle();
       this.provider = provider;
+      if (provider === 'antigravity' && this.mode !== 'plan') this.mode = 'default';
       this.model = prefs.model;
       this.effort = prefs.effort;
       this.activeModel = undefined;
@@ -412,6 +435,7 @@ export class LiveSession implements RunHost {
       await this.run.configure(prefs.model, prefs.effort);
       if (prefs.model !== this.model) {
         this.activeModel = undefined;
+        if (this.provider === 'antigravity') this.context = undefined;
         selectPersona(this.personas, castingFor(this.chatId));
       }
       this.model = prefs.model;
@@ -587,6 +611,7 @@ export class LiveSession implements RunHost {
    * if nothing is going on, or else once a message is sent and nothing is.
    */
   async setCompactLimit(limit: number | null): Promise<void> {
+    if (this.provider === 'antigravity') throw new Error('Antigravity manages its own context window.');
     if (limit === this.compactLimit) return;
     this.compactLimit = limit;
     saveCompactLimit(this.sessionId, limit);
@@ -958,7 +983,7 @@ async function reopen(id: string, existing?: LiveSession): Promise<LiveSession> 
 /**
  * A chat with no record of its own is one provider's conversation under its
  * own id: every chat from before Codex, and conversations started elsewhere
- * (the claude or codex command) in a folder clack knows.
+ * (the claude, codex or agy command) in a folder clack knows.
  */
 async function plainSession(chatId: string): Promise<StoredSession | undefined> {
   for (const b of backends()) {
@@ -993,7 +1018,8 @@ async function loadFromDisk(chatId: string): Promise<LiveSession> {
   const last = segments.at(-1)!;
   const record = recordOf(chatId);
   // The provider's own record says where the chat works; clack's record stands in where the provider's list misses it.
-  const providerSession = plain ?? await backend(last.provider).find(last.sessionId).catch(() => undefined);
+  const current = backends().find(b => b.provider === last.provider);
+  const providerSession = plain ?? await current?.find(last.sessionId).catch(() => undefined);
   const info = providerSession ??
     (record?.cwd ? { cwd: record.cwd, title: record.title } : undefined);
   // Sessions from anywhere else on this computer are treated as if they did not exist.
@@ -1019,7 +1045,7 @@ async function loadFromDisk(chatId: string): Promise<LiveSession> {
       const agent = backend(segment.provider);
       const stored = segment === last ? providerSession : await agent.find(segment.sessionId);
       // Check before reading: a concurrent append must invalidate this copy on the next open.
-      const version = await versionOf(stored?.transcriptPath);
+      const version = await transcriptVersion(stored);
       part = await agent.history(segment.sessionId, stored);
       versions.push(version);
     } catch (err) {
@@ -1052,7 +1078,7 @@ async function loadFromDisk(chatId: string): Promise<LiveSession> {
     cwd: currentCwd(chatId, info.cwd),
     prefs: prefsFor(chatId) ?? {
       provider: last.provider,
-      model: last.provider === 'codex' ? providerSession?.model ?? last.model ?? null : null,
+      model: last.provider !== 'claude' ? providerSession?.model ?? last.model ?? null : null,
       effort: providerSession?.effort ?? null,
     },
     segments: [...segments],
@@ -1062,8 +1088,7 @@ async function loadFromDisk(chatId: string): Promise<LiveSession> {
   });
   live.set(chatId, session);
   // How warm the cache still is: read from the provider's log in the background, so opening does not wait for it.
-  void backend(last.provider)
-    .cacheHistory?.(last.sessionId, providerSession?.transcriptPath)
+  void current?.cacheHistory?.(last.sessionId, providerSession?.transcriptPath)
     .then((cache) => cache && session.restoreCache(cache))
     .catch(() => undefined);
   return session;
@@ -1174,9 +1199,18 @@ export async function setArchived(sessionId: string, archived: boolean): Promise
   bus.emit('sessions_changed');
 }
 
+function hasImported(parts: readonly Segment[]) {
+  return parts.some(part => part.provider === 'antigravity' && importedAntigravity(part.sessionId));
+}
+
 /** Deletes a chat's conversation for good, on every provider it ran on. The files in its folder stay. */
-export async function deleteChat(sessionId: string): Promise<void> {
+export async function deleteChat(sessionId: string): Promise<'archived' | 'deleted'> {
   const session = await openSession(sessionId);
+  if (hasImported(session.parts)) {
+    // Preserve every segment of a mixed chat, along with its children and artifacts.
+    await setArchived(sessionId, true);
+    return 'archived';
+  }
   // A sub session: the chat that started it lists one fewer in its header.
   const parent = childEntry(sessionId)?.parent;
   await session.discard();
@@ -1196,6 +1230,7 @@ export async function deleteChat(sessionId: string): Promise<void> {
   await forgetDiagrams(sessionId);
   if (parent) liveSession(parent)?.refresh();
   bus.emit('sessions_changed');
+  return 'deleted';
 }
 
 /**
@@ -1251,6 +1286,7 @@ export async function listSummaries(): Promise<SessionSummary[]> {
     summaries.push({
       sessionId: chatId,
       provider: open?.provider ?? stored.provider,
+      ...(hasImported(segmentsOf(chatId) ?? [{ provider: stored.provider, sessionId: stored.sessionId, startedAt: 0 }]) ? { imported: true } : {}),
       ...(stored.model ? { model: stored.model } : {}),
       title: recordOf(chatId)?.title ?? stored.title ?? open?.title ?? 'Untitled',
       folder: folderLabel(cwd),
@@ -1303,13 +1339,14 @@ export async function listSummaries(): Promise<SessionSummary[]> {
     summaries.push({
       sessionId: chatId,
       provider: open?.provider ?? last.provider,
+      ...(hasImported(record.segments) ? { imported: true } : {}),
       ...(last.model ? { model: last.model } : {}),
       title: open?.title ?? record.title ?? 'Untitled',
       folder: folderLabel(cwd),
       missing: !isFolder(cwd),
       lastModified: open?.lastActivity ?? last.startedAt,
       running: open?.state === 'running',
-      archived: false,
+      archived: last.provider === 'antigravity' && !!antigravityMeta(last.sessionId).archived,
       ...activityOf(chatId, open),
       ...relationsOf(chatId),
     });

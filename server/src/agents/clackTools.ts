@@ -1,10 +1,12 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { join } from 'node:path';
+import { config } from '../config.ts';
 import { readFile } from 'node:fs/promises';
 import { ArtifactError, artifactFile, createArtifact, listArtifacts, updateArtifact } from '../artifacts.ts';
 import { stepsFromInput } from './types.ts';
 
-// Clack's own tools, for both agents: Claude Code gets them in process (see
-// claude/run.ts), Codex through a small MCP server that calls back here (see
+// Claude Code gets Clack's tools in process (see claude/run.ts).
+// Codex and Antigravity use a small MCP server that calls back here (see
 // server/plugin/mcp/clack-tools.mjs). They make and change artifacts, which
 // Clack keeps outside the chat's folder, where the agent cannot write itself,
 // and show the person the steps of the work under way (update_steps), which
@@ -37,7 +39,7 @@ export function provideFamilyTools(run: typeof familyTools): void {
 }
 export type ClackToolName = (typeof CLACK_TOOL_NAMES)[number];
 
-/** Describes the tools the same way for both agents (JSON Schema, as MCP wants it). */
+/** Describes the tools the same way for all agents (JSON Schema, as MCP wants it). */
 export const CLACK_TOOLS: {
   name: ClackToolName;
   description: string;
@@ -259,8 +261,36 @@ export async function runClackTool(chatId: string, cwd: string, name: string, ar
 /** The secret Clack's MCP server for Codex sends back with each call; made fresh at every start. */
 export const toolToken = randomBytes(32).toString('base64url');
 
-export function validToolToken(given: unknown): boolean {
+const CLACK_SKILLS = ['artifacts', 'delegate', 'mermaid-diagrams'];
+export const ANTIGRAVITY_TOOLS = [...CLACK_TOOLS, {
+  name: 'read_skill',
+  description: 'Read Clack instructions before making artifacts, delegating work to chats, or drawing Mermaid diagrams.',
+  inputSchema: { type: 'object', properties: { name: { type: 'string', enum: CLACK_SKILLS } }, required: ['name'] },
+  annotations: { readOnlyHint: true },
+}];
+
+export function readSkill(name: unknown): Promise<string> {
+  if (typeof name !== 'string' || !CLACK_SKILLS.includes(name)) throw new Error('Unknown Clack skill.');
+  return readFile(join(config.pluginDir, 'skills', name, 'SKILL.md'), 'utf8');
+}
+
+export function scopedToolToken(given: unknown) {
+  return typeof given === 'string' && scoped.has(given);
+}
+
+// A stdio bridge can act only for its own chat, and only while the agent is running.
+const scoped = new Map<string, string>();
+
+export function issueToolToken(chatId: string) {
+  const token = randomBytes(32).toString('hex');
+  scoped.set(token, chatId);
+  return { token, revoke: () => scoped.delete(token) };
+}
+
+export function validToolToken(given: unknown, chatId?: string): boolean {
   if (typeof given !== 'string') return false;
+  const owner = scoped.get(given);
+  if (owner !== undefined) return chatId === undefined || owner === chatId;
   const a = Buffer.from(given);
   const b = Buffer.from(toolToken);
   return a.length === b.length && timingSafeEqual(a, b);

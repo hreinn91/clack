@@ -117,6 +117,7 @@
         bundled: 'Built in',
         userSettings: 'Yours',
         projectSettings: 'This folder',
+        project: 'This folder',
         localSettings: 'This folder',
         policySettings: 'Managed',
         syncedSkills: 'Your Claude account',
@@ -135,7 +136,7 @@
     return (
       {
         user: 'Yours',
-        project: "This folder's .mcp.json",
+        project: provider === 'antigravity' ? 'This folder' : "This folder's .mcp.json",
         local: 'This folder (local)',
         claudeai: 'claude.ai connector',
         plugin: 'Plugin',
@@ -149,6 +150,7 @@
   }
 
   const STATUS: Record<Capabilities['mcpServers'][number]['status'], { label: string; tone: string }> = {
+    configured: { label: 'Configured', tone: 'quiet' },
     connected: { label: 'Connected', tone: 'good' },
     'needs-auth': { label: 'Needs sign-in', tone: 'warn' },
     failed: { label: 'Failed', tone: 'bad' },
@@ -202,7 +204,10 @@
     {/if}
 
     <p class="intro">
-      {#if provider === 'codex'}
+      {#if provider === 'antigravity'}
+        Clack provides its tools and skills for each Antigravity chat. Other entries reflect CLI configuration in this folder and your account.
+        Configured servers may require sign-in or approval. Built-in tools appear as you use them.
+      {:else if provider === 'codex'}
         What Codex can use in your chats: MCP servers and their tools, skills, and Codex's built-in tools. They are set up
         in <code>~/.codex/config.toml</code> on the server; a folder can add skills of its own.
       {:else}
@@ -229,7 +234,7 @@
     {#if error}<p class="error" role="alert">{error}</p>{/if}
 
     {#if loading && !found}
-      <p class="wait"><span class="spinner"></span> Asking {provider === 'codex' ? 'Codex' : 'Claude Code'}… MCP servers can take a few seconds to connect.</p>
+      <p class="wait"><span class="spinner"></span> Asking {agent}… MCP servers can take a few seconds to connect.</p>
     {:else if found}
       <p class="checked">
         {#if loading}Asking again…{:else}Checked {ago(found.measuredAt) === 'now' ? 'just now' : `${ago(found.measuredAt)} ago`}.{/if}
@@ -245,7 +250,7 @@
           <h2>MCP servers <span class="count">{servers.length}</span></h2>
           {#if servers.length}
             <ul class="servers">
-              {#each servers as server (server.name)}
+              {#each servers as server}
                 {@const status = STATUS[server.status] ?? { label: server.status, tone: 'quiet' }}
                 <li>
                   <details open={query !== '' && server.tools.length > 0}>
@@ -305,11 +310,11 @@
             {/if}
           </p>
           <ul class="rows">
-            {#each skills as skill (skill.name)}
+            {#each skills as skill}
               <li>
                 <div class="head">
                   <code>{skill.invocable ? '/' : ''}{skill.name}</code>
-                  {#if !skill.invocable}
+                  {#if !skill.invocable && provider === 'claude'}
                     <span class="tag only" title="Claude uses this skill on its own; it cannot be run as a /command">Claude only</span>
                   {/if}
                   <span class="tag">{skillSource(skill.source, skill.plugin)}</span>
@@ -317,7 +322,7 @@
                 {#if skill.description}
                   <p class="desc" title={skill.description}>{skill.description}</p>
                 {:else}
-                  <p class="desc none">Claude Code gives no description for this one.</p>
+                  <p class="desc none">No description available.</p>
                 {/if}
               </li>
             {/each}
@@ -364,7 +369,9 @@
           <h2>Built-in tools <span class="count">{tools.length}</span></h2>
           {#if found.tools}
             <p class="lead">
-              {#if provider === 'codex'}
+              {#if provider === 'antigravity'}
+                Built-in tools observed {folder ? 'in this folder' : 'across folders'} since Clack started.
+              {:else if provider === 'codex'}
                 Codex's own tools. Permission mode and Codex's sandbox decide which of them ask first.
               {:else}
                 Claude Code's own tools, as the last chat to start reported them ({ago(found.tools.seenAt) === 'now' ? 'just now' : `${ago(found.tools.seenAt)} ago`}).
@@ -377,7 +384,11 @@
               {/each}
             </ul>
           {:else}
-            <p class="empty">Claude Code names its built-in tools when a conversation starts. Send a message in any chat and they show up here.</p>
+            {#if provider === 'antigravity'}
+              <p class="empty">No native tool calls observed in this folder yet.</p>
+            {:else}
+              <p class="empty">Claude Code names its built-in tools when a conversation starts. Send a message in any chat and they show up here.</p>
+            {/if}
           {/if}
         </section>
       {/if}
@@ -389,6 +400,7 @@
   /* Which agent's tools are shown: one tile per agent, in its colour. */
   .agents {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
 
@@ -411,6 +423,10 @@
     color: var(--provider-codex);
   }
 
+  .agents button.antigravity :global(svg) {
+    color: var(--provider-antigravity);
+  }
+
   .agents button.on {
     border-color: var(--accent);
     background: var(--accent-soft);
@@ -418,6 +434,21 @@
 
   .agents small {
     color: var(--muted);
+  }
+
+  @media (max-width: 580px) {
+    .agents {
+      gap: 5px;
+    }
+
+    .agents button {
+      padding: 8px;
+      gap: 4px;
+    }
+
+    .agents small {
+      display: none;
+    }
   }
 
   .scroll {

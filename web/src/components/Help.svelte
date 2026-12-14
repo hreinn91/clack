@@ -100,11 +100,10 @@
     <section>
       <h2>Agents on this server</h2>
       <p class="hint">
-        clack runs each chat on Claude Code or Codex, on the computer the server runs on. Either one is enough; with both,
-        the model menu in a chat offers both, and a chat can move from one to the other.
+        Clack runs Claude Code, Codex and Google Antigravity on the server computer. Sign in to at least one agent. Use the model menu to switch during a chat.
       </p>
       <div class="agents">
-        {#each ['claude', 'codex'] as Provider[] as provider (provider)}
+        {#each ['claude', 'codex', 'antigravity'] as Provider[] as provider (provider)}
           {@const s = status(provider)}
           <div class="agent" class:off={s && !s.available}>
             <span class="tile {provider}"><ProviderMark {provider} size={16} /></span>
@@ -114,7 +113,8 @@
                 {#if !app.providers.length}
                   Checking…
                 {:else if !s}
-                  Turned off on this server (<code>CLACK_CODEX=off</code>)
+                  {#if provider === 'antigravity'}CLI unavailable or disabled on this server
+                  {:else}Turned off on this server (<code>CLACK_CODEX=off</code>){/if}
                 {:else if s.available}
                   <span class="dot good"></span> Signed in{s.plan ? ` · ${titled(s.plan)}` : ''}
                 {:else}
@@ -170,6 +170,17 @@
     </section>
 
     <section>
+      <h2><span class="tile small antigravity"><ProviderMark provider="antigravity" size={13} /></span> Signing in to Antigravity</h2>
+      <p>Install Google's Antigravity CLI on the server. Sign in as the same user who runs Clack.</p>
+      {@render command('agy login')}
+      <p>On a server without a browser, use <code>agy login --no-browser</code>. Check the account and available models, then refresh the agents above.</p>
+      {@render command('agy login --status')}
+      {@render command('agy models')}
+      <p>Set <code>CLACK_ANTIGRAVITY_PATH</code> in <code>.env</code> if Clack cannot find <code>agy</code>. Restart Clack after changing settings.
+        New Antigravity chats ask before changes. Plan only saves a plan to review or pass to another chat.</p>
+    </section>
+
+    <section>
       <h2>Keyboard shortcuts</h2>
       <table>
         <tbody>
@@ -192,7 +203,7 @@
           handed the conversation so far.
         </li>
         <li>
-          <strong>Which agent is which.</strong> Claude's spark and Codex's <code>&gt;_</code> show on replies, beside each
+          <strong>Which agent is which.</strong> Claude's spark, Codex's terminal and Antigravity's arch show on replies, beside each
           chat in the sidebar, and on the chip under a chat's title, which also shows that agent's plan limits.
         </li>
         <li>
@@ -205,7 +216,7 @@
         </li>
         <li>
           <strong>@ mentions.</strong> Type <code>@</code> in the message box to pick a file or folder from the chat's folder;
-          Claude gets the file's contents with your message.
+          The agent gets the file's contents with your message.
         </li>
         <li>
           <strong>Files.</strong> Click a file mention or choose <strong>Open in Files</strong> on a tool call to read a file
@@ -229,7 +240,7 @@
           rail lists them all.
         </li>
         <li>
-          <strong>Stats.</strong> <a href="#/stats">Stats</a> shows how you have used Claude and Codex over time: tokens, cost at
+          <strong>Stats.</strong> <a href="#/stats">Stats</a> shows how you have used the agents over time: tokens, cost at
           API prices, models, projects, tools and when you work. It reads the agents' own records on the server, numbers only,
           and uses no tokens.
         </li>
@@ -436,6 +447,10 @@
 
   .tile.codex {
     background: var(--provider-codex);
+  }
+
+  .tile.antigravity {
+    background: var(--provider-antigravity);
   }
 
   .tile.small {

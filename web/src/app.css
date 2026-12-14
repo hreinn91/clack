@@ -63,6 +63,7 @@
   /* Each agent's own colour, for its sign wherever chats, usage or tools are told apart by agent. */
   --provider-claude: #c2571a;
   --provider-codex: #1f7a8c;
+  --provider-antigravity: #4774d6;
   --add: #e3f5ea;
   --git-added-text: color-mix(in srgb, var(--presence) 65%, var(--text));
   --del: #fbe9ee;
