@@ -23,14 +23,50 @@ export function markdownLinkTitle(source: string): string {
   return linkTitle(document.importNode(link, false).href, link.getAttribute('title'));
 }
 
-export function renderMarkdown(source: string): string {
+/**
+ * Texts rendered lately and their HTML, the most recently used last, so a
+ * message shown again (another chat and back, a tab, the Steps or Raw view)
+ * is not parsed again. The HTML depends on the text alone: link tooltips are
+ * added on hover (linkTitles.ts).
+ */
+const remembered = new Map<string, string>();
+/** Characters kept, of the texts and their HTML together. */
+let rememberedSize = 0;
+const REMEMBER_LIMIT = 4_000_000;
+
+/**
+ * `remember`: keep the result for the next time this exact text is shown.
+ * Left off for text that is still changing (a reply arriving, a note being
+ * typed), whose in-between versions would only push out the useful ones.
+ */
+export function renderMarkdown(source: string, { remember = false }: { remember?: boolean } = {}): string {
+  const known = remembered.get(source);
+  if (known !== undefined) {
+    remembered.delete(source);
+    remembered.set(source, known);
+    return known;
+  }
   // Sanitized into a fragment, so the copy buttons go in without the HTML being parsed a second time.
   const fragment = DOMPurify.sanitize(marked.parse(source, { async: false }), { RETURN_DOM_FRAGMENT: true });
   if (fragment === null) return '';
   addCopyButtons(fragment);
   const holder = document.createElement('template');
   holder.content.append(fragment);
-  return holder.innerHTML;
+  const html = holder.innerHTML;
+  if (remember) keep(source, html);
+  return html;
+}
+
+function keep(source: string, html: string): void {
+  const size = source.length + html.length;
+  if (size > REMEMBER_LIMIT / 20) return;
+  remembered.set(source, html);
+  rememberedSize += size;
+  for (const [text, old] of remembered) {
+    if (rememberedSize <= REMEMBER_LIMIT) break;
+    remembered.delete(text);
+    rememberedSize -= text.length + old.length;
+  }
 }
 
 const COPY_ICON =

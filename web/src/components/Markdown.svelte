@@ -1,11 +1,70 @@
 <script lang="ts">
+  import { flushSync, untrack } from 'svelte';
   import { renderMarkdown } from '../lib/markdown';
   import { mountDiagrams } from '../lib/mountDiagrams';
 
-  // `streaming`: the text is still arriving, so diagrams wait until it is whole.
-  let { text, streaming = false }: { text: string; streaming?: boolean } = $props();
+  // `streaming`: a reply still arriving, so diagrams wait until it is whole.
+  // `arriving`: the text is still growing (a plan being written), and drawn as `streaming` is.
+  let { text, streaming = false, arriving = false }: { text: string; streaming?: boolean; arriving?: boolean } = $props();
 
-  const html = $derived(renderMarkdown(text));
+  /**
+   * While the text is still arriving it is drawn about 30 times a second, with
+   * the latest text, rather than once for every piece. Each drawing renders the
+   * whole text and the page around it, so when that gets slow the drawings
+   * spread out further (up to 150 ms apart), leaving the page time for
+   * everything else. Any other text is drawn straight away.
+   */
+  const throttled = $derived(streaming || arriving);
+  const GAP = 33;
+  let shown = $state(untrack(() => text));
+  let frame = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** When the last drawing was, and how long it took, in milliseconds. */
+  let last = 0;
+  let cost = 0;
+
+  function draw() {
+    frame = 0;
+    const start = performance.now();
+    shown = text;
+    flushSync();
+    last = performance.now();
+    cost = last - start;
+  }
+
+  $effect(() => {
+    const next = text;
+    if (next === untrack(() => shown)) return;
+    // Drawn straight from `text`; kept in step, so drawing starts from the latest if it starts arriving.
+    if (!throttled) {
+      shown = next;
+      return;
+    }
+    if (frame || timer) return;
+    const wait = last + Math.max(GAP, Math.min(150, cost * 3)) - performance.now();
+    if (wait <= 0) {
+      frame = requestAnimationFrame(draw);
+      return;
+    }
+    timer = setTimeout(() => {
+      timer = undefined;
+      frame = requestAnimationFrame(draw);
+    }, wait);
+  });
+
+  $effect(() => () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+  });
+
+  /** Only the first text drawn is remembered: later ones are a text still changing, whose versions are not shown again. */
+  let drawn = false;
+  const html = $derived.by(() => {
+    const source = throttled ? shown : text;
+    const remember = !drawn && !throttled;
+    drawn = true;
+    return renderMarkdown(source, { remember });
+  });
   let body = $state<HTMLElement>();
 
   // ```mermaid blocks become diagrams.

@@ -1,8 +1,12 @@
 <script lang="ts">
   import type { PlanItem } from '../../../shared/protocol';
+  import { getChat } from '../lib/chatContext';
   import Markdown from './Markdown.svelte';
 
   let { plan }: { plan: PlanItem } = $props();
+  const chat = getChat();
+  /** Still being written: the newest thing in a chat at work. */
+  const writing = $derived(chat.running && chat.items.at(-1)?.id === plan.id);
   const completed = $derived(plan.steps.filter(step => step.status === 'completed').length);
 </script>
 
@@ -11,7 +15,7 @@
     <h2>Plan</h2>
     {#if plan.steps.length}<span>{completed} of {plan.steps.length} complete</span>{/if}
   </header>
-  {#if plan.markdown}<Markdown text={plan.markdown} />{/if}
+  {#if plan.markdown}<Markdown text={plan.markdown} arriving={writing} />{/if}
   {#if plan.steps.length}
     <ul aria-label="Plan steps">
       {#each plan.steps as step}

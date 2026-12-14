@@ -40,6 +40,7 @@ import { libraries } from './notes.svelte';
 import { ChatSession, type Pane } from './chat.svelte';
 import * as panes from './panes';
 import type { Panes } from './panes';
+import { reconcile } from './reconcile';
 
 function readChatVisits(): string[] {
   try {
@@ -582,7 +583,9 @@ class AppState {
 
   async loadSessions(): Promise<void> {
     try {
-      this.sessions = await api<SessionSummary[]>('/api/sessions');
+      // Chats that did not change keep their rows; a list that did not change at all is left as it is.
+      const sessions = reconcile(this.sessions, await api<SessionSummary[]>('/api/sessions'), (chat) => chat.sessionId);
+      if (sessions !== this.sessions) this.sessions = sessions;
       this.sessionsLoaded = true;
       // Deleted chats (here or elsewhere) lose their tabs; the ones on screen close when they are deleted.
       const known = new Set(this.sessions.map((chat) => chat.sessionId));
@@ -597,7 +600,11 @@ class AppState {
 
   async loadFolders(): Promise<void> {
     try {
-      [this.folders, this.roots] = await Promise.all([api<FolderInfo[]>('/api/folders'), api<FolderRoot[]>('/api/roots')]);
+      const [folders, roots] = await Promise.all([api<FolderInfo[]>('/api/folders'), api<FolderRoot[]>('/api/roots')]);
+      const shownFolders = reconcile(this.folders, folders, (folder) => folder.name);
+      const shownRoots = reconcile(this.roots, roots, (root) => root.path);
+      if (shownFolders !== this.folders) this.folders = shownFolders;
+      if (shownRoots !== this.roots) this.roots = shownRoots;
     } catch (err) {
       this.#fail(err);
     }

@@ -16,6 +16,7 @@
   import TurnSteps from './TurnSteps.svelte';
   import { isPlanCall } from '../lib/steps';
   import { JUMP_EVENT } from '../lib/chatScroll';
+  import { reuseGroups } from '../lib/chatGroups';
   import { artifacts } from '../lib/artifacts.svelte';
   import Avatar from './Avatar.svelte';
   import Composer from './Composer.svelte';
@@ -170,6 +171,8 @@
    */
   const stepsView = $derived(app.chatView === 'steps');
 
+  /** The groups last shown, kept to compare the next ones with. */
+  let shownGroups: Group[] = [];
   const groups = $derived.by(() => {
     let out: Group[] = [];
     let day = '';
@@ -234,7 +237,9 @@
         group.name = authorName(group.model, group.items.find((item) => item.effort)?.effort, group.provider);
       }
     }
-    return out;
+    // Groups that did not change stay the same objects, so their messages are not drawn again.
+    shownGroups = reuseGroups(shownGroups, out);
+    return shownGroups;
   });
 
   // Streaming text, the working indicator and questions for the person all belong to Claude's current turn.

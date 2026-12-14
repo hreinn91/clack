@@ -15,4 +15,9 @@ import App from './App.svelte';
 // Code blocks in replies, notes and artifacts get a copy button.
 installCodeCopy();
 installLinkTitles();
+// Chromium-based browsers keep the view steady while messages scrolled out of
+// sight are skipped and drawn again as they come back (see Message.svelte).
+// WebKit (Safari, the macOS app) moves the view when it does that, so there
+// every message is drawn, as before. Chrome on iOS is WebKit, and says CriOS.
+if (/\bChrome\/\d/.test(navigator.userAgent)) document.documentElement.classList.add('skip-offscreen');
 mount(App, { target: document.getElementById('app')! });
