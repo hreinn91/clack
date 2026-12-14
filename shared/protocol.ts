@@ -408,7 +408,12 @@ export type LogEntry = {
 export type LogPage = {
   /** Directory on the server that holds the full log files. */
   dir: string;
+  /** The newest entries that match, oldest first. */
   entries: LogEntry[];
+  /** Where to carry on for older entries (pass it back as `before`); null when the log begins here. */
+  before: string | null;
+  /** The entries stop at the time asked for (`since`), and `before` is the first one older than that. */
+  older: boolean;
 };
 
 export type SessionEvent =

@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { tick, untrack } from 'svelte';
   import type { LogEntry, LogKind } from '../../../shared/protocol';
   import { providerName } from '../lib/format';
-  import { app } from '../lib/state.svelte';
+  import { app, type LogFilter } from '../lib/state.svelte';
   import ProviderMark from './ProviderMark.svelte';
 
   // Tool calls and their results are one thing to a reader, so they share a filter.
@@ -26,13 +27,64 @@
 
   const LONG = 600;
 
+  /** How far back the log is read; 0 is all of it. */
+  const RANGES: { days: number; label: string; title: string }[] = [
+    { days: 1, label: '1d', title: 'The last day' },
+    { days: 5, label: '5d', title: 'The last 5 days' },
+    { days: 30, label: '30d', title: 'The last 30 days' },
+    { days: 90, label: '90d', title: 'The last 90 days' },
+    { days: 0, label: 'All', title: 'The whole log' },
+  ];
+
   let shown = $state<Record<string, boolean>>(Object.fromEntries(GROUPS.map((g) => [g.key, true])));
   let search = $state('');
+  let days = $state(5);
+  const range = $derived(RANGES.find((r) => r.days === days)!);
+  /** The next range further back, when there is one. */
+  const wider = $derived(RANGES[RANGES.indexOf(range) + 1]);
   let expanded = $state<Record<string, boolean>>({});
 
   let scroller = $state<HTMLElement>();
   let list = $state<HTMLElement>();
   let follow = true;
+
+  // The log is read from the server's files a page at a time, filtered there, so a page holds a
+  // thousand of what is shown (hide Tools, and the prompts and responses go back weeks). Older
+  // pages come in when the top is reached; new entries arrive as they are written.
+
+  const kinds = $derived(GROUPS.filter((g) => shown[g.key]).flatMap((g) => g.kinds));
+  /** Every kind shown: none named, so the server has nothing to leave out. */
+  const allKinds = $derived(GROUPS.every((g) => shown[g.key]));
+  /** The search, once typing has paused. */
+  let searched = $state('');
+  $effect(() => {
+    const typed = search;
+    const timer = setTimeout(() => (searched = typed), 250);
+    return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    const filter: LogFilter = { ...(allKinds ? {} : { kinds }), ...(searched.trim() ? { search: searched } : {}), ...(days ? { days } : {}) };
+    untrack(() => {
+      // Further back only: what is shown stays, and the older pages come in above it.
+      if (app.widenLogs(filter)) {
+        if (scroller && scroller.scrollTop < 300) void earlier();
+        return;
+      }
+      follow = true;
+      void app.loadLogs(filter);
+    });
+  });
+
+  /** The page before the oldest shown, put in front without moving what is in view. */
+  async function earlier() {
+    const view = scroller;
+    if (!view || !app.logsBefore || app.logsOlder || app.logsLoading) return;
+    const from = view.scrollHeight - view.scrollTop;
+    await app.loadEarlierLogs();
+    await tick();
+    if (!follow) view.scrollTop = view.scrollHeight - from;
+  }
 
   const visible = $derived.by(() => {
     const kinds = new Set(GROUPS.filter((g) => shown[g.key]).flatMap((g) => g.kinds));
@@ -61,12 +113,16 @@
   function onscroll() {
     if (!scroller) return;
     follow = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+    // Near the top: the page before comes in, as in a chat.
+    if (!follow && scroller.scrollTop < 300) void earlier();
   }
 
   $effect(() => {
-    void app.watchLogs(true);
-    return () => void app.watchLogs(false);
+    app.watchLogs(true);
+    return () => app.watchLogs(false);
   });
+
+  const oldest = $derived(visible[0]);
 
   // Stay on the newest line, like `tail -f`, unless the reader has scrolled up.
   $effect(() => {
@@ -82,6 +138,10 @@
   });
 </script>
 
+{#snippet widen()}
+  <button class="link" onclick={() => (days = wider!.days)}>{wider!.days ? `Go back ${wider!.days} days` : 'Show the whole log'}</button>
+{/snippet}
+
 <div class="tools">
   <div class="filters" role="group" aria-label="Show">
     {#each GROUPS as group (group.key)}
@@ -90,11 +150,27 @@
       </button>
     {/each}
   </div>
+  <div class="seg" role="group" aria-label="How far back">
+    {#each RANGES as r (r.days)}
+      <button class:on={days === r.days} aria-pressed={days === r.days} title={r.title} onclick={() => (days = r.days)}>{r.label}</button>
+    {/each}
+  </div>
   <input type="search" placeholder="Filter by text, folder or device" aria-label="Filter log" bind:value={search} />
 </div>
 
 <div class="scroll" bind:this={scroller} {onscroll}>
   <div class="list" bind:this={list}>
+    {#if app.logsOlder && visible.length}
+      <p class="earlier start">The start of {range.title.toLowerCase()}.{#if wider}{' '}{@render widen()}{/if}</p>
+    {:else if app.logsBefore && !app.logsOlder}
+      <div class="earlier">
+        <button class="load" onclick={earlier} disabled={app.logsLoading}>
+          {#if app.logsLoading}<span class="spinner"></span> Loading…{:else}Show earlier entries{/if}
+        </button>
+      </div>
+    {:else if visible.length}
+      <p class="earlier start">The start of the log{allKinds && !searched.trim() ? '' : ' for these filters'}.</p>
+    {/if}
     {#each visible as entry (entry.id)}
       {@const long = entry.text.length > LONG}
       <div class="entry" class:error={entry.error}>
@@ -122,14 +198,24 @@
       </div>
     {:else}
       <p class="empty">
-        {app.logs.length ? 'Nothing matches the filters.' : 'Nothing logged yet. Send a message in a chat and it shows up here.'}
+        {#if app.logsLoading}
+          Loading…
+        {:else if app.logsOlder}
+          Nothing {!allKinds || search.trim() ? 'matches the filters' : 'logged'} in {range.title.toLowerCase()}.{#if wider}{' '}{@render widen()}{/if}
+        {:else if !allKinds || search.trim()}
+          Nothing matches the filters.
+        {:else}
+          Nothing logged yet. Send a message in a chat and it shows up here.
+        {/if}
       </p>
     {/each}
   </div>
 </div>
 
 <footer>
-  <span>{visible.length.toLocaleString()} of {app.logs.length.toLocaleString()} recent entries</span>
+  <span>
+    {visible.length.toLocaleString()} {visible.length === 1 ? 'entry' : 'entries'}{#if oldest}, back to {time(oldest)}{/if}{#if app.logsBefore && !app.logsOlder}{' · scroll up for earlier ones'}{/if}
+  </span>
   {#if app.logDir}<span class="dir">Full log files on the server: <code>{app.logDir}</code></span>{/if}
 </footer>
 
@@ -179,6 +265,46 @@
     border-color: var(--accent);
     background: var(--accent-soft);
     color: var(--text);
+  }
+
+  .seg {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--sunken);
+  }
+
+  .seg button {
+    height: 26px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .seg button:hover {
+    color: var(--text);
+  }
+
+  .seg button.on {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 14%);
+  }
+
+  .link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   input {
@@ -258,6 +384,38 @@
     border: 0;
     background: none;
     color: var(--link);
+    font-size: 12.5px;
+  }
+
+  .earlier {
+    display: flex;
+    justify-content: center;
+    margin: 0;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .earlier .load {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: none;
+    color: var(--text);
+    font-size: 13px;
+  }
+
+  .earlier .load:hover:not(:disabled) {
+    background: var(--hover);
+  }
+
+  .earlier.start {
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.4em;
+    color: var(--muted);
     font-size: 12.5px;
   }
 

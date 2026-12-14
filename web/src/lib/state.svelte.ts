@@ -14,6 +14,7 @@ import type {
   FolderRoot,
   Item,
   LogEntry,
+  LogKind,
   LogPage,
   Me,
   ModelOption,
@@ -148,7 +149,23 @@ function safeDecode(text: string): string {
   }
 }
 
-const MAX_LOGS = 2000;
+/** Entries in one page of the Logs page. */
+const LOG_PAGE = 1000;
+
+/**
+ * What the Logs page shows: some kinds of entry (every kind when missing), text to look for,
+ * and how many days back (the whole log when missing).
+ */
+export type LogFilter = { kinds?: LogKind[]; search?: string; days?: number };
+
+function logsAddress(filter: LogFilter, since: number | undefined, before?: string): string {
+  const query = new URLSearchParams({ limit: String(LOG_PAGE) });
+  if (before) query.set('before', before);
+  if (filter.kinds) query.set('kinds', filter.kinds.join(','));
+  if (filter.search?.trim()) query.set('q', filter.search.trim());
+  if (since !== undefined) query.set('since', String(since));
+  return `/api/logs?${query}`;
+}
 
 /** How narrow and wide the sidebar can be dragged, and where it starts, in pixels. */
 export const SIDEBAR = { min: 180, max: 520, initial: 260 };
@@ -312,9 +329,20 @@ class AppState {
   terminalId = $state<string | null>(null);
 
   // The activity log, filled only while the debug page is open.
+  /** The Logs page's entries, oldest first: the pages read so far, then what came in since. */
   logs = $state<LogEntry[]>([]);
   logDir = $state('');
+  /** Where to carry on for older entries; null when the log begins at the first one shown. */
+  logsBefore = $state<string | null>(null);
+  /** The days asked for begin at the first one shown, and the log goes back further (from `logsBefore`). */
+  logsOlder = $state(false);
+  logsLoading = $state(false);
   #watchingLogs = false;
+  #logFilter: LogFilter = {};
+  /** The time `days` counts back to, fixed when the filter is loaded so every page ends at the same place. */
+  #logSince: number | undefined;
+  /** Counts the pages asked for, so an answer to an older question (filters changed since) is dropped. */
+  #logAsk = 0;
 
   #ws: WebSocket | null = null;
   #retryMs = 500;
@@ -934,17 +962,71 @@ class AppState {
     }
   }
 
-  /** Loads recent log entries and, while `on`, keeps receiving new ones as they are written. */
-  async watchLogs(on: boolean): Promise<void> {
+  /** While `on`, new log entries come in as they are written (the Logs page loads the pages itself). */
+  watchLogs(on: boolean): void {
     this.#watchingLogs = on;
     if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify({ t: 'logs', on } satisfies ClientMessage));
-    if (!on) return;
+  }
+
+  /** The newest page of the log that matches `filter`, in place of what was shown. */
+  async loadLogs(filter: LogFilter): Promise<void> {
+    this.#logFilter = filter;
+    this.#logSince = filter.days ? Date.now() - filter.days * 24 * 60 * 60 * 1000 : undefined;
+    const ask = ++this.#logAsk;
+    if (filter.kinds && !filter.kinds.length) {
+      this.logs = [];
+      this.logsBefore = null;
+      this.logsOlder = false;
+      return;
+    }
+    this.logsLoading = true;
     try {
-      const page = await api<LogPage>('/api/logs?limit=1000');
+      const page = await api<LogPage>(logsAddress(filter, this.#logSince));
+      if (ask !== this.#logAsk) return;
       this.logDir = page.dir;
       this.logs = page.entries;
+      this.logsBefore = page.before;
+      this.logsOlder = page.older;
     } catch (err) {
-      this.#fail(err);
+      if (ask === this.#logAsk) this.#fail(err);
+    } finally {
+      if (ask === this.#logAsk) this.logsLoading = false;
+    }
+  }
+
+  /**
+   * Takes `filter` in place of the one loaded when it only goes further back: what is shown
+   * stays, and the pages before it now carry on past where the shorter time began. False when
+   * it is not that, and the log has to be loaded again.
+   */
+  widenLogs(filter: LogFilter): boolean {
+    const now = this.#logFilter;
+    const further = !!now.days && (!filter.days || filter.days > now.days);
+    const same = filter.search === now.search && filter.kinds?.join() === now.kinds?.join();
+    if (!further || !same || this.logsLoading) return false;
+    this.#logFilter = filter;
+    this.#logSince = filter.days ? Date.now() - filter.days * 24 * 60 * 60 * 1000 : undefined;
+    // A page that stopped at the old time may have entries the new one takes in: they come next.
+    this.logsOlder = false;
+    return true;
+  }
+
+  /** The page before the oldest shown, put in front. */
+  async loadEarlierLogs(): Promise<void> {
+    const before = this.logsBefore;
+    if (!before || this.logsOlder || this.logsLoading) return;
+    const ask = ++this.#logAsk;
+    this.logsLoading = true;
+    try {
+      const page = await api<LogPage>(logsAddress(this.#logFilter, this.#logSince, before));
+      if (ask !== this.#logAsk) return;
+      this.logs = [...page.entries, ...this.logs];
+      this.logsBefore = page.before;
+      this.logsOlder = page.older;
+    } catch (err) {
+      if (ask === this.#logAsk) this.#fail(err);
+    } finally {
+      if (ask === this.#logAsk) this.logsLoading = false;
     }
   }
 
@@ -1137,7 +1219,10 @@ class AppState {
       this.left.reopen();
       this.right.reopen();
       // Entries written while the connection was down are picked up by loading again.
-      if (this.#watchingLogs) void this.watchLogs(true);
+      if (this.#watchingLogs) {
+        this.watchLogs(true);
+        void this.loadLogs(this.#logFilter);
+      }
       void this.loadSessions();
       // Notes may have changed in another browser while this one was away.
       for (const library of Object.values(libraries)) if (library.loaded) void library.load();
@@ -1267,8 +1352,8 @@ class AppState {
       case 'log':
         // The initial load and the live feed can overlap by an entry or two.
         if (this.logs.slice(-50).some((entry) => entry.id === msg.entry.id)) return;
+        // Kept however many there are: dropping the oldest would leave a gap before the pages read.
         this.logs.push(msg.entry);
-        if (this.logs.length > MAX_LOGS) this.logs.splice(0, this.logs.length - MAX_LOGS);
         break;
       case 'error':
         // About one chat: said in its pane, if it is on screen.

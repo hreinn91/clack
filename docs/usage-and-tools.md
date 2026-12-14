@@ -125,10 +125,15 @@ network address each event came from:
 What was typed into a failed sign-in is never logged, since a wrong token is often one
 typo away from the right one. Neither are sign-in codes or cookies.
 
-- **In the UI:** open **Logs** in the rail, or go to `#/debug/log`. The page shows the
-  most recent 1,000 entries, follows new ones as they arrive, and can be filtered by type
-  or by text (a device's name or an address works too). The folder name on each entry
-  links to that chat; on a sign-in entry, the device's name links to [Devices](devices.md).
+- **In the UI:** open **Logs** in the rail, or go to `#/debug/log`. The page opens at the
+  newest entries and follows new ones as they arrive. **1d · 5d · 30d · 90d · All** sets
+  how far back it reads, 5 days to begin with. Scroll to the top (or press **Show earlier
+  entries**) and the 1,000 before them come in, back to the start of that time; from there
+  **Go back 30 days** (and so on) carries on above what is shown, and **All** goes back to
+  the first entry in the log files. The type filters and the text filter (a device's name
+  or an address works too) search all of that time, not just what is loaded: hide **Tools**
+  and the prompts and responses go back weeks. The folder name on each entry links to that
+  chat; on a sign-in entry, the device's name links to [Devices](devices.md).
 - **On disk:** `data/logs/clack-YYYY-MM-DD.jsonl`, one JSON object per line. These files
   are the complete record and are never trimmed or deleted by Clack.
 

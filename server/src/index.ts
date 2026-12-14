@@ -60,7 +60,7 @@ import { MAX_UPLOAD_BYTES, saveUpload } from './uploads.ts';
 import { avatarVersion, MAX_AVATAR_BYTES, openAvatar, removeAvatar, saveAvatar } from './avatar.ts';
 import { backend, backends, isProvider, startingProvider } from './agents/registry.ts';
 import { addRoot, browse, createBrowsedFolder, ensureFolder, existingFolder, folderLabel, listFolders, listRoots } from './folders.ts';
-import { logAccess, logDir, recentLogs } from './log.ts';
+import { isLogKind, logAccess, logDir, readLogs } from './log.ts';
 import { createPairing, dropPairings, PAIR_TTL_MS, pairLink, shareUrls, STARTUP_TTL_MS } from './pairing.ts';
 import { flushDrafts, listDrafts, saveDraft } from './drafts.ts';
 import { statsReport } from './stats/index.ts';
@@ -542,10 +542,24 @@ app.post('/api/folders', async (req, reply) => {
   }
 });
 
-// The most recent activity. The complete record is in the files under `dir`.
-app.get('/api/logs', async (req): Promise<LogPage> => {
-  const limit = Number((req.query as { limit?: string }).limit) || 500;
-  return { dir: logDir, entries: recentLogs(limit) };
+// A page of activity from the log files under `dir`, newest first in time: `before` (from the page before)
+// goes further back, `kinds` (comma-separated) and `q` keep only what matches.
+app.get('/api/logs', async (req, reply): Promise<LogPage | undefined> => {
+  const q = req.query as { limit?: string; before?: string; kinds?: string; q?: string; since?: string };
+  const kinds = typeof q.kinds === 'string' ? new Set(q.kinds.split(',').filter(isLogKind)) : undefined;
+  const since = Number(q.since);
+  try {
+    const page = readLogs({
+      limit: Number(q.limit) || 500,
+      ...(typeof q.before === 'string' && q.before ? { before: q.before } : {}),
+      ...(kinds ? { kinds } : {}),
+      ...(typeof q.q === 'string' && q.q.length <= 500 ? { search: q.q } : {}),
+      ...(Number.isFinite(since) && since > 0 ? { since } : {}),
+    });
+    return { dir: logDir, ...page };
+  } catch (err) {
+    return reply.code(400).send({ error: err instanceof Error ? err.message : 'The log could not be read.' });
+  }
 });
 
 // How much of each provider's plan limits is used. `fresh=1` asks again rather than answering from memory;
