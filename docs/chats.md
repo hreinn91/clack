@@ -139,14 +139,18 @@ while the others wait in the background.
   stays the browser's, for closing Clack's own browser tab. From the keyboard, Tab
   reaches the strip, ← and → move along it, Enter shows a tab, ⌥Enter shows it on the
   right, and Delete closes it.
+- **Closing a chat.** **×** in a chat's header, next to the split button, closes it (so does
+  **⌃W**, Alt+W on Windows and Linux). The next tab takes its place; with no other tab, the
+  chat window stays empty until you pick a chat in the sidebar or the quick switcher.
+  Closing only puts a chat away: it stays in the sidebar, and an agent at work keeps going.
 - **Back to one chat.** **×** in the right chat's header closes the split; that chat stays
   a tab. **⇄** swaps the two sides. Drag the line between them to make one wider (the
   browser remembers); a double-click makes them even again.
-- **The address** says what is on screen (`#/s/<chat>`, or `#/s/<left>?beside=<right>`),
-  so Back and Forward step through the layouts and a reload keeps them. The tabs
-  themselves are kept in this browser, up to 12; past that the one shown longest ago
-  closes. A deleted chat's tab closes; going to another page (Notes, Edit mode) and back
-  brings the tabs and the split back.
+- **The address** says what is on screen (`#/s/<chat>`, `#/s/<left>?beside=<right>`, or
+  `#/chats` with no chat open), so Back and Forward step through the layouts and a reload
+  keeps them. The tabs themselves are kept in this browser, up to 12; past that the one
+  shown longest ago closes. A deleted chat's tab closes; going to another page (Notes,
+  Edit mode) and back brings the tabs and the split back.
 - **Narrow windows.** Where two chats do not fit side by side (half a laptop screen, a
   phone), one is shown and the tabs switch between them; the two come back side by side
   when the window is wide enough. In a narrow half, the header's chips show without their

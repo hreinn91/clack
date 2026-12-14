@@ -92,6 +92,8 @@
   const folderShown = $derived(outside ? folderPlace(folder, app.home) : folder);
   /** The chat's folder was deleted: it can be read, and continued once it has a folder again. */
   const gone = $derived(chat.meta?.folderMissing ?? false);
+  /** Closes the chat tab in use (see App): not ⌘W, which is the browser's own. */
+  const closeKeys = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌃W' : 'Alt+W';
 
   /** This chat as the sidebar lists it. */
   const summary = $derived(chat.currentChat);
@@ -517,6 +519,12 @@
         <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" />
         <path d="M8 2.5v11" />
         <path d="M10 8h2.5M11.25 6.75v2.5" stroke-linecap="round" />
+      </svg>
+    </button>
+    <!-- The next tab shows in its place; with none, the chat window is empty until a chat is picked. -->
+    <button class="icon-btn pane-btn" aria-label="Close this chat" title={`Close this chat (${closeKeys}). It keeps its place in the sidebar.`} onclick={() => { if (chat.id) app.closeTab(chat.id); }}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 4l8 8M12 4l-8 8" />
       </svg>
     </button>
   {/if}

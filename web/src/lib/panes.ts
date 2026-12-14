@@ -3,12 +3,16 @@
 // Clicks and links show a chat in the pane in use (the one last clicked or
 // typed in); ⌘-click opens a tab, ⌥-click opens one beside. These are the
 // rules only, kept apart so they can be tested; AppState applies them, and
-// the address says what is on screen: #/s/<left>, or #/s/<left>?beside=<right>.
+// the address says what is on screen: #/s/<left>, or #/s/<left>?beside=<right>,
+// or #/chats once the last chat is closed.
 
 export type PaneName = 'left' | 'right';
 
 /** The folder chooser shown in the right pane, to start a new chat there. */
 export const NEW_CHAT = 'new';
+
+/** The address of the chat window with no chat in it: the last one was closed. */
+export const NO_CHAT = '#/chats';
 
 export type Panes = {
   /** The tabs, in order: chat ids. */
@@ -98,7 +102,10 @@ export function openBeside(p: Panes, id: string, now: number): Panes {
   return mark({ ...next, right: id, inUse: 'right' }, id, now);
 }
 
-/** Closes a tab. The right one closing ends the split; the left one closing shows its neighbour. */
+/**
+ * Closes a tab. The right one closing ends the split; the left one closing
+ * shows its neighbour, and the last one leaves no chat on screen.
+ */
 export function closeTab(p: Panes, id: string): Panes {
   const at = p.ids.indexOf(id);
   const ids = p.ids.filter((tab) => tab !== id);
@@ -113,6 +120,11 @@ export function closeTab(p: Panes, id: string): Panes {
     else next = { ...next, left: null, right: null, inUse: 'left' };
   }
   return next;
+}
+
+/** No chat on screen (the empty chat window's address, from Back or Forward, say): the tabs stay. */
+export function hide(p: Panes): Panes {
+  return p.left || p.right ? { ...p, left: null, right: null, inUse: 'left' } : p;
 }
 
 /** Back to one chat: the right one stays as a tab. */
@@ -150,7 +162,7 @@ export function prune(p: Panes, known: ReadonlySet<string>): Panes {
 
 /** The address of what is on screen. */
 export function address(p: Panes): string {
-  if (!p.left) return '#/new';
+  if (!p.left) return NO_CHAT;
   return p.right ? `#/s/${p.left}?beside=${p.right}` : `#/s/${p.left}`;
 }
 

@@ -13,6 +13,7 @@
   import Devices from './components/Devices.svelte';
   import Login from './components/Login.svelte';
   import NewChat from './components/NewChat.svelte';
+  import NoChat from './components/NoChat.svelte';
   import NoteDialogs from './components/NoteDialogs.svelte';
   import { libraries } from './lib/notes.svelte';
   import Notes from './components/Notes.svelte';
@@ -199,7 +200,7 @@
       if (!event.repeat) voice.press(id);
     } else if (key === 'w' && !event.shiftKey && (mac ? event.ctrlKey && !event.metaKey && !event.altKey : event.altKey && !event.ctrlKey && !event.metaKey)) {
       // Closes the chat tab in use. ⌘W (Ctrl+W) closes the browser's own tab, and a page cannot have it: so ⌃W, or Alt+W away from a Mac.
-      if (app.route.name !== 'session' || (app.panes.ids.length < 2 && !app.panes.right)) return;
+      if (app.route.name !== 'session') return;
       event.preventDefault();
       if (!event.repeat) app.closeTabInUse();
     } else if (key === 's' && !event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey) && app.route.name === 'edit') {
@@ -286,6 +287,8 @@
     <main class:away={covered} inert={covered}>
       {#if app.route.name === 'session'}
         <ChatPanes onmenu={() => (app.drawerOpen = true)} />
+      {:else if app.route.name === 'empty'}
+        <NoChat onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'debug'}
         <Debug onmenu={() => (app.drawerOpen = true)} />
       {:else if app.route.name === 'data'}

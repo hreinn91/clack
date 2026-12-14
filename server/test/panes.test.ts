@@ -4,6 +4,7 @@ import {
   address,
   closeSplit,
   closeTab,
+  hide,
   EMPTY,
   fromAddress,
   MAX_TABS,
@@ -66,7 +67,10 @@ test('closing tabs', () => {
   const two = openBeside(show(EMPTY, A, 1), B, 2);
   assert.deepEqual(on(closeTab(two, A)), { ids: [B], left: B, right: null, inUse: 'left' }, 'with no other tab, the right chat moves over');
   assert.deepEqual(on(closeTab(show(EMPTY, A, 1), A)), { ids: [], left: null, right: null, inUse: 'left' }, 'the last tab closing leaves no chat');
-  assert.equal(address(closeTab(show(EMPTY, A, 1), A)), '#/new');
+  assert.equal(address(closeTab(show(EMPTY, A, 1), A)), '#/chats', 'an empty chat window, not the new-chat page');
+  const away = hide(openBeside(openTab(show(EMPTY, A, 1), B, true, 2), C, 3));
+  assert.deepEqual(on(away), { ids: [A, C, B], left: null, right: null, inUse: 'left' }, 'the empty chat window keeps the tabs, with none on screen');
+  assert.deepEqual(on(show(away, B, 4)), { ids: [A, C, B], left: B, right: null, inUse: 'left' }, 'a tab picked from there shows');
 });
 
 test('swap, the left chat opened beside, and the folder chooser beside', () => {

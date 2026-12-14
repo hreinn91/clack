@@ -53,6 +53,8 @@ export type Route =
   | { name: 'new'; folder?: string; elsewhere?: boolean }
   /** A chat, and the one beside it when two are shown (a chat id, or 'new' for the folder chooser). */
   | { name: 'session'; id: string; beside?: string }
+  /** The chat window with no chat in it, once the last one is closed; until another is picked. */
+  | { name: 'empty' }
   | { name: 'debug'; tab: 'log' }
   | { name: 'data' }
   | { name: 'devices' }
@@ -81,6 +83,7 @@ function takeFileLink(): FileLink | null {
 
 function parseRoute(): Route {
   const chats = panes.parseChatAddress(location.hash);
+  if (location.hash === panes.NO_CHAT) return { name: 'empty' };
   if (chats) return { name: 'session', id: chats.left, ...(chats.right ? { beside: chats.right } : {}) };
   const file = location.hash.match(/^#\/s\/([0-9a-f-]{36})\/files\?(.*)$/i);
   if (file) {
@@ -1019,7 +1022,9 @@ class AppState {
   /** ⌘-click or a middle click: a new tab, in the background unless `background` is false. */
   openTab(id: string, background = true): void {
     // In the background from another page (Notes, say): the tab is kept, and the page stays.
-    this.#setPanes(panes.openTab(this.panes, id, background, Date.now()), !background ? 'push' : this.route.name === 'session' ? 'replace' : 'none');
+    // With no chat open, it is shown, as in an empty pane.
+    const write = !background || this.route.name === 'empty' ? 'push' : this.route.name === 'session' ? 'replace' : 'none';
+    this.#setPanes(panes.openTab(this.panes, id, background, Date.now()), write);
   }
 
   /** ⌥-click: the chat on the right, beside the one on the left. 'new' shows the folder chooser there. */
@@ -1031,7 +1036,7 @@ class AppState {
     this.#setPanes(panes.closeTab(this.panes, id), 'push');
   }
 
-  /** ⌃W (Alt+W): the chat tab in use closes; the folder chooser on the right just goes. */
+  /** ⌃W (Alt+W), or × in a chat's header: the chat tab in use closes; the folder chooser on the right just goes. */
   closeTabInUse(): void {
     const id = this.panes[panes.paneInUse(this.panes)];
     if (!id) return;
@@ -1198,12 +1203,14 @@ class AppState {
       this.#setPanes(panes.fromAddress(this.panes, route.id, route.beside ?? null, Date.now()), theirs ? 'none' : 'replace');
       return;
     }
+    if (route.name === 'empty') return this.#setPanes(panes.hide(this.panes), 'none');
     this.#syncPanes();
   }
 
   /** The page opened on a chat's address: what it shows becomes the tabs' own. */
   #startPanes(): void {
     const route = this.route;
+    if (route.name === 'empty') this.#setPanes(panes.hide(this.panes), 'none');
     if (route.name !== 'session') return;
     this.#setPanes(panes.fromAddress(this.panes, route.id, route.beside ?? null, Date.now()), 'replace');
   }
