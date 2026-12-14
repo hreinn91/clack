@@ -147,7 +147,7 @@
             <div class="card {status}" onclick={() => open(child)}>
               <div class="top">
                 <!-- The persona at work in it: its portrait and name, as on its replies. -->
-                <Avatar kind="model" label={nameOf(child.chatId, child.persona)} provider={child.provider} portrait={personaOf(child.chatId, child.persona)?.portrait} size={30} />
+                <Avatar kind="model" label={nameOf(child.chatId, child.persona)} provider={child.provider} portrait={personaOf(child.chatId, child.persona)?.portrait} size={40} />
                 <span class="name" title={providerName(child.provider)}>{nameOf(child.chatId, child.persona)}</span>
                 {#if archivedIds.has(child.chatId)}<span class="tag" title="Archived: out of the sidebar's main list">Archived</span>{/if}
                 <span class="pill {status}">

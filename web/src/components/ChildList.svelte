@@ -25,7 +25,7 @@
     {@const status = liveStatus(child)}
     <li class="child">
       <!-- The persona at work in it: its portrait, as on its replies. -->
-      <Avatar kind="model" label={nameOf(child.chatId, child.persona)} provider={child.provider} portrait={personaOf(child.chatId, child.persona)?.portrait} size={28} />
+      <Avatar kind="model" label={nameOf(child.chatId, child.persona)} provider={child.provider} portrait={personaOf(child.chatId, child.persona)?.portrait} size={40} />
       <div class="body">
         <p class="head">
           <a href={`#/s/${child.chatId}`} title="Open this chat"><strong>{nameOf(child.chatId, child.persona)}</strong> · {child.title}</a>

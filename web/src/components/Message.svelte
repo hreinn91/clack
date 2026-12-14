@@ -41,13 +41,15 @@
 
 <style>
   .message {
+    --gutter-width: 56px;
     display: grid;
-    grid-template-columns: 36px minmax(0, 1fr);
+    grid-template-columns: var(--gutter-width) minmax(0, 1fr);
     gap: 10px;
-    padding: 8px 20px;
+    padding: 8px 20px 8px 10px;
   }
 
   .gutter {
+    --portrait-size: var(--gutter-width);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -117,7 +119,8 @@
 
   @media (max-width: 820px) {
     .message {
-      padding-left: 14px;
+      --gutter-width: 44px;
+      padding-left: 6px;
       padding-right: 14px;
     }
   }

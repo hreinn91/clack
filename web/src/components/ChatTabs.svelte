@@ -103,7 +103,7 @@
             }
           }}
         >
-          <Avatar kind="model" label={chat?.persona?.name ?? chat?.title ?? 'Chat'} provider={chat?.provider} portrait={chat?.persona?.portrait} size={18} />
+          <Avatar kind="model" label={chat?.persona?.name ?? chat?.title ?? 'Chat'} provider={chat?.provider} portrait={chat?.persona?.portrait} size={24} />
           <span class="title">{chat?.title ?? 'Chat'}</span>
           {#if status === 'needs you'}
             <strong class="needs" aria-label="needs you">!</strong>

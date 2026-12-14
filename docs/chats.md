@@ -330,9 +330,9 @@ mode. Each opens as a list of every choice, with a line saying what it is for. T
 next message, is remembered for that chat, and becomes the starting point for new chats.
 "Default" leaves the choice to the selected agent.
 
-Starting a chat casts one of 32 pixel-art villains, including Lord Nightmantle and Queen Rimebone.
-Spawned sub sessions draw from a separate crew of 32 henchmen, including Brick Smallhat
-and the orc demolitions expert Fusejaw. Each character has a fixed name and portrait.
+Starting a chat casts one of 32 supervillains, including Emperor Vex and the Circuit Queen.
+Spawned sub sessions draw from a separate crew of 32 henchmen, including Ruckus Redcrest
+and Jack Overtime. Each character has a fixed name and a full-color portrait with a transparent background.
 Clack favors characters free in other chats and draws randomly among equally used choices.
 Switch models and a new character takes over, even when you return to an earlier model.
 Changing effort keeps the current character. Each reply shows who wrote it, and those

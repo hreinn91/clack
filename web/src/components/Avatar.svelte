@@ -3,10 +3,10 @@
   import { colorFor, distinctColors, initials } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import ProviderMark from './ProviderMark.svelte';
-  import portraits from '../assets/personas.gif';
-  import morePortraits from '../assets/personas-2.gif';
-  import henchmen from '../assets/henchmen.gif';
-  import moreHenchmen from '../assets/henchmen-2.gif';
+  import portraits from '../assets/personas.png';
+  import morePortraits from '../assets/personas-2.png';
+  import henchmen from '../assets/henchmen.png';
+  import moreHenchmen from '../assets/henchmen-2.png';
   const sheets = [portraits, morePortraits, henchmen, moreHenchmen];
 
   // Models with a known persona have a portrait. Older unsigned replies use the provider mark.
@@ -17,6 +17,8 @@
     provider = 'claude',
     portrait,
   }: { kind: 'person' | 'folder' | 'model' | 'system'; label: string; size?: number; provider?: Provider; portrait?: number } = $props();
+
+  const dimension = $derived(portrait === undefined ? `${size}px` : `var(--portrait-size, ${size}px)`);
 
   /** Each agent's models in colours of their own, by the word that names the model's family. */
   const MODEL_COLORS: Record<Provider, Record<string, string>> = {
@@ -47,8 +49,8 @@
 <span
   class="avatar"
   class:system={kind === 'system'}
-  style:width={`${size}px`}
-  style:height={`${size}px`}
+  style:width={dimension}
+  style:height={dimension}
   style:font-size={`${Math.round(size * 0.42)}px`}
   style:border-radius={`${size > 24 ? 6 : 4}px`}
   style:background={color || undefined}
@@ -96,7 +98,6 @@
     width: 100%;
     height: 100%;
     background-size: 400% 400%;
-    image-rendering: pixelated;
   }
 
   .avatar.system {

@@ -5,24 +5,24 @@ export type CastRole = 'villain' | 'henchman';
 // Each group of 16 follows its sprite sheet, left to right, then top to bottom.
 // Keep existing indices stable when adding characters.
 const villains = [
-  'Lord Nightmantle', 'Hexwick the Crooked', 'Nobody Underneath', 'Grin Reaper',
-  'Doctor Overthink', 'Auntie Hex', 'Empress Quasar', 'Killjoy Deluxe',
-  'Count Stillwalking', 'Baron Bogbottom', 'Queen Rimebone', 'Baron Ticktock',
-  'Admiral Ink', 'Cinder Regent', 'Madame Last Encore', 'His Tiny Majesty',
-  'The Spiral Sage', 'Countess Overdue', 'Duchess Deadbolt', 'Madame Mothlight',
-  'Duke Jackwick', 'Lady Undertow', 'Lord Glassjaw', 'Panthera Glitch',
-  'The Last Conductor', 'Pharaoh Dustwake', 'Captain Chainlight', 'Professor Sourglass',
-  'Dolly Dread', 'Grand Sporelock', 'Queen Needlewake', 'Prior Eclipse',
+  'Emperor Vex', 'Duchess Permafrost', 'Gala Guffaw', 'The Hollow Hand',
+  'Dr. Cerebellum', 'Countess Vena', 'Admiral Undertow', 'The Gilded Jackal',
+  'Mother Malice', 'Calder Maw', 'Circuit Queen', 'Vesper Fourfold',
+  'The Thornivore', 'Baron Blackmail', 'Empress Redline', 'Major Meltdown',
+  'King Clawdius', 'Queen Aspira', 'Lord Tombwinter', 'The All-Seeing Bruise',
+  'Aria Alibi', 'Mr. Moonstruck', 'Dame Nightclaw', 'Professor Flashpoint',
+  'Don Finelli', 'The Cold Remains', 'Doctor Miasma', 'Lady Hellhorn',
+  'Channel Zero', 'Prince Lampsbane', 'Lord Sludgeworth', 'Count Halfpenny',
 ];
 const henchmen = [
-  'Brick Smallhat', 'Grom Redtusk', 'Fusejaw', 'Maulga Ironsnout',
-  'Squint McLookout', 'Lug Oneblink', 'Officer Offshift', 'Skid Snarl',
-  'Velvet Chops', 'Pip Sewersneak', 'Hardhat Basalt', 'Click Manykeys',
-  'Bones Bellhop', 'Clerk Cinderslip', 'Deep Sixpence', 'Thump Backbeat',
-  'Bolt Bucket', 'Sergeant Tusk', 'Sprocket Slink', 'Chef Knuckle',
-  'Gloop Spikes', 'Parcelwrap', 'Bosun Beef', 'Latch Toad',
-  'Chisel Chin', 'Shell Shockley', 'Goldtooth Ledger', 'Stump Grumble',
-  'Zip Ventfoot', 'Borga Suplex', 'Pale Parker', 'Stitch Eightlegs',
+  'Ruckus Redcrest', 'Knuckles Malone', 'Snickerfang', 'Unit Lockjaw',
+  'Nimble Nix', 'Deadball Dan', 'Piston Pork', 'Riot Ruby',
+  'Hazmat Hal', 'Slush Tusk', 'Wink the Imp', 'Mortar Mike',
+  'Ratchet Rat', 'Four-Eye Floyd', 'Deputy Dust', 'Coach Chomp',
+  'Catburglar Kip', 'Grease Gob', 'Chef Cleavertooth', 'Peep Tank',
+  'Dry Gulch Slim', 'Violet Violence', 'Inky the Clerk', 'Tiny Iceberg',
+  'Stinger Sid', 'Bogs McGee', 'Mugsy Muzzle', 'Loose Ends',
+  'Scarlet Shroud', 'Baitlight', 'Sergeant Shutter', 'Jack Overtime',
 ];
 
 // Append new groups in atlas order. Saved replies address portraits across both roles.
@@ -42,6 +42,9 @@ for (const { role, names } of groups) {
 /** Translate a retired portrait into its replacement, including signatures embedded in delegated tasks. */
 export function catalogPersona(persona: Persona, role: CastRole): Persona {
   if (PERSONA_NAMES[persona.portrait] === persona.name) return persona;
+  // A fork can carry a henchman's past replies into a main chat. Slots 32–63 always belong to the crew.
+  const crew = CAST.henchman[persona.portrait - villains.length];
+  if (crew) return crew;
   const legacyCount = role === 'villain' ? villains.length : henchmen.length;
   return CAST[role][persona.portrait % legacyCount] ?? CAST[role][0]!;
 }
