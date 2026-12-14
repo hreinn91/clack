@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { ContextDetail } from '../../../shared/protocol';
+  import { MIN_COMPACT_LIMIT, compactPresets, parseCompactLimit } from '../../../shared/compactLimits.mts';
   import { ago, providerName, tokens } from '../lib/format';
   import { placeBelow } from '../lib/popover';
   import { app } from '../lib/state.svelte';
@@ -11,7 +12,8 @@
   const chat = getChat();
 
   // The context chip beside a chat's folder, and the breakdown it opens: how
-  // full the context window is, and what is taking up the room.
+  // full the context window is, what is taking up the room, and where the
+  // agent compacts the conversation on its own (chosen for this chat only).
 
   let open = $state(false);
   let loading = $state(false);
@@ -23,6 +25,8 @@
   let place = $state({ top: 0, left: 0, width: 380 });
   /** The part of the window being pointed at, picked out in both the bar and the list. */
   let hovered = $state<string | null>(null);
+  /** Asked to measure while a measurement was under way (a new limit was picked): measured once more after it. */
+  let again = false;
 
   const id = $derived(chat.id);
   const detail = $derived(id ? details[id] : undefined);
@@ -56,9 +60,30 @@
   const share = (part: number, whole: number) => (whole ? `${Math.max(1, Math.round((part / whole) * 100))}%` : '');
   const summary = $derived(percent === undefined ? 'Context window: not measured yet' : `Context window: ${percent}% full`);
 
+  // ---- where the agent compacts on its own ----------------------------------------
+
+  /** The size chosen for this chat; null leaves it to the agent. */
+  const limit = $derived(chat.meta?.compactLimit ?? null);
+  const agent = $derived(chat.provider === 'codex' ? 'Codex' : 'Claude Code');
+  /** What each agent calls it. */
+  const heading = $derived(chat.provider === 'codex' ? 'Auto-compact limit' : 'Auto-compact window');
+  /** The model's whole window. Claude Code counts against a chosen window instead, so only its measurement knows. */
+  const modelWindow = $derived(detail?.window ?? (chat.provider === 'codex' ? known?.max : undefined));
+  const presets = $derived(compactPresets(modelWindow));
+  let saving = $state(false);
+  let customOpen = $state(false);
+  let customText = $state('');
+  let customField = $state<HTMLInputElement>();
+  const typed = $derived(parseCompactLimit(customText));
+  const tooBig = $derived(typed !== undefined && modelWindow !== undefined && typed >= modelWindow);
+
   async function measure() {
     const session = id;
-    if (!session || loading) return;
+    if (!session) return;
+    if (loading) {
+      again = true;
+      return;
+    }
     loading = true;
     error = '';
     try {
@@ -68,6 +93,36 @@
     } finally {
       loading = false;
     }
+    if (again && id === session) {
+      again = false;
+      await measure();
+    }
+  }
+
+  /** Picks where the agent compacts, then measures again to show where that is. */
+  async function choose(next: number | null) {
+    const session = id;
+    customOpen = false;
+    if (!session || saving || next === limit) return;
+    saving = true;
+    error = '';
+    try {
+      await app.setCompactLimit(session, next);
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+      return;
+    } finally {
+      saving = false;
+    }
+    await measure();
+  }
+
+  async function openCustom() {
+    customOpen = !customOpen;
+    if (!customOpen) return;
+    customText = limit !== null ? tokens(limit) : '';
+    await tick();
+    customField?.select();
   }
 
   function position() {
@@ -88,6 +143,7 @@
     id;
     open = false;
     error = '';
+    customOpen = false;
   });
 </script>
 
@@ -153,13 +209,24 @@
         <UsageRing percent={detail.percent} size={34} />
         <div>
           <p class="big"><strong>{detail.percent}%</strong> full</p>
-          <p class="sub">{tokens(detail.tokens)} of {tokens(detail.max)} tokens</p>
+          <p class="sub">
+            {#if detail.window && detail.window > detail.max}
+              {tokens(detail.tokens)} tokens of the {tokens(detail.max)} auto-compact window (the model holds {tokens(detail.window)})
+            {:else}
+              {tokens(detail.tokens)} of {tokens(detail.max)} tokens
+            {/if}
+          </p>
         </div>
       </div>
       {#if detail.provider === 'codex'}
         <p class="note">
-          Codex reports how much of the window the last reply used, not what it is made of. When the window fills up, Codex
-          compacts the conversation on its own.
+          Codex reports how much of the window the last reply used, not what it is made of.
+          {#if detail.autoCompactAt}
+            It compacts the conversation on its own at {tokens(detail.autoCompactAt)}
+            ({Math.round((detail.autoCompactAt / detail.max) * 100)}%), {tokens(Math.max(0, detail.autoCompactAt - detail.tokens))} from now.
+          {:else}
+            When the window fills up, Codex compacts the conversation on its own.
+          {/if}
         </p>
       {:else if detail.autoCompactAt}
         <p class="note">
@@ -169,6 +236,8 @@
       {:else}
         <p class="note">Automatic compacting is off: when the window is full, the conversation has to be compacted or cleared by hand.</p>
       {/if}
+
+      {@render compactSetting()}
 
       <section>
         <h3>What is in it</h3>
@@ -287,14 +356,78 @@
           {providerName(detail.provider)} · {detail.model} · measured {when === 'now' ? 'just now' : `${when} ago`}
         {/if}
       </p>
-    {:else if loading}
-      <p class="wait">
-        <span class="spinner"></span>
-        {chat.provider === 'codex' ? 'Measuring…' : 'Measuring… The first time, Claude Code has to start for this chat.'}
-      </p>
+    {:else}
+      {#if loading}
+        <p class="wait">
+          <span class="spinner"></span>
+          {chat.provider === 'codex' ? 'Measuring…' : 'Measuring… The first time, Claude Code has to start for this chat.'}
+        </p>
+      {/if}
+      {#if id}{@render compactSetting()}{/if}
     {/if}
   </div>
 {/if}
+
+{#snippet compactSetting()}
+  <section class="compact">
+    <h3>{heading}</h3>
+    <div class="choices" role="radiogroup" aria-label={heading}>
+      <button role="radio" aria-checked={limit === null} disabled={saving} title={`Leave it to ${agent}`} onclick={() => choose(null)}>Auto</button>
+      {#each presets as size (size)}
+        <button role="radio" aria-checked={limit === size} disabled={saving} onclick={() => choose(size)}>{tokens(size)}</button>
+      {/each}
+      {#if limit !== null && !presets.includes(limit)}
+        <button role="radio" aria-checked="true" disabled={saving} title="Change it" onclick={openCustom}>{tokens(limit)}</button>
+      {/if}
+      <button class="other" aria-expanded={customOpen} disabled={saving} onclick={openCustom}>Other…</button>
+      {#if saving}<span class="spinner" aria-label="Saving"></span>{/if}
+    </div>
+    {#if customOpen}
+      <form
+        class="custom"
+        onsubmit={(event) => {
+          event.preventDefault();
+          if (typed !== undefined && !tooBig) void choose(typed);
+        }}
+      >
+        <input
+          bind:this={customField}
+          bind:value={customText}
+          aria-label="Auto-compact size in tokens"
+          aria-invalid={customText.trim() !== '' && (typed === undefined || tooBig)}
+          placeholder="e.g. 350k"
+          inputmode="decimal"
+          autocomplete="off"
+          spellcheck="false"
+          onkeydown={(event) => {
+            if (event.key === 'Escape') {
+              event.stopPropagation();
+              customOpen = false;
+            }
+          }}
+        />
+        <button type="submit" class="set" disabled={typed === undefined || tooBig || saving}>Set</button>
+        <span class="hint" class:bad={customText.trim() !== '' && (typed === undefined || tooBig)}>
+          {tokens(MIN_COMPACT_LIMIT)}{modelWindow ? ` to under ${tokens(modelWindow)}` : ' or more'}
+        </span>
+      </form>
+    {/if}
+    <p class="note">
+      {#if chat.meta?.compactPending}
+        <strong>
+          Takes effect from the next message{chat.meta.tasks.some((task) => task.status === 'running') ? ' after the background work is done' : ''}.
+        </strong>
+      {/if}
+      For this chat only.
+      {#if chat.provider === 'codex'}
+        Codex compacts the conversation once it reaches this size; Auto leaves it to Codex.
+      {:else}
+        Claude Code compacts a little before this size. It recommends Auto: a larger window keeps more of the
+        conversation, but makes every message cost more.
+      {/if}
+    </p>
+  </section>
+{/snippet}
 
 <style>
   .whose {
@@ -519,6 +652,92 @@
   .error {
     margin: 0;
     color: var(--danger);
+  }
+
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .choices button {
+    height: 26px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: none;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .choices button:hover:not(:disabled) {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  .choices button[aria-checked='true'] {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+
+  .choices .other {
+    border-style: dashed;
+  }
+
+  .custom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .custom input {
+    width: 110px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .custom input[aria-invalid='true'] {
+    border-color: var(--danger);
+  }
+
+  .set {
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 700;
+  }
+
+  .set:disabled {
+    opacity: 0.45;
+  }
+
+  .hint {
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .hint.bad {
+    color: var(--danger);
+  }
+
+  .compact .note strong {
+    color: var(--text);
+    font-weight: 600;
   }
 
   .wait {

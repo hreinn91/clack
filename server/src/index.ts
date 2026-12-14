@@ -67,7 +67,7 @@ import { statsReport } from './stats/index.ts';
 import { ArtifactError, artifactFile, deleteArtifact, listArtifacts, settleChatArtifacts } from './artifacts.ts';
 import { CLACK_TOOLS, runClackTool, validToolToken } from './agents/clackTools.ts';
 import { notes, prompts, NoteError } from './notes.ts';
-import { bus, contextDetail, createSession, deleteChat, deleteFolder, forgetRoot, forkChat, personaOf, gitDetail, gitDiff, listSummaries, moveChat, openSession, renameChat, restoreFolder, setArchived, shutdownAll, stopTask } from './sessions.ts';
+import { bus, contextDetail, createSession, deleteChat, deleteFolder, forgetRoot, forkChat, personaOf, gitDetail, gitDiff, listSummaries, moveChat, openSession, renameChat, restoreFolder, setArchived, setCompactLimit, shutdownAll, stopTask } from './sessions.ts';
 // Loaded after the chats: sub sessions build on them, and register their tools with the agents' (see children.ts).
 import { childChats, parentTitle, sendReports, stopChildren } from './children.ts';
 import { closeAllTerminals, closeTerminal, listTerminals, openTerminal } from './terminal.ts';
@@ -236,9 +236,10 @@ app.post('/api/sessions', async (req, reply) => {
 // Changes to an existing chat: its name, whether it is put away, and the folder it works in.
 app.patch('/api/sessions/:id', async (req, reply) => {
   const id = (req.params as { id: string }).id;
-  const body = (req.body ?? {}) as { title?: unknown; archived?: unknown; folder?: unknown; restoreFolder?: unknown };
+  const body = (req.body ?? {}) as { title?: unknown; archived?: unknown; folder?: unknown; restoreFolder?: unknown; compactLimit?: unknown };
   try {
     if (body.title !== undefined) await renameChat(id, body.title);
+    if (body.compactLimit !== undefined) await setCompactLimit(id, body.compactLimit);
     if (body.restoreFolder === true) await restoreFolder(id);
     if (body.folder !== undefined) await moveChat(id, body.folder);
     if (typeof body.archived === 'boolean') await setArchived(id, body.archived);

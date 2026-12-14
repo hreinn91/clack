@@ -693,6 +693,11 @@ class AppState {
     return api<ContextDetail>(`/api/sessions/${id}/context`);
   }
 
+  /** Where a chat's agent compacts its conversation on its own, in tokens, for that chat only; null leaves it to the agent. */
+  async setCompactLimit(id: string, limit: number | null): Promise<void> {
+    await api(`/api/sessions/${id}`, { compactLimit: limit }, 'PATCH');
+  }
+
   /** Creates a chat's deleted folder again, empty, so the chat can carry on. */
   async restoreFolder(id: string): Promise<void> {
     try {

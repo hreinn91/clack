@@ -29,6 +29,7 @@ import type {
   SessionState,
   SessionSummary,
 } from '../../shared/protocol.ts';
+import { MAX_COMPACT_LIMIT, MIN_COMPACT_LIMIT } from '../../shared/compactLimits.mts';
 import { catalogPersona } from '../../shared/names.mts';
 import { importPersonas, isReply, restoreReplyPersonas, selectPersona, type PersonaRoster } from './personas.ts';
 import { buildHandover, stripHandover, withHandover } from './agents/handover.ts';
@@ -47,7 +48,20 @@ import { config } from './config.ts';
 import { ensureFolder, existingFolder, folderLabel, gitBranch, insideDir, insideRoots, isFolder, recreateFolder, removeFolder, removeRoot } from './folders.ts';
 import { gitFileDiff, gitStatus } from './git.ts';
 import { log } from './log.ts';
-import { castingFor, defaultPrefs, forgetSession, movedFolder, personasFor, prefsFor, saveMovedFolder, savePersonas, savePrefs, saveSessionPrefs } from './prefs.ts';
+import {
+  castingFor,
+  compactLimitFor,
+  defaultPrefs,
+  forgetSession,
+  movedFolder,
+  personasFor,
+  prefsFor,
+  saveCompactLimit,
+  saveMovedFolder,
+  savePersonas,
+  savePrefs,
+  saveSessionPrefs,
+} from './prefs.ts';
 import { draftsBus, forgetDraft, listDrafts } from './drafts.ts';
 import { markFinished, markSeen, unreadSince } from './unread.ts';
 import { recordTurn } from './stats/turns.ts';
@@ -122,6 +136,8 @@ export class LiveSession implements RunHost {
   /** Chosen model and effort; null leaves the choice to the agent. */
   model: string | null;
   effort: EffortLevel | null;
+  /** Where the agent compacts the conversation on its own, chosen for this chat; null leaves it to the agent. */
+  compactLimit: number | null;
   /** The model the agent reports, which is how "default" gets a name. */
   activeModel: string | undefined;
   private readonly personas: PersonaRoster;
@@ -172,6 +188,7 @@ export class LiveSession implements RunHost {
     const sameProvider = (init.prefs.provider ?? 'claude') === this.provider;
     this.model = sameProvider ? init.prefs.model : null;
     this.effort = sameProvider ? init.prefs.effort : null;
+    this.compactLimit = compactLimitFor(init.chatId);
     this.title = init.title;
     // A sub session keeps the mode it was started in (never looser than its parent's) across restarts.
     this.mode = childEntry(init.chatId)?.mode ?? 'auto';
@@ -217,6 +234,11 @@ export class LiveSession implements RunHost {
     return this.requests.size > 0;
   }
 
+  /** Nothing is going on that stopping the agent would cut short: no turn, question or background work. */
+  get quiet(): boolean {
+    return this.state !== 'running' && !this.hasPending && !this.hasBackgroundWork;
+  }
+
   /** Background work is still going, which ends if the process is shut down. */
   get hasBackgroundWork(): boolean {
     return this.run.runningTasks > 0;
@@ -237,6 +259,8 @@ export class LiveSession implements RunHost {
       mode: this.mode,
       model: this.model,
       effort: this.effort,
+      compactLimit: this.compactLimit,
+      ...(this.run.compactPending ? { compactPending: true } : {}),
       activeModel: this.activeModel,
       persona: this.persona,
       title: this.title,
@@ -553,7 +577,27 @@ export class LiveSession implements RunHost {
    */
   async contextDetail(): Promise<ContextDetail> {
     this.lastActivity = Date.now();
+    if (this.run.compactPending && this.quiet) await this.applyCompactLimit();
     return this.run.contextDetail();
+  }
+
+  /**
+   * Where the agent compacts this chat's conversation on its own, in tokens; null leaves it to the agent.
+   * The agents read it only when they start, so an agent that is running is started again with it: now
+   * if nothing is going on, or else once a message is sent and nothing is.
+   */
+  async setCompactLimit(limit: number | null): Promise<void> {
+    if (limit === this.compactLimit) return;
+    this.compactLimit = limit;
+    saveCompactLimit(this.sessionId, limit);
+    this.log('notice', `Auto-compact ${limit === null ? 'left to the agent' : `set to ${limit.toLocaleString('en-US')} tokens`}`);
+    if (this.quiet) await this.applyCompactLimit();
+    this.emitMeta();
+  }
+
+  private async applyCompactLimit(): Promise<void> {
+    await this.run.applyCompactLimit();
+    this.emitMeta();
   }
 
   // ---- what the agent reports (RunHost) -------------------------------------
@@ -1067,6 +1111,7 @@ export async function forkChat(chatId: string): Promise<string> {
   const personas = structuredClone(personasFor(chatId) ?? []);
   selectPersona(personas, castingFor(forkId));
   saveSessionPrefs(forkId, { provider: source.provider, model: source.model, effort: source.effort }, personas);
+  saveCompactLimit(forkId, source.compactLimit);
   // It works where the original works now, even if the conversation was started in another folder.
   saveMovedFolder(forkId, folderLabel(source.cwd));
   noteFork(forkId, chatId, source.title ?? 'Untitled');
@@ -1083,6 +1128,14 @@ export async function renameChat(sessionId: string, title: unknown): Promise<voi
 export async function moveChat(sessionId: string, folder: unknown): Promise<void> {
   const session = await openSession(sessionId);
   await session.move(await ensureFolder(folder, true));
+}
+
+/** A chat's own auto-compact limit, in tokens, or null to leave it to the agent. */
+export async function setCompactLimit(sessionId: string, limit: unknown): Promise<void> {
+  if (limit !== null && (typeof limit !== 'number' || !Number.isInteger(limit) || limit < MIN_COMPACT_LIMIT || limit > MAX_COMPACT_LIMIT)) {
+    throw new Error(`The auto-compact limit is a whole number of tokens, from ${MIN_COMPACT_LIMIT.toLocaleString('en-US')} to ${MAX_COMPACT_LIMIT.toLocaleString('en-US')}.`);
+  }
+  await (await openSession(sessionId)).setCompactLimit(limit);
 }
 
 /** What fills a chat's context window right now. */

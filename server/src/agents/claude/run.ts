@@ -38,6 +38,14 @@ import { agentReport, assistantItems, blocksOf, modelOf, readEfforts, toolResult
 import { refreshUsageWith } from './usage.ts';
 
 const MODES: readonly PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto'];
+
+/**
+ * Each model's whole context window, as Claude Code reports it after a turn (or measures it while no
+ * auto-compact window is chosen). With one chosen, it counts against that instead, so the model's own
+ * size is only known from here.
+ */
+const modelWindows = new Map<string, number>();
+
 /** Tools that only read a file: the ones allowed on the chat's attachments outside its folder. */
 const READS = new Set(['Read', 'NotebookRead']);
 
@@ -104,6 +112,10 @@ export class ClaudeRun implements AgentRun {
   private lastRequest: string | undefined;
   private board = new TaskBoard();
   private host: RunHost;
+  /** The auto-compact window the running process was started with (Claude Code reads it only then). */
+  private applied: number | null = null;
+  /** The process is being started again with a new auto-compact window, between turns: the chat carries on. */
+  private restarting = false;
 
   constructor(host: RunHost, sessionId: string, saved: boolean) {
     this.host = host;
@@ -126,11 +138,24 @@ export class ClaudeRun implements AgentRun {
     return this.board.running;
   }
 
+  get compactPending(): boolean {
+    return this.q !== undefined && this.applied !== this.host.compactLimit;
+  }
+
+  async applyCompactLimit(): Promise<void> {
+    if (this.compactPending) await this.settle();
+  }
+
   tasks(): BackgroundTask[] {
     return this.board.list();
   }
 
   async prompt(id: string, text: string): Promise<void> {
+    // A window chosen while this process was busy: it is started again with it, now that it is between turns.
+    if (this.compactPending && !this.runningTasks && !this.pending.size) {
+      this.restarting = true;
+      await this.settle();
+    }
     this.plans.start(id);
     this.approvalPlan = undefined;
     this.start();
@@ -215,12 +240,15 @@ export class ClaudeRun implements AgentRun {
       hooks: { PreToolUse: [{ hooks: [this.autoFence] }] },
       ...(host.model ? { model: host.model } : {}),
       ...(host.effort ? { effort: host.effort as Options['effort'] } : {}),
+      // For this chat only: on top of the person's own settings, and never written to them.
+      ...(host.compactLimit ? { settings: { autoCompactWindow: host.compactLimit } } : {}),
       ...(this.onDisk ? { resume: this.sessionId } : { sessionId: this.sessionId }),
       ...(config.claudePath ? { pathToClaudeCodeExecutable: config.claudePath } : {}),
     };
     const q = query({ prompt: input, options });
     this.input = input;
     this.q = q;
+    this.applied = host.compactLimit;
     this.pumping = this.pump(q);
   }
 
@@ -240,7 +268,9 @@ export class ClaudeRun implements AgentRun {
       this.streamDrafts.clear();
       this.interrupting = false;
       this.board.endAll();
-      this.host.processEnded();
+      // Started again for a new auto-compact window, as a message is sent: the chat is not told it stopped.
+      if (this.restarting) this.restarting = false;
+      else this.host.processEnded();
     }
   }
 
@@ -325,6 +355,9 @@ export class ClaudeRun implements AgentRun {
         break;
 
       case 'result':
+        for (const [model, used] of Object.entries(msg.modelUsage ?? {})) {
+          if (used.contextWindow > 0) modelWindows.set(model, used.contextWindow);
+        }
         this.streamDrafts.clear();
         host.clearDrafts();
         if (this.interrupting) {
@@ -355,6 +388,9 @@ export class ClaudeRun implements AgentRun {
     if (!isFolder(cwd)) throw new Error(`This chat's folder, ${folderLabel(cwd)}, was deleted.`);
     this.start();
     const usage = await this.q!.getContextUsage({ detail: 'full' });
+    // With no window chosen, Claude Code counts against the model's own; a size reported after a turn is surer.
+    if (this.applied === null && !modelWindows.has(usage.model)) modelWindows.set(usage.model, usage.maxTokens);
+    const window = modelWindows.get(usage.model);
     const home = homedir();
     const short = (path: string) =>
       insideDir(path, cwd) ? `./${path.slice(cwd.length + 1)}` : insideDir(path, home) ? `~/${path.slice(home.length + 1)}` : path;
@@ -388,6 +424,7 @@ export class ClaudeRun implements AgentRun {
       percent: Math.round(usage.percentage),
       measuredAt: Date.now(),
       ...(usage.isAutoCompactEnabled && usage.autoCompactThreshold ? { autoCompactAt: usage.autoCompactThreshold } : {}),
+      ...(window ? { window: Math.max(window, usage.maxTokens) } : {}),
       categories: usage.categories
         .filter((row) => row.tokens > 0)
         .map((row) => ({ id: row.id ?? 'other', name: row.name, tokens: row.tokens, kind: row.kind })),

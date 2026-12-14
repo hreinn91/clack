@@ -100,6 +100,8 @@ export class CodexRun implements AgentRun {
   private terminals = new Map<string, BackgroundTask & { processId: string }>();
   private listener: ThreadListener;
   private terminalTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The auto compact token limit the thread was loaded with (Codex reads it only then). */
+  private applied: number | null = null;
 
   constructor(host: RunHost, threadId: string | undefined, saved: boolean) {
     this.host = host;
@@ -124,6 +126,34 @@ export class CodexRun implements AgentRun {
     return this.onDisk;
   }
 
+  get compactPending(): boolean {
+    return this.loaded && this.applied !== this.host.compactLimit;
+  }
+
+  async applyCompactLimit(): Promise<void> {
+    if (this.compactPending) await this.unload();
+  }
+
+  /**
+   * Lets go of the thread and waits until the app-server has put it away, so the next message loads it
+   * again (with the chat's auto compact token limit). Loaded again too soon, Codex would carry on with
+   * the one it has; it puts a thread away at once, as it is loaded with no delay for that.
+   */
+  private async unload(): Promise<void> {
+    const threadId = this.threadId;
+    if (!threadId || !this.loaded) return;
+    this.savePartialPlan();
+    appServer.unlisten(threadId, this.listener);
+    this.loaded = false;
+    await appServer.request('thread/unsubscribe', { threadId }).catch(() => undefined);
+    for (let tries = 0; tries < 50; tries++) {
+      const { data } = await appServer.request<{ data: string[] }>('thread/loaded/list', {}).catch(() => ({ data: [] as string[] }));
+      if (!data.includes(threadId)) return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    console.warn(`clack: Codex kept thread ${threadId} loaded; its new auto compact limit waits until it is let go of.`);
+  }
+
   get runningTasks(): number {
     let count = 0;
     for (const task of this.terminals.values()) if (task.status === 'running') count++;
@@ -145,8 +175,16 @@ export class CodexRun implements AgentRun {
   private async ensureThread(): Promise<string> {
     const host = this.host;
     const settings = modeSettings(host.mode);
+    const limit = host.compactLimit;
     const common = {
-      ...clackToolsConfig(host.chatId),
+      config: {
+        ...clackToolsConfig(host.chatId),
+        // Put away as soon as Clack lets go of it (Clack decides when a chat is idle), so that it can be loaded
+        // again with a new auto compact token limit.
+        thread_unload_delay_secs: 0,
+        // For this chat only: on top of the person's config.toml, and never written to it.
+        ...(limit ? { model_auto_compact_token_limit: limit } : {}),
+      },
       cwd: host.cwd,
       approvalPolicy: settings.approvalPolicy,
       approvalsReviewer: settings.approvalsReviewer,
@@ -160,16 +198,20 @@ export class CodexRun implements AgentRun {
       this.threadId = started.thread.id;
       appServer.listen(this.threadId, this.listener);
       this.loaded = true;
+      this.applied = limit;
     } else if (!this.loaded) {
       appServer.listen(this.threadId, this.listener);
       await appServer.request('thread/resume', { threadId: this.threadId, excludeTurns: true, ...common });
       this.loaded = true;
+      this.applied = limit;
     }
     return this.threadId;
   }
 
   async prompt(_id: string, text: string): Promise<void> {
     const host = this.host;
+    // A limit chosen while the thread was busy: it is loaded again with it, now that it is between turns.
+    if (this.compactPending && !this.runningTasks) await this.unload();
     const threadId = await this.ensureThread();
     const settings = modeSettings(host.mode);
     const input: UserInput[] = [{ type: 'text', text, text_elements: [] }];
@@ -239,6 +281,8 @@ export class CodexRun implements AgentRun {
     if (!usage) throw new Error('Codex says how full the context window is once it has replied in this session.');
     const max = usage.modelContextWindow ?? 0;
     const used = usage.last.totalTokens;
+    // The limit the thread runs with; Codex does not say where its own default is.
+    const limit = this.loaded ? this.applied : this.host.compactLimit;
     return {
       provider: 'codex',
       model,
@@ -246,6 +290,8 @@ export class CodexRun implements AgentRun {
       max,
       percent: max ? Math.round((used / max) * 100) : 0,
       measuredAt: Date.now(),
+      ...(limit && (!max || limit < max) ? { autoCompactAt: limit } : {}),
+      ...(max ? { window: max } : {}),
       categories: [
         { id: 'messages', name: 'Conversation', tokens: used, kind: 'used' },
         ...(max > used ? [{ id: 'free', name: 'Free space', tokens: max - used, kind: 'free' as const }] : []),
@@ -664,20 +710,18 @@ const TOOLS_SCRIPT = join(config.pluginDir, 'mcp', 'clack-tools.mjs');
  * from Clack's folder, which passes each call back to this server with a
  * secret made at start-up. Left out when the script is not there.
  */
-function clackToolsConfig(chatId: string): { config?: Record<string, unknown> } {
+function clackToolsConfig(chatId: string): Record<string, unknown> {
   if (!existsSync(TOOLS_SCRIPT)) return {};
   const host = config.host === '0.0.0.0' || config.host === '::' ? '127.0.0.1' : config.host;
   return {
-    config: {
-      'mcp_servers.clack': {
-        command: process.execPath,
-        args: [TOOLS_SCRIPT],
-        env: { CLACK_TOOLS_URL: `http://${host}:${config.port}/api/agent-tools`, CLACK_TOOLS_TOKEN: toolToken, CLACK_CHAT_ID: chatId },
-        // Showing the steps changes nothing, so Codex never asks before it; Clack asks before sub sessions are started itself.
-        tools: Object.fromEntries(['update_steps', ...FAMILY_TOOL_NAMES].map((name) => [name, { approval_mode: 'approve' }])),
-        // Waiting for sub sessions (or for the person to approve them) takes minutes, not Codex's default 60 seconds.
-        tool_timeout_sec: 3600,
-      },
+    'mcp_servers.clack': {
+      command: process.execPath,
+      args: [TOOLS_SCRIPT],
+      env: { CLACK_TOOLS_URL: `http://${host}:${config.port}/api/agent-tools`, CLACK_TOOLS_TOKEN: toolToken, CLACK_CHAT_ID: chatId },
+      // Showing the steps changes nothing, so Codex never asks before it; Clack asks before sub sessions are started itself.
+      tools: Object.fromEntries(['update_steps', ...FAMILY_TOOL_NAMES].map((name) => [name, { approval_mode: 'approve' }])),
+      // Waiting for sub sessions (or for the person to approve them) takes minutes, not Codex's default 60 seconds.
+      tool_timeout_sec: 3600,
     },
   };
 }

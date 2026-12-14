@@ -415,6 +415,19 @@ needed are mentioned but not counted. Each opening measures again; the round arr
 too. If the chat has no Claude Code process at that moment, one is started to count,
 which takes a few seconds, and it stops again after the usual idle time.
 
+**Auto-compact** in the same card sets where the agent compacts this chat's conversation
+on its own: Claude Code's *auto-compact window*, or Codex's *auto compact token limit*.
+**Auto** leaves it to the agent; the sizes offered are the ones smaller than the model's
+window, and **Other…** takes any size from 100k, typed as `350k`, `350000` or `1.5M`.
+The choice is for that chat only. It is kept with the chat, including in a fork, and is
+never written to `~/.claude/settings.json` or `~/.codex/config.toml`. Claude Code compacts a little
+before the size chosen (about 33k before it) and counts the chat's percentage against it,
+so the card then says how big the model's own window is too; it recommends Auto, as a
+larger window makes every message cost more. The agents read the size only when they
+start, so Clack starts the chat's agent again with it, which takes a moment. If the agent
+is busy, the card says the size takes effect from the next message, after any background
+work is done.
+
 **Background** beside it lists what Claude left running in that chat while it carries
 on: shell commands started in the background and agents it handed work to, as in Claude
 Code's own background tasks. While something runs, the chip shows how many, with a

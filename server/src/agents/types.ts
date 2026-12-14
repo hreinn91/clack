@@ -74,6 +74,8 @@ export interface RunHost {
   readonly mode: PermissionMode;
   readonly model: string | null;
   readonly effort: EffortLevel | null;
+  /** Where the agent compacts the conversation on its own, in tokens; null leaves it to the agent. */
+  readonly compactLimit: number | null;
 
   /** The agent is working on a turn. */
   running(): void;
@@ -138,6 +140,16 @@ export interface AgentRun {
   setMode(mode: PermissionMode): Promise<void>;
   /** A new model or effort, from the next message on. */
   configure(model: string | null, effort: EffortLevel | null): Promise<void>;
+  /**
+   * The agent was started (its process, or its thread) before the chat's auto-compact limit was chosen.
+   * The agents read it only when they start, so it is in force once they are started again.
+   */
+  readonly compactPending: boolean;
+  /**
+   * Lets go of an agent started with another auto-compact limit, so the next message or measurement starts it
+   * with the chat's. Only called when nothing is going on in the chat: no turn, question or background work.
+   */
+  applyCompactLimit(): Promise<void>;
   answer(id: string, decision: PermissionDecision, answers?: Record<string, string>): void;
   stopTask(id: string): Promise<void>;
   tasks(): BackgroundTask[];

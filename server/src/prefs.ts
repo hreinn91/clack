@@ -18,6 +18,8 @@ type Stored = {
   personas: Record<string, PersonaRoster>;
   /** Chats that were moved: the name of the folder under data/sessions each one works in now. */
   folders: Record<string, string>;
+  /** Where each chat's agent compacts the conversation on its own, in tokens, for chats where one was chosen. */
+  compactLimits: Record<string, number>;
   voice?: VoicePrefs;
 };
 
@@ -35,10 +37,11 @@ function load(): Stored {
       sessions: parsed.sessions ?? {},
       personas: parsed.personas ?? {},
       folders: parsed.folders ?? {},
+      compactLimits: parsed.compactLimits ?? {},
       ...(parsed.voice ? { voice: parsed.voice } : {}),
     };
   } catch {
-    return { defaults: NONE, byProvider: {}, sessions: {}, folders: {}, personas: {} };
+    return { defaults: NONE, byProvider: {}, sessions: {}, folders: {}, personas: {}, compactLimits: {} };
   }
 }
 
@@ -143,11 +146,26 @@ export function saveMovedFolder(sessionId: string, folder: string): void {
   write();
 }
 
+/** The auto-compact limit chosen for a chat, in tokens; null leaves it to the agent. Only ever this chat's own. */
+export function compactLimitFor(sessionId: string): number | null {
+  return stored.compactLimits[sessionId] ?? null;
+}
+
+export function saveCompactLimit(sessionId: string, limit: number | null): void {
+  if (limit === null) {
+    if (!(sessionId in stored.compactLimits)) return;
+    delete stored.compactLimits[sessionId];
+  } else stored.compactLimits[sessionId] = limit;
+  write();
+}
+
 /** Drops everything remembered about a chat that no longer exists. */
 export function forgetSession(sessionId: string): void {
-  if (!(sessionId in stored.sessions) && !(sessionId in stored.folders) && !(sessionId in stored.personas)) return;
+  const known = [stored.sessions, stored.folders, stored.personas, stored.compactLimits].some((map) => sessionId in map);
+  if (!known) return;
   delete stored.personas[sessionId];
   delete stored.sessions[sessionId];
   delete stored.folders[sessionId];
+  delete stored.compactLimits[sessionId];
   write();
 }

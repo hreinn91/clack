@@ -222,6 +222,13 @@ export type SessionMeta = {
   /** Chosen model and effort; null leaves the choice to the agent. */
   model: string | null;
   effort: EffortLevel | null;
+  /**
+   * Where the agent compacts the conversation on its own, chosen for this chat, in tokens (Claude Code's
+   * auto-compact window, Codex's auto compact token limit); null leaves it to the agent.
+   */
+  compactLimit: number | null;
+  /** The agent was started before that choice and is still busy: it takes effect once nothing is running. */
+  compactPending?: boolean;
   /** The model the agent reports it is actually running, once it has started. */
   activeModel?: string;
   persona?: Persona;
@@ -332,8 +339,16 @@ export type ContextDetail = ContextUsage & {
   provider: Provider;
   model: string;
   measuredAt: number;
-  /** Where Claude Code compacts the conversation on its own, in tokens; missing when it does not. */
+  /**
+   * Where the agent compacts the conversation on its own, in tokens; missing when it does not, or (Codex,
+   * left to its default) when it does not say.
+   */
   autoCompactAt?: number;
+  /**
+   * The model's whole context window, where known. With an auto-compact window chosen, Claude Code counts
+   * `max` against that window instead, so `max` is then the smaller of the two.
+   */
+  window?: number;
   /**
    * Rows with tokens in them. 'used' is in the window, 'free' is room left, 'buffer' is held back for
    * compacting, 'deferred' is tool definitions that are only loaded when needed (not counted).
