@@ -30,8 +30,9 @@
   </div>
   <div class="main">
     <header>
-      <span class="name">{persona?.name ?? name}</span>
-      {#if persona}<span class="model">{name}</span>{/if}
+      <!-- The model and effort lead; a persona's name is a quieter note beside them. -->
+      <span class="name">{name}</span>
+      {#if persona?.name}<span class="persona">{persona.name}</span>{/if}
       {#if ts}<time datetime={new Date(ts).toISOString()} title={fullDate(ts)}>{clock(ts)}</time>{/if}
       {#if result === 'failed'}<span class="failed" aria-hidden="true">Copy failed</span>{/if}
     </header>
@@ -122,7 +123,7 @@
     font-weight: 900;
   }
 
-  .model, time {
+  .persona, time {
     color: var(--muted);
     font-size: 12px;
     white-space: nowrap;
