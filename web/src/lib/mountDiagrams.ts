@@ -7,15 +7,24 @@ import Diagram from '../components/Diagram.svelte';
  * and the diagram goes inside it. Returns what takes them down again.
  */
 export function mountDiagrams(root: HTMLElement, streaming = false): () => void {
-  const mounted: ReturnType<typeof mount>[] = [];
+  const cleanups: (() => void)[] = [];
   for (const code of root.querySelectorAll<HTMLElement>('pre > code.language-mermaid')) {
     const pre = code.parentElement!;
     const source = code.textContent ?? '';
     pre.classList.add('diagram-host');
     pre.replaceChildren();
-    mounted.push(mount(Diagram, { target: pre, props: { source, streaming } }));
+    const diagram = mount(Diagram, { target: pre, props: { source, streaming } });
+    cleanups.push(() => {
+      void unmount(diagram);
+      // When only the streaming flag changes, Svelte keeps the same Markdown DOM.
+      // Leave the code block available to the next mount.
+      if (root.contains(pre)) {
+        pre.classList.remove('diagram-host');
+        pre.replaceChildren(code);
+      }
+    });
   }
   return () => {
-    for (const diagram of mounted) void unmount(diagram);
+    for (const cleanup of cleanups) cleanup();
   };
 }

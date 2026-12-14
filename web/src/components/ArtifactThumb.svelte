@@ -1,6 +1,4 @@
 <script lang="ts" module>
-  /** Diagrams already drawn small, by theme and code, so going back to the overview is instant. */
-  const drawn = new Map<string, string>();
   /** Text already fetched, by the version's address (which never changes). */
   const texts = new Map<string, string>();
 </script>
@@ -69,25 +67,19 @@
 
   $effect(() => {
     const code = source;
-    const key = `${diagramTheme()}\n${code}`;
     if (!seen || !code) return;
-    const known = drawn.get(key);
-    if (known) {
-      svg = known;
-      return;
-    }
-    let stale = false;
-    drawDiagram(code).then(
+    void diagramTheme();
+    const controller = new AbortController();
+    failed = false;
+    drawDiagram(code, controller.signal).then(
       (made) => {
-        if (drawn.size > 200) drawn.clear();
-        drawn.set(key, made);
-        if (!stale) svg = made;
+        if (!controller.signal.aborted) svg = made;
       },
       () => {
-        if (!stale) failed = true;
+        if (!controller.signal.aborted) failed = true;
       },
     );
-    return () => (stale = true);
+    return () => controller.abort();
   });
 </script>
 

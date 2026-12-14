@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { canCopyImage, diagramError, diagramName, diagramPng, diagramTheme, drawDiagram, saveFile, standaloneSvg } from '../lib/diagrams';
+  import { canCopyImage, diagramError, diagramName, diagramPng, diagramTheme, drawDiagram, drawnDiagram, saveFile, standaloneSvg } from '../lib/diagrams';
   import CopyButton from './CopyButton.svelte';
   import DiagramViewer from './DiagramViewer.svelte';
 
@@ -13,28 +13,67 @@
   let open = $state(false);
   let imageCopied = $state<'' | 'ok' | 'failed'>('');
 
+  let figure = $state<HTMLElement>();
+  // Keep the finished picture when scrolling away, but cancel pending work.
+  let near = $state(false);
+  let renderedFor: string | undefined;
+
   $effect(() => {
+    const node = figure;
+    if (!node || streaming) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      near = true;
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      near = entries.at(-1)!.isIntersecting;
+    }, { root: scrollerOf(node), rootMargin: '450px 0px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  });
+
+  /** What the diagram scrolls in (a chat's conversation, a note), so it can be drawn a little before it shows. */
+  function scrollerOf(node: HTMLElement): HTMLElement | null {
+    const conversation = node.closest<HTMLElement>('[data-conversation]');
+    if (conversation) return conversation;
+    for (let el = node.parentElement; el; el = el.parentElement) {
+      const { overflowY } = getComputedStyle(el);
+      if (overflowY === 'auto' || overflowY === 'scroll') return el;
+    }
+    return null;
+  }
+
+  $effect(() => {
+    if (streaming || !near) return;
     const code = source;
-    // Drawn again when the theme changes, so it keeps matching the page.
-    void diagramTheme();
-    if (streaming) return;
-    let stale = false;
+    const key = `${diagramTheme()}\n${code}`;
+    if (renderedFor === key) return;
+    const known = drawnDiagram(code);
+    if (known !== undefined) {
+      renderedFor = key;
+      svg = known;
+      error = '';
+      return;
+    }
+    const controller = new AbortController();
     // A moment's wait: a plan still being written changes it several times a second.
     const wait = setTimeout(() => {
-      drawDiagram(code).then(
+      drawDiagram(code, controller.signal).then(
         (drawn) => {
-          if (stale) return;
+          if (controller.signal.aborted) return;
+          renderedFor = key;
           svg = drawn;
           error = '';
         },
         (err: unknown) => {
-          if (stale) return;
+          if (controller.signal.aborted) return;
+          renderedFor = key;
           error = diagramError(err);
         },
       );
     }, 120);
     return () => {
-      stale = true;
+      controller.abort();
       clearTimeout(wait);
     };
   });
@@ -59,7 +98,7 @@
   }
 </script>
 
-<figure class="diagram">
+<figure class="diagram" bind:this={figure}>
   {#if streaming}
     <div class="placeholder"><span class="spinner"></span> Diagram, drawn when the reply is finished…</div>
   {:else if error}
@@ -69,7 +108,11 @@
     </div>
     <pre class="code"><code>{source}</code></pre>
   {:else if !svg}
-    <div class="placeholder"><span class="spinner"></span> Drawing diagram…</div>
+    <div class="placeholder waiting">
+      <!-- Find in chat can still reach a label before Mermaid draws its SVG text. -->
+      <code hidden>{source}</code>
+      {#if near}<span class="spinner"></span><span data-find-skip>Drawing diagram…</span>{/if}
+    </div>
   {:else}
     <button class="canvas" aria-label="Open the diagram larger" title="Click to zoom" onclick={() => (open = true)}>
       <!-- Drawn by Mermaid in strict mode and sanitized in drawDiagram before it reaches the page. -->
@@ -210,6 +253,12 @@
     border: 1px dashed var(--border-strong);
     border-radius: 8px;
     color: var(--muted);
+  }
+
+  /* Reserve room while Mermaid loads so a stack of placeholders doesn't all
+     appear to fit on screen and taller diagrams shift the view less. */
+  .waiting {
+    min-height: 180px;
   }
 
   .failed {

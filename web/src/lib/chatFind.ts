@@ -171,13 +171,18 @@ export function unfold(match: FindMatch, root: Element): boolean {
   return opened;
 }
 
+/** The source stands in for diagram labels until the picture comes into view. */
+function pendingDiagram(match: FindMatch): Element | null {
+  return match.range.startContainer.parentElement?.closest('figure.diagram .waiting') ?? null;
+}
+
 /** Where a match is on screen; for one still folded away, where the summary it is folded under is. */
 export function rectOf(match: FindMatch, root: Element): DOMRect | null {
   const rect = match.range.getBoundingClientRect();
   if (rect.width || rect.height) return rect;
   const outer = foldedIn(match.range.startContainer, root).at(-1);
   const summary = outer?.querySelector(':scope > summary');
-  return summary ? summary.getBoundingClientRect() : null;
+  return (summary ?? pendingDiagram(match))?.getBoundingClientRect() ?? null;
 }
 
 /**
@@ -189,6 +194,11 @@ export function rectOf(match: FindMatch, root: Element): DOMRect | null {
 export function reveal(match: FindMatch, scroller: HTMLElement, top: number): void {
   // The person asked for this match: the chat stops following its end and leaves it in sight.
   jumped(scroller);
+  const pending = pendingDiagram(match);
+  if (pending) {
+    pending.scrollIntoView({ block: 'center', behavior: 'instant' });
+    return;
+  }
   const pad = 24;
   for (let element = match.range.startContainer.parentElement; element && element !== scroller; element = element.parentElement) {
     const rect = match.range.getBoundingClientRect();

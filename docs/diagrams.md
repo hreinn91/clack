@@ -6,7 +6,9 @@ Replies can hold diagrams. A ` ```mermaid ` code block in a reply is drawn as a
 [Mermaid](https://mermaid.js.org) diagram, in place between the text: flowcharts,
 sequence diagrams, state machines, ER and class diagrams, Gantt charts, timelines, pie
 charts, mind maps and the rest. Ask for one ("draw how a request flows through this
-app") and the agent writes it.
+app") and the agent writes it. Clack draws diagrams as they approach the screen.
+You can jump directly to an older diagram from the Artifacts panel or search for a
+label with Find in chat, even before the diagram is drawn.
 
 ![A reply in Clack with a diagram of Clack's architecture, and the diagram's tools: Code, Copy image, PNG and SVG](images/screenshot-diagrams.png)
 

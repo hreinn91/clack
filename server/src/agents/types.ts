@@ -55,6 +55,8 @@ export type ToolItem = Extract<Item, { kind: 'tool' }>;
 export type StoredSession = {
   provider: Provider;
   sessionId: string;
+  /** Local log for checking a previously read transcript. Only needed on lookup. */
+  transcriptPath?: string;
   cwd: string;
   title?: string;
   gitBranch?: string;
@@ -164,9 +166,9 @@ export interface AgentBackend {
   /** The conversations it has saved, anywhere on this computer. */
   list(): Promise<StoredSession[]>;
   find(sessionId: string): Promise<StoredSession | undefined>;
-  history(sessionId: string): Promise<Item[]>;
+  history(sessionId: string, info?: StoredSession): Promise<Item[]>;
   /** The prompt cache as of a saved conversation's last request, from the provider's own log. */
-  cacheHistory?(sessionId: string): Promise<CacheInfo | undefined>;
+  cacheHistory?(sessionId: string, path?: string): Promise<CacheInfo | undefined>;
   rename(sessionId: string, title: string): Promise<void>;
   /** A copy of a saved conversation under a new id, with the title given; the original is left as it is. */
   fork(sessionId: string, title: string): Promise<string>;

@@ -1,6 +1,6 @@
 import { restoreClaudePlans } from './plans.ts';
-import { readdir, readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { readFile } from 'node:fs/promises';
+import { findProjectDir } from './relocate.ts';
 import { join } from 'node:path';
 import type { SessionMessage } from '@anthropic-ai/claude-agent-sdk';
 import type { EffortLevel, Item, PlanItem, Stamp } from '../../../../shared/protocol.ts';
@@ -75,16 +75,16 @@ export function modelOf(message: unknown): string | undefined {
  * it on, so the file is read directly. Anything unexpected yields an empty
  * map, which only means the replies are shown without an effort.
  */
-export async function readEfforts(sessionId: string): Promise<Map<string, EffortLevel>> {
+export async function readEfforts(sessionId: string, path?: string): Promise<Map<string, EffortLevel>> {
   const efforts = new Map<string, EffortLevel>();
   try {
-    const root = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects');
-    let raw: string | undefined;
-    for (const dir of await readdir(root)) {
-      raw = await readFile(join(root, dir, `${sessionId}.jsonl`), 'utf8').catch(() => undefined);
-      if (raw !== undefined) break;
+    if (!path) {
+      const dir = await findProjectDir(sessionId);
+      if (!dir) return efforts;
+      path = join(dir, `${sessionId}.jsonl`);
     }
-    for (const line of raw?.split('\n') ?? []) {
+    const raw = await readFile(path, 'utf8');
+    for (const line of raw.split('\n')) {
       if (!line.includes('"effort"')) continue;
       const entry = JSON.parse(line) as { type?: unknown; uuid?: unknown; effort?: unknown };
       if (entry.type !== 'assistant' || typeof entry.uuid !== 'string') continue;

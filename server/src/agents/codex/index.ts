@@ -137,14 +137,14 @@ export const codex: AgentBackend = {
     if (!codexInstalled()) return undefined;
     try {
       const answer = await appServer.request<{ thread: Thread }>('thread/read', { threadId: sessionId, includeTurns: false });
-      return stored(answer.thread, false);
+      return { ...stored(answer.thread, false), transcriptPath: answer.thread.path ?? undefined };
     } catch {
       return undefined;
     }
   },
 
-  async history(sessionId): Promise<Item[]> {
-    const { thread } = await appServer.request<{ thread: Thread }>('thread/read', { threadId: sessionId, includeTurns: false });
+  async history(sessionId, info): Promise<Item[]> {
+    const thread = info ?? await this.find(sessionId);
     const turns: Turn[] = [];
     let cursor: string | null = null;
     for (let page = 0; page < 40; page++) {
@@ -159,11 +159,12 @@ export const codex: AgentBackend = {
       cursor = answer.nextCursor;
       if (!cursor) break;
     }
-    const authors = thread.path ? await codexTurnAuthors(thread.path).catch(() => undefined) : undefined;
-    return itemsFromTurns(turns, thread.model, thread.reasoningEffort, readPlans('codex', sessionId), authors);
+    const authors = thread?.transcriptPath ? await codexTurnAuthors(thread.transcriptPath).catch(() => undefined) : undefined;
+    return itemsFromTurns(turns, thread?.model ?? null, thread?.effort ?? null, readPlans('codex', sessionId), authors);
   },
 
-  async cacheHistory(sessionId) {
+  async cacheHistory(sessionId, path) {
+    if (path) return cacheFromCodex(await readFile(path, 'utf8'));
     // The thread's log is named after it: rollout-<time>-<thread id>.jsonl, in a folder per day.
     for (const root of codexRoots()) {
       const file = (await transcriptFiles(root)).find((path) => path.endsWith(`-${sessionId}.jsonl`));

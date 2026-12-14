@@ -18,7 +18,7 @@ Docker Compose applies `CLACK_HOST` and `CLACK_PORT` to its published port on th
 | Server | `CLACK_TOKEN` | generated | The access token for signing in. Unset, one is made on first start and saved in `~/.config/clack/token`; delete that file and restart for a new one, which signs every browser out. |
 | Server | `CLACK_URL` | Auto-detected when listening on `0.0.0.0` outside Docker | The address used in sign-in QR codes, such as `http://192.168.1.20:4317`. Set it when devices use a tunnel or Docker host address. |
 | Server | `CLACK_USER_NAME` | the account's name | The name your own messages are shown under. |
-| Server | `CLACK_IDLE_MINUTES` | `20` | Minutes before an idle Claude Code process is shut down. The chat resumes on your next message. |
+| Server | `CLACK_IDLE_MINUTES` | `20` | Minutes before Clack stops an idle agent process. Reading a chat keeps its history in memory for this long after the last viewer leaves. When reopening an idle chat, Clack checks the saved transcripts for changes before reusing them. |
 | Sub sessions | `CLACK_CHILD_CHATS_RUNNING` | `4` | How many of one chat's [sub sessions](chats.md#sub-sessions) work at once; the rest wait their turn. |
 | Sub sessions | `CLACK_CHILD_CHATS_TOTAL` | `12` | How many sub sessions one chat may start in all. |
 | Sub sessions | `CLACK_CHATS_RUNNING` | `8` | How many chats may work at once in all of Clack before sub sessions wait (chats you write in are never held back). |

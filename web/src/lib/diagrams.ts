@@ -103,12 +103,40 @@ let seq = 0;
 let queue: Promise<unknown> = Promise.resolve();
 
 /**
+ * Diagrams drawn lately, by theme and code, the most recently used last, so
+ * one shown again (going back to a chat, a tab) is there at once and at its
+ * size. Each keeps the id Mermaid drew it under: its styles and arrowheads
+ * refer to it, and a copy gets an id of its own, as every drawing does.
+ */
+const drawn = new Map<string, { svg: string; id: string }>();
+const DRAWN_LIMIT = 100;
+
+function drawnKey(source: string): string {
+  return `${diagramTheme()}\n${source.trim()}`;
+}
+
+/** A diagram already drawn in this theme, ready to put on the page; undefined when it has not been. */
+export function drawnDiagram(source: string): string | undefined {
+  const key = drawnKey(source);
+  const known = drawn.get(key);
+  if (!known) return undefined;
+  drawn.delete(key);
+  drawn.set(key, known);
+  return known.svg.replaceAll(known.id, `clack-diagram-${++seq}`);
+}
+
+/**
  * A diagram from Mermaid code, as SVG markup ready to put on the page.
  * Throws with Mermaid's own message when the code has a mistake.
  */
-export function drawDiagram(source: string): Promise<string> {
+export function drawDiagram(source: string, signal?: AbortSignal): Promise<string> {
   const run = queue.then(async () => {
+    signal?.throwIfAborted();
+    // Another block or thumbnail may have drawn this while we were in the queue.
+    const known = drawnDiagram(source);
+    if (known !== undefined) return known;
     const lib = await mermaid();
+    signal?.throwIfAborted();
     const key = diagramTheme();
     if (configuredFor !== key) {
       lib.initialize({
@@ -123,10 +151,16 @@ export function drawDiagram(source: string): Promise<string> {
       });
       configuredFor = key;
     }
-    const id = `clack-diagram-${++seq}`;
+    // The id will be replaced on reuse. Keep it out of the author's labels.
+    let id: string;
+    do { id = `clack-diagram-${++seq}`; } while (source.includes(id));
     try {
       const { svg } = await lib.render(id, source.trim());
-      return naturalSize(DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ['style'] }));
+      const clean = naturalSize(DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ['style'] }));
+      // Under the theme it was drawn in, which may have changed since.
+      drawn.set(`${key}\n${source.trim()}`, { svg: clean, id });
+      if (drawn.size > DRAWN_LIMIT) drawn.delete(drawn.keys().next().value!);
+      return clean;
     } finally {
       // Mermaid draws in a scratch element on the page, which a failed drawing can leave behind.
       document.getElementById(id)?.remove();

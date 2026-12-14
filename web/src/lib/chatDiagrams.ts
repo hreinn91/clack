@@ -130,7 +130,23 @@ export function showInChat(diagram: ChatDiagram): boolean {
   for (let details = figure.closest('details'); details; details = details.parentElement?.closest('details') ?? null) details.open = true;
   // Asked for: the chat stops following its end, so the diagram stays in sight.
   jumped(figure);
-  figure.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  // Animating across a long conversation would queue every diagram we pass.
+  const view = figure.closest('[data-conversation]');
+  const far = view && Math.abs(figure.getBoundingClientRect().top - view.getBoundingClientRect().top) > view.clientHeight;
+  figure.scrollIntoView({ block: 'center', behavior: far ? 'instant' : 'smooth' });
+  // Centre the finished diagram only if the reader is still here.
+  if (view && figure.querySelector('.waiting')) {
+    const watch = new MutationObserver(() => {
+      if (!figure.querySelector('.canvas, .failed')) return;
+      watch.disconnect();
+      clearTimeout(timeout);
+      const box = view.getBoundingClientRect();
+      const target = figure.getBoundingClientRect();
+      if (target.top < box.bottom && target.bottom > box.top) figure.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+    watch.observe(figure, { childList: true, subtree: true });
+    const timeout = setTimeout(() => watch.disconnect(), 5000);
+  }
   figure.classList.remove('found-here');
   // Restarted, so a second click marks it again.
   void (figure as HTMLElement).offsetWidth;

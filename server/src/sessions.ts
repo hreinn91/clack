@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type {
   ChatRef,
@@ -92,6 +93,14 @@ function agentName(provider: Provider): string {
   return provider === 'codex' ? 'Codex' : 'Claude';
 }
 
+type TranscriptVersion = { path: string; size: number; mtimeMs: number; ino: number };
+
+async function versionOf(path?: string): Promise<TranscriptVersion | undefined> {
+  if (!path) return;
+  const file = await stat(path).catch(() => undefined);
+  if (file?.isFile()) return { path, size: file.size, mtimeMs: file.mtimeMs, ino: file.ino };
+}
+
 /**
  * One chat. It holds the transcript the UI shows and the agent it runs on,
  * which does the work through a provider's AgentRun. Every change is mirrored
@@ -123,6 +132,10 @@ export class LiveSession implements RunHost {
   /** The prompt cache, as of the last request. */
   cache: CacheInfo | undefined;
   lastActivity = Date.now();
+  /** Reading a chat keeps its history warm without extending the agent process's lifetime. */
+  lastSeen = Date.now();
+  /** One local log per agent segment, in conversation order. */
+  private versions: (TranscriptVersion | undefined)[] = [];
   /** When the reply being written was asked for. */
   turnStartedAt = Date.now();
   /** How the reply being written ended, for Stats: stopped or failed, when a notice says so. */
@@ -148,10 +161,11 @@ export class LiveSession implements RunHost {
   /** Cards Clack itself shows (not the agent's): what to do with the answer, by request id. */
   private own = new Map<string, (decision: PermissionDecision, answers?: Record<string, string>) => void>();
 
-  constructor(init: { chatId: string; cwd: string; prefs: Prefs; segments: Segment[]; items?: Item[]; title?: string; parentId?: string }) {
+  constructor(init: { chatId: string; cwd: string; prefs: Prefs; segments: Segment[]; versions?: (TranscriptVersion | undefined)[]; items?: Item[]; title?: string; parentId?: string }) {
     this.sessionId = init.chatId;
     this.cwd = init.cwd;
     this.segments = init.segments;
+    this.versions = init.versions ?? [];
     this.provider = init.segments.at(-1)?.provider ?? init.prefs.provider ?? 'claude';
     // A choice made for the other provider (before a switch) does not carry over.
     const sameProvider = (init.prefs.provider ?? 'claude') === this.provider;
@@ -253,7 +267,32 @@ export class LiveSession implements RunHost {
   }
 
   unsubscribe(listener: Listener): void {
-    this.listeners.delete(listener);
+    if (this.listeners.delete(listener) && !this.hasListeners) this.lastSeen = Date.now();
+  }
+
+  /** A live agent or another viewer owns this copy. Never replace it under them. */
+  get inUse(): boolean {
+    return this.hasListeners || this.hasProcess || this.state === 'running' || this.hasPending || this.hasBackgroundWork || !!this.handover;
+  }
+
+  async historyUnchanged(): Promise<boolean> {
+    if (Date.now() - Math.max(this.lastActivity, this.lastSeen) >= config.idleMs) return false;
+    const checks = this.segments.map(async (_, i) => {
+      const before = this.versions[i];
+      if (!before) return false;
+      const now = await versionOf(before.path);
+      return now && now.size === before.size && now.mtimeMs === before.mtimeMs && now.ino === before.ino;
+    });
+    return (await Promise.all(checks)).every(Boolean);
+  }
+
+  /** Only the last log changed during our turn. Earlier logs still need their original checks. */
+  private async rememberTurn(): Promise<void> {
+    const index = this.segments.length - 1;
+    const last = this.segments[index];
+    if (!last || last.provider !== this.provider) return;
+    const path = this.versions[index]?.path ?? (await backend(last.provider).find(last.sessionId))?.transcriptPath;
+    this.versions[index] = await versionOf(path);
   }
 
   // ---- actions from the UI -------------------------------------------------
@@ -525,6 +564,7 @@ export class LiveSession implements RunHost {
 
   turnEnded(): void {
     this.lastActivity = Date.now();
+    void this.rememberTurn().catch(() => undefined);
     this.dropOwnCards();
     this.setState('idle');
     bus.emit('sessions_changed');
@@ -849,13 +889,23 @@ export function runningChats(): LiveSession[] {
 export function openSession(sessionId: string): Promise<LiveSession> {
   if (!UUID.test(sessionId)) return Promise.reject(new Error('Invalid session id'));
   const existing = live.get(sessionId);
-  if (existing) return Promise.resolve(existing);
+  if (existing && (existing.inUse || !existing.savedOnDisk)) return Promise.resolve(existing);
   let pending = loading.get(sessionId);
   if (!pending) {
-    pending = loadFromDisk(sessionId).finally(() => loading.delete(sessionId));
+    pending = reopen(sessionId, existing).finally(() => loading.delete(sessionId));
     loading.set(sessionId, pending);
   }
   return pending;
+}
+
+async function reopen(id: string, existing?: LiveSession): Promise<LiveSession> {
+  if (existing) {
+    const unchanged = await existing.historyUnchanged();
+    if (live.get(id) !== existing) throw new Error('Session no longer available');
+    if (unchanged || existing.inUse) return existing;
+    live.delete(id);
+  }
+  return loadFromDisk(id);
 }
 
 /**
@@ -863,10 +913,10 @@ export function openSession(sessionId: string): Promise<LiveSession> {
  * own id: every chat from before Codex, and conversations started elsewhere
  * (the claude or codex command) in a folder clack knows.
  */
-async function plainSegments(chatId: string): Promise<Segment[] | undefined> {
+async function plainSession(chatId: string): Promise<StoredSession | undefined> {
   for (const b of backends()) {
     const found = await b.find(chatId).catch(() => undefined);
-    if (found) return [{ provider: b.provider, sessionId: chatId, startedAt: found.lastModified }];
+    if (found) return found;
   }
   return undefined;
 }
@@ -889,17 +939,20 @@ async function loadFromDisk(chatId: string): Promise<LiveSession> {
     live.set(chatId, session);
     return session;
   }
-  const segments = segmentsOf(chatId) ?? (await plainSegments(chatId));
+  const recorded = segmentsOf(chatId);
+  const plain = recorded ? undefined : await plainSession(chatId);
+  const segments: Segment[] | undefined = recorded ?? (plain && [{ provider: plain.provider, sessionId: chatId, startedAt: plain.lastModified }]);
   if (!segments?.length) throw new Error('Session not found');
   const last = segments.at(-1)!;
   const record = recordOf(chatId);
   // The provider's own record says where the chat works; clack's record stands in where the provider's list misses it.
-  const providerSession = await backend(last.provider).find(last.sessionId).catch(() => undefined);
+  const providerSession = plain ?? await backend(last.provider).find(last.sessionId).catch(() => undefined);
   const info = providerSession ??
     (record?.cwd ? { cwd: record.cwd, title: record.title } : undefined);
   // Sessions from anywhere else on this computer are treated as if they did not exist.
   if (!info?.cwd || !insideRoots(info.cwd)) throw new Error('Session not found');
   const items: Item[] = [];
+  const versions: (TranscriptVersion | undefined)[] = [];
   let before: Segment | undefined;
   for (const segment of segments) {
     if (before && before.provider !== segment.provider) {
@@ -914,11 +967,18 @@ async function loadFromDisk(chatId: string): Promise<LiveSession> {
       });
     }
     // A provider that is switched off now still has its part of the chat on disk, but cannot read it back.
-    const part = await backend(segment.provider)
-      .history(segment.sessionId)
-      .catch((err: unknown): Item[] => [
-        { kind: 'notice', id: `${segment.sessionId}:missing`, level: 'error', text: `This part of the chat could not be read (${err instanceof Error ? err.message : String(err)}).` },
-      ]);
+    let part: Item[];
+    try {
+      const agent = backend(segment.provider);
+      const stored = segment === last ? providerSession : await agent.find(segment.sessionId);
+      // Check before reading: a concurrent append must invalidate this copy on the next open.
+      const version = await versionOf(stored?.transcriptPath);
+      part = await agent.history(segment.sessionId, stored);
+      versions.push(version);
+    } catch (err) {
+      versions.push(undefined);
+      part = [{ kind: 'notice', id: `${segment.sessionId}:missing`, level: 'error', text: `This part of the chat could not be read (${err instanceof Error ? err.message : String(err)}).` }];
+    }
     for (const item of part) {
       if (item.kind === 'user') {
         // The conversation handed over at a switch is for the agent, not for reading again here.
@@ -949,13 +1009,14 @@ async function loadFromDisk(chatId: string): Promise<LiveSession> {
       effort: providerSession?.effort ?? null,
     },
     segments: [...segments],
+    versions,
     items,
     title: record?.title ?? info.title,
   });
   live.set(chatId, session);
   // How warm the cache still is: read from the provider's log in the background, so opening does not wait for it.
   void backend(last.provider)
-    .cacheHistory?.(last.sessionId)
+    .cacheHistory?.(last.sessionId, providerSession?.transcriptPath)
     .then((cache) => cache && session.restoreCache(cache))
     .catch(() => undefined);
   return session;
@@ -1240,10 +1301,11 @@ function reap(): void {
   const now = Date.now();
   for (const session of live.values()) {
     // Shutting the process down would end its background work too.
-    if (session.state === 'running' || session.hasPending || session.hasBackgroundWork) continue;
+    if (loading.has(session.sessionId) || session.state === 'running' || session.hasPending || session.hasBackgroundWork) continue;
     if (now - session.lastActivity < config.idleMs) continue;
     if (session.hasProcess) session.shutdown();
-    if (!session.hasListeners) live.delete(session.sessionId);
+    // A chat looked at lately is kept, so going back to it does not read its whole transcript again.
+    if (!session.hasListeners && now - session.lastSeen >= config.idleMs) live.delete(session.sessionId);
   }
 }
 

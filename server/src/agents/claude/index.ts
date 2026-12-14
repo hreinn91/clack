@@ -55,15 +55,20 @@ export const claude: AgentBackend = {
 
   async find(sessionId) {
     const info = await getSessionInfo(sessionId).catch(() => undefined);
-    return info ? stored(info) : undefined;
+    const session = info && stored(info);
+    if (!session) return;
+    const dir = await findProjectDir(sessionId);
+    if (dir) session.transcriptPath = join(dir, `${sessionId}.jsonl`);
+    return session;
   },
 
-  async history(sessionId): Promise<Item[]> {
-    const [messages, efforts] = await Promise.all([getSessionMessages(sessionId), readEfforts(sessionId)]);
+  async history(sessionId, info): Promise<Item[]> {
+    const [messages, efforts] = await Promise.all([getSessionMessages(sessionId), readEfforts(sessionId, info?.transcriptPath)]);
     return itemsFromHistory(messages, efforts, readPlans('claude', sessionId));
   },
 
-  async cacheHistory(sessionId) {
+  async cacheHistory(sessionId, path) {
+    if (path) return cacheFromClaude(await readFile(path, 'utf8'));
     const dir = await findProjectDir(sessionId);
     if (!dir) return undefined;
     return cacheFromClaude(await readFile(join(dir, `${sessionId}.jsonl`), 'utf8'));
