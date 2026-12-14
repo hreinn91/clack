@@ -49,6 +49,7 @@
   let backButton = $state<HTMLButtonElement>();
 
   async function togglePlan(open: boolean) {
+    if (open && artifacts.panel === 'plans' && artifacts.panelChat === chat.id) artifacts.closePanel();
     planOpen = open;
     await tick();
     (open ? backButton : planButton)?.focus();
@@ -453,7 +454,7 @@
     {#if summary && !gone}
       <ContextPanel />
       {#if chatArtifacts.length || chatDiagrams.length}
-        <button class="artifacts-chip" aria-pressed={artifacts.panelOpen} title={chipTitle}
+        <button class="artifacts-chip" aria-pressed={artifacts.panel === 'artifacts' && artifacts.panelChat === chat.id} title={chipTitle}
           onclick={() => artifacts.togglePanel(chat.id!, chatDiagrams.map((d) => d.key))}>
           {#if chatArtifacts.length}
             <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
@@ -480,11 +481,19 @@
       <span class="archived">Archived</span>
     {/if}
   </p>
-  {#if latest}
-    <button class="plan-tab" aria-pressed={planOpen} bind:this={planButton} onclick={() => togglePlan(!planOpen)}>
-      <span aria-hidden="true">📋</span>
-      Plan{#if latest.steps.length}<span class="plan-count">{latest.steps.filter(step => step.status === 'completed').length}/{latest.steps.length}</span>{/if}
-    </button>
+  {#if chat.id}
+    <div class="plan-tabs">
+      <button class="plan-tab" title="Browse saved plans from all chats" aria-pressed={artifacts.panel === 'plans' && artifacts.panelChat === chat.id}
+        onclick={() => { planOpen = false; artifacts.togglePlans(chat.id!); }}>
+        <span aria-hidden="true">📋</span> Plans
+      </button>
+      {#if latest}
+        <button class="plan-tab plan-count" title="View this chat’s latest plan" aria-label="View latest plan in this chat"
+          aria-pressed={planOpen} bind:this={planButton} onclick={() => togglePlan(!planOpen)}>
+          {#if latest.steps.length}{latest.steps.filter(step => step.status === 'completed').length}/{latest.steps.length}{:else}Latest{/if}
+        </button>
+      {/if}
+    </div>
   {/if}
   {#if summary && !gone}
     <ChangesPanel />
@@ -701,13 +710,14 @@
   .plan-reader { position: absolute; inset: 0; background: var(--bg); }
   .reader-bar { padding: 6px 14px; border-bottom: 1px solid var(--border); }
   .reader-body { display: flex; flex-direction: column; gap: 12px; overflow: auto; padding: 16px; }
+  .plan-tabs { display: flex; flex: none; border: 1px solid var(--border); border-radius: 6px; }
   .plan-tab {
     display: inline-flex; align-items: center; flex: none; gap: 5px;
-    padding: 2px 6px; border: 1px solid var(--border); border-radius: 5px;
+    padding: 2px 6px; border: 0; border-radius: 5px;
     color: var(--text); background: transparent; font-size: 12px; font-weight: 600;
   }
   .plan-tab:hover, .plan-tab[aria-pressed="true"] { background: var(--accent-soft); }
-  .plan-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .plan-count { border-left: 1px solid var(--border); color: var(--muted); font-variant-numeric: tabular-nums; }
   h1 {
     flex: 1 1 0;
     min-width: 0;

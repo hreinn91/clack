@@ -55,6 +55,8 @@ export class ChatSession {
 
   /** The chat this pane shows; null for none. */
   id = $state<string | null>(null);
+  /** Mounted composer for this pane. A side panel must target its own chat. */
+  insertPlan?: (chatId: string, text: string) => string | undefined;
   meta = $state<SessionMeta | null>(null);
   items = $state<Item[]>([]);
   drafts = $state<Draft[]>([]);

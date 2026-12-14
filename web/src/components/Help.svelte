@@ -299,6 +299,11 @@
           In a chat, choose <strong>+ → Insert a prompt</strong> to preview one and edit a copy in your message.
         </li>
         <li>
+          <strong>Plans.</strong> Open <strong>Plans</strong> in a chat header to review or delete saved proposals
+          and checklists. In another chat, choose <strong>+ → Insert a plan</strong>, preview a plan
+          and insert a copy. Edit it or add instructions before sending.
+        </li>
+        <li>
           <strong>Renaming.</strong> Click a chat's title. Archive, move and delete are in the <strong>⋯</strong> menu.
         </li>
         <li>

@@ -1,14 +1,14 @@
-import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PlanItem, Provider } from '../../shared/protocol.ts';
 import { config } from './config.ts';
+import { keepPlan, snapshotName, type PlanSource } from './planLibrary.ts';
 
 // Provider histories can omit live checklist updates and approval payloads.
 // Store one snapshot per turn, grouped by the provider conversation that owns it.
 const dir = join(config.dataDir, 'plans');
 function file(provider: Provider, sessionId: string): string {
-  return join(dir, provider + '-' + createHash('sha256').update(sessionId).digest('hex') + '.json');
+  return join(dir, snapshotName(provider, sessionId));
 }
 
 function load(provider: Provider, sessionId: string): Record<string, PlanItem> {
@@ -29,13 +29,14 @@ export function readPlans(provider: Provider, sessionId: string): Record<string,
   }
 }
 
-export function savePlan(provider: Provider, sessionId: string, item: PlanItem): void {
+export function savePlan(provider: Provider, sessionId: string, item: PlanItem, source: PlanSource): void {
   const plans = load(provider, sessionId);
   plans[item.id] = item;
   mkdirSync(dir, { recursive: true });
   const target = file(provider, sessionId);
   writeFileSync(target + '.tmp', JSON.stringify(plans), { mode: 0o600 });
   renameSync(target + '.tmp', target);
+  keepPlan(snapshotName(provider, sessionId), provider, item, source);
 }
 
 export function forgetPlans(provider: Provider, sessionId: string): void {

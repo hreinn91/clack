@@ -3,18 +3,20 @@
   import { getChat } from '../lib/chatContext';
   import Markdown from './Markdown.svelte';
 
-  let { plan }: { plan: PlanItem } = $props();
+  let { plan, saved = false }: { plan: PlanItem; saved?: boolean } = $props();
   const chat = getChat();
   /** Still being written: the newest thing in a chat at work. */
-  const writing = $derived(chat.running && chat.items.at(-1)?.id === plan.id);
+  const writing = $derived(!saved && chat.running && chat.items.at(-1)?.id === plan.id);
   const completed = $derived(plan.steps.filter(step => step.status === 'completed').length);
 </script>
 
-<section class="plan" aria-label="Plan">
-  <header>
-    <h2>Plan</h2>
-    {#if plan.steps.length}<span>{completed} of {plan.steps.length} complete</span>{/if}
-  </header>
+<section class="plan" class:saved aria-label="Plan">
+  {#if !saved || plan.steps.length}
+    <header>
+      <h2>Plan</h2>
+      {#if plan.steps.length}<span>{completed} of {plan.steps.length} complete</span>{/if}
+    </header>
+  {/if}
   {#if plan.markdown}<Markdown text={plan.markdown} arriving={writing} />{/if}
   {#if plan.steps.length}
     <ul aria-label="Plan steps">
@@ -33,6 +35,7 @@
 </section>
 
 <style>
+  .plan.saved { grid-template-columns: minmax(0, 1fr); border: 0; background: none; padding: 0; }
   .plan { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
   header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
   h2 { margin: 0; font-size: 16px; }

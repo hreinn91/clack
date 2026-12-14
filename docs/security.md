@@ -80,6 +80,9 @@ If people other than you will use the UI, treat it as giving them a shell on the
   themselves cannot be copied out.
 - Attached files are stored under `data/uploads/`. Their names are
   reduced to plain file names first, and an existing file is never overwritten.
+- [Saved plans](chats.md#saved-plans) are stored in plain text under `data/plans/library/`.
+  Everyone signed in to the server can read and delete them. Deleting a chat leaves
+  its library copies in place. Delete those separately from **Plans**.
 - [Voice input](chats.md#voice-input), when turned on, sends what the microphone hears to
   the Clack server only. It is written to a temporary file for whisper.cpp to read, and
   that file is deleted as soon as the words are out; no recording is kept. Speech models

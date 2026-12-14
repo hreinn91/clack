@@ -42,6 +42,7 @@ import { markStarts, planId } from './agents/types.ts';
 import { addReport } from './agents/cache.ts';
 import type { CacheReport } from './agents/cache.ts';
 import { forgetPlans, savePlan } from './plans.ts';
+import { importSnapshot, snapshotName } from './planLibrary.ts';
 import { config } from './config.ts';
 import { ensureFolder, existingFolder, folderLabel, gitBranch, insideDir, insideRoots, isFolder, recreateFolder, removeFolder, removeRoot } from './folders.ts';
 import { gitFileDiff, gitStatus } from './git.ts';
@@ -715,11 +716,13 @@ export class LiveSession implements RunHost {
   updatePlan(turnId: string, patch: Partial<PlanContent>, stamp: Stamp = {}): PlanItem {
     const before = this.turnPlan(turnId, stamp);
     if (patch.steps) patch = { ...patch, steps: markStarts(before.steps, patch.steps, this.items.findLast((item) => item.kind !== 'plan')?.id) };
-    const item = { ...before, ...patch };
+    const item = { ...before, ...patch, model: before.model ?? stamp.model ?? this.activeModel ?? this.model ?? undefined };
     this.updateItem(item);
     if (this.run.sessionId) {
       try {
-        savePlan(this.provider, this.run.sessionId, item);
+        savePlan(this.provider, this.run.sessionId, item, {
+          chatId: this.sessionId, chatTitle: this.title, folder: folderLabel(this.cwd),
+        });
       } catch (err) {
         this.log('notice', `Could not save plan progress: ${String(err)}`, true);
       }
@@ -1126,6 +1129,9 @@ export async function deleteChat(sessionId: string): Promise<void> {
   await session.discard();
   live.delete(sessionId);
   for (const part of session.parts) {
+    await importSnapshot(snapshotName(part.provider, part.sessionId), {
+      chatId: sessionId, chatTitle: session.title, folder: folderLabel(session.cwd),
+    });
     await backend(part.provider).remove(part.sessionId);
     forgetPlans(part.provider, part.sessionId);
   }

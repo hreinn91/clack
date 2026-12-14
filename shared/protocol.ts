@@ -58,6 +58,22 @@ export type PlanStep = {
 export type PlanContent = { steps: PlanStep[]; markdown?: string };
 export type PlanItem = Stamp & PlanContent & { kind: 'plan'; id: string };
 
+/** A saved turn, small enough to browse without loading the plan bodies. */
+export type PlanCard = {
+  id: string;
+  title: string;
+  excerpt: string;
+  written: boolean;
+  completed: number;
+  total: number;
+  updated: number;
+  provider: Provider;
+  model?: string;
+  chatId?: string;
+  chatTitle?: string;
+  folder?: string;
+};
+
 /** One entry in a conversation transcript. */
 export type Item = Stamp &
   (
@@ -407,6 +423,7 @@ export type ServerMessage =
   | { t: 'message_draft'; sessionId: string; draft: MessageDraft | null; client: string }
   /** An artifact was made, changed or deleted. */
   | { t: 'artifacts_changed'; chatId: string; artifactId: string }
+  | { t: 'plans_changed'; id: string }
   /** Notes were added, renamed, moved or deleted: the tree should be fetched again. */
   | { t: 'notes_changed'; collection?: NoteCollection }
   /** A note was saved (here or in another browser): one showing it may read it again. */

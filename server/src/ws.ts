@@ -11,6 +11,7 @@ import { usageBus } from './agents/bus.ts';
 import { notes, prompts } from './notes.ts';
 import { draftsBus } from './drafts.ts';
 import { artifactsBus } from './artifacts.ts';
+import { plansBus } from './planLibrary.ts';
 import { isProvider } from './agents/registry.ts';
 
 
@@ -47,6 +48,7 @@ export function registerWs(app: FastifyInstance): void {
     events.on('saved', (path: string, modified: number) => broadcast({ t: 'note_saved', collection, path, modified }));
   }
   artifactsBus.on('changed', (chatId: string, artifactId: string) => broadcast({ t: 'artifacts_changed', chatId, artifactId }));
+  plansBus.on('changed', (id: string) => broadcast({ t: 'plans_changed', id }));
   draftsBus.on('changed', (sessionId: string, draft: MessageDraft | null, client: string) =>
     broadcast({ t: 'message_draft', sessionId, draft, client }),
   );

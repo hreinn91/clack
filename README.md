@@ -13,7 +13,7 @@ from your browser, phone or desktop app while the agents run on your server.
 - Find anything said in a chat with ⌘F: every match marked, a list of them by message, and marks along the scrollbar. [Finding text in a chat](docs/chats.md#finding-text-in-a-chat)
 - Browse and read the files in a chat's folder, with each file's changes a tab away; pick lines to link to them or mention them in your message. [Files](docs/chats.md#files)
 - Switch the sidebar to Edit mode to open and edit any file in your folders, hidden ones too, in tabs that save themselves, with git changes marked, quick open (⌘P) and search in files (⌘⇧F). [Edit mode](docs/editor.md)
-- Follow a live plan from your phone, answer questions and approve the next step. [Plans and progress](docs/chats.md#context-background-work-plans-and-changes)
+- Follow a live plan, approve the next step, or hand a saved plan to another model in a different chat. [Plans and progress](docs/chats.md#saved-plans)
 - Read each reply as a short checklist of steps with the details folded, or switch to the raw view. [Steps and Raw](docs/chats.md#steps-and-raw)
 - Write messages with Markdown formatted as you type, the signs showing only on the line you are editing; make the message box as tall as you like. [The interface](docs/interface.md)
 - Speak a message instead of typing it, with Claude or Codex: tap ⌘⇧Space (or hold it to talk), and your words land in the message box to read over. Transcribed on your own server by whisper.cpp; optional. [Voice input](docs/chats.md#voice-input)

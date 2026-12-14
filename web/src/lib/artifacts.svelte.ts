@@ -24,8 +24,9 @@ function savedWidth(): number {
 class ArtifactsState {
   all = $state<Artifact[]>([]);
   loaded = $state(false);
-  /** The panel is open in place of the sidebar. */
-  panelOpen = $state(false);
+  /** Plans and artifacts share the resizable panel in place of the sidebar. */
+  panel = $state<'plans' | 'artifacts' | null>(null);
+  get panelOpen() { return this.panel !== null; }
   /** The chat the panel was opened for: it closes when another chat is opened. */
   panelChat = $state<string | null>(null);
   /** The panel shows every artifact and diagram of the chat as cards, to pick from. */
@@ -102,7 +103,7 @@ class ArtifactsState {
     this.panelChat = chatId.toLowerCase();
     this.diagram = null;
     this.overview = false;
-    this.panelOpen = true;
+    this.panel = 'artifacts';
   }
 
   /** Opens one of the chat's diagrams in the panel. */
@@ -110,14 +111,14 @@ class ArtifactsState {
     this.panelChat = chatId.toLowerCase();
     this.diagram = key;
     this.overview = false;
-    this.panelOpen = true;
+    this.panel = 'artifacts';
   }
 
   /** Opens the panel on the overview of the chat's artifacts and diagrams. */
   showOverview(chatId: string): void {
     this.panelChat = chatId.toLowerCase();
     this.overview = true;
-    this.panelOpen = true;
+    this.panel = 'artifacts';
   }
 
   /**
@@ -125,8 +126,8 @@ class ArtifactsState {
    * with only one thing to show opens that straight away.
    */
   togglePanel(chatId: string, diagrams: string[] = []): void {
-    if (this.panelOpen) {
-      this.panelOpen = false;
+    if (this.panel === 'artifacts' && this.panelChat === chatId) {
+      this.closePanel();
       return;
     }
     const list = this.forChat(chatId);
@@ -136,8 +137,15 @@ class ArtifactsState {
     else this.openDiagram(chatId, diagrams[0]!);
   }
 
+  togglePlans(chatId: string): void {
+    if (this.panel === 'plans' && this.panelChat === chatId) return this.closePanel();
+    this.panelChat = chatId;
+    this.panel = 'plans';
+  }
+
   closePanel(): void {
-    this.panelOpen = false;
+    this.panel = null;
+    this.panelChat = null;
   }
 
   /** The file of a version (the latest by default), to show, open or download. */

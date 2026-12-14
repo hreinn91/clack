@@ -28,6 +28,7 @@
   import { artifacts, PANEL } from './lib/artifacts.svelte';
   import { voice } from './lib/voice.svelte';
   import ArtifactPanel from './components/ArtifactPanel.svelte';
+  import PlanBrowser from './components/PlanBrowser.svelte';
   import { untrack } from 'svelte';
 
   /** Width of the rail when it is open; folded, it is a slim strip and the sidebar starts there instead. */
@@ -42,12 +43,17 @@
   let phone = $state(phoneQuery.matches);
   phoneQuery.addEventListener('change', (event) => (phone = event.matches));
 
-  /**
-   * In a chat, the left column holds the chats or the chat's artifacts, never
-   * both: opening the artifacts puts the chats away, and showing the chats
-   * closes the artifacts.
-   */
+  /** Plans and artifacts take the place of the chats sidebar. */
   const panelShown = $derived(artifacts.panelOpen && !!app.sessionId);
+
+  function insertPlan(text: string) {
+    const id = artifacts.panelChat;
+    const chat = app.chatFor(id);
+    if (!id || !chat?.insertPlan) return 'Reopen this chat to insert a plan.';
+    const error = chat.insertPlan(id, text);
+    if (!error && phone) artifacts.closePanel();
+    return error;
+  }
 
   /** The chat Files view covers the chat (and the sidebar beside it). */
   const covered = $derived(chatFiles.open);
@@ -204,6 +210,16 @@
   });
 </script>
 
+{#snippet sidePanel()}
+  {#if artifacts.panel === 'plans' && artifacts.panelChat}
+    {#key artifacts.panelChat}
+      <PlanBrowser chatId={artifacts.panelChat} oninsert={insertPlan} onclose={() => artifacts.closePanel()} />
+    {/key}
+  {:else}
+    <ArtifactPanel />
+  {/if}
+{/snippet}
+
 <svelte:window
   onkeydown={shortcut}
   onkeyup={(event) => {
@@ -231,7 +247,7 @@
       <!-- Folded, the rail is a slim strip at the edge, and comes out over the sidebar when pointed at. -->
       <div class="rail-slot"><Rail /></div>
       <div class="panel" class:away={covered} inert={covered} bind:this={panel}>
-        {#if panelShown && !phone}<ArtifactPanel />{:else}<Sidebar />{/if}
+        {#if panelShown && !phone}{@render sidePanel()}{:else}<Sidebar />{/if}
       </div>
     </div>
     <!-- The sidebar's right edge: drag it to resize, double-click to go back to the usual width. -->
@@ -290,7 +306,7 @@
     </main>
     {#if chatFiles.open}<FilesPane />{/if}
     <!-- On a phone the artifacts cover the screen; the menu button and the panel's × bring the chat back. -->
-    {#if panelShown && phone}<div class="sheet"><ArtifactPanel /></div>{/if}
+    {#if panelShown && phone}<div class="sheet">{@render sidePanel()}</div>{/if}
   </div>
   <ChatDialogs />
   <WorkspaceDialogs />

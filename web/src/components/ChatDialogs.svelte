@@ -183,7 +183,7 @@
         <h2>Delete this chat?</h2>
         <p>
           <strong>{session.title}</strong> will be removed for good, and cannot be brought back. The files in
-          <code>{session.folder}</code> stay where they are.
+          <code>{session.folder}</code> stay where they are. Saved plans remain in <strong>Plans</strong> until you delete them there.
         </p>
         {#if chatArtifacts.length}
           <fieldset class="choice">

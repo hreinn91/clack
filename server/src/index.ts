@@ -33,6 +33,7 @@ import type {
 } from '../../shared/protocol.ts';
 import { clearCookie, login, loginWithCode, logout, refreshCookie, sameOrigin, upgradeLegacy, whoIs } from './auth.ts';
 import { config, tokenFile } from './config.ts';
+import { listPlans, removePlan, savedPlan } from './planLibrary.ts';
 import { deviceById, devicesBus, flushDevices, listDevices, removeDevice, renameDevice } from './devices.ts';
 import type { Device } from './devices.ts';
 import { FileError, listChatFiles, listDir, openChatImage, openImage, previewChatFile, previewFile } from './files.ts';
@@ -274,6 +275,19 @@ app.get('/api/stats', async (req, reply): Promise<StatsReport | undefined> => {
   } catch (err) {
     reply.code(500).send({ error: err instanceof Error ? err.message : 'The figures could not be worked out.' });
   }
+});
+
+// Shared across chats. Removing a library copy leaves the transcript alone.
+app.get('/api/plans', async () => listPlans(listSummaries));
+app.get('/api/plans/:id', async (req, reply) => {
+  const plan = await savedPlan((req.params as { id: string }).id);
+  if (!plan) return reply.code(404).send({ error: 'This plan is no longer available.' });
+  return plan;
+});
+app.delete('/api/plans/:id', async (req, reply) => {
+  const removed = await removePlan((req.params as { id: string }).id);
+  if (!removed) return reply.code(404).send({ error: 'This plan is no longer available.' });
+  return { ok: true };
 });
 
 // ---- artifacts: what agents made in chats, in data/artifacts/<chat>/<id>/ ----

@@ -266,6 +266,8 @@ class AppState {
   /** Each provider's models and whether it can be used. Empty until the server has been asked. */
   providers = $state<ProviderModels[]>([]);
   connected = $state(false);
+  /** Open plan browsers refresh on updates and reconnects. */
+  plansRevision = $state(0);
   route = $state<Route>(parseRoute());
   /** A link to a file the address held: opened in the Files view once its chat is open. */
   fileLink = $state<FileLink | null>(takeFileLink());
@@ -1119,6 +1121,7 @@ class AppState {
 
     ws.onopen = () => {
       this.connected = true;
+      this.plansRevision++;
       this.#retryMs = 500;
       // The server keeps the transcript, so (re)opening always yields a full, current snapshot.
       this.left.reopen();
@@ -1228,6 +1231,9 @@ class AppState {
         break;
       case 'artifacts_changed':
         void artifacts.load();
+        break;
+      case 'plans_changed':
+        this.plansRevision++;
         break;
       case 'notes_changed':
         void libraries[msg.collection ?? 'notes'].load();

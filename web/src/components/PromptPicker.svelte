@@ -1,10 +1,17 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { tick } from 'svelte';
   import type { NoteContent, NoteNode } from '../../../shared/protocol';
   import { flatten, parentOf, prompts } from '../lib/notes.svelte';
   import Modal from './Modal.svelte';
+  import PlanBrowser from './PlanBrowser.svelte';
 
-  let { onclose, oninsert }: { onclose: () => void; oninsert: (body: string) => string | undefined } = $props();
+  let { chatId, initialTab, onclose, oninsert }: {
+    chatId: string;
+    initialTab: 'prompts' | 'plans';
+    onclose: () => void;
+    oninsert: (body: string, plan?: boolean) => string | undefined;
+  } = $props();
+  let plans = $derived(initialTab === 'plans');
 
   let query = $state('');
   let selected = $state<NoteNode | null>(null);
@@ -22,7 +29,7 @@
     return entries.filter(({ node }) => words.every((word) => node.path.toLowerCase().includes(word)));
   });
 
-  onMount(() => { void prompts.load(); });
+  $effect(() => { if (!plans) void prompts.load(); });
 
   async function choose(node: NoteNode) {
     const seq = ++request;
@@ -71,20 +78,28 @@
   }
 </script>
 
-<Modal title="Insert a prompt" {onclose} width={540}>
+<Modal title="Insert a prompt or plan" {onclose} width={580}>
   <header>
     {#if selected}
       <button aria-label="Back to prompts" title="Back to prompts" bind:this={backButton} onclick={back}>
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 4-6 6 6 6M4 10h13"/></svg>
       </button>
     {/if}
-    <h2>{selected?.title ?? 'Insert a prompt'}</h2>
-    <button aria-label="Close prompt picker" title="Close" onclick={onclose}>
+    <h2>{selected?.title ?? 'Insert into message'}</h2>
+    <button aria-label="Close prompt and plan picker" title="Close" onclick={onclose}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>
     </button>
   </header>
 
-  {#if selected}
+  {#if !selected}
+    <div class="tabs">
+      <button aria-pressed={!plans} onclick={() => { plans = false; tick().then(() => search?.focus()); }}>Prompts</button>
+      <button aria-pressed={plans} onclick={() => plans = true}>Plans</button>
+    </div>
+  {/if}
+  {#if plans}
+    <PlanBrowser {chatId} oninsert={(text) => oninsert(text, true)} />
+  {:else if selected}
     <div class="location">{['Prompt library', ...selected.path.split('/').slice(0, -1)].join(' / ')}</div>
     {#if preview?.text.trim()}
       <pre class="preview">{preview.text}</pre>
@@ -135,6 +150,10 @@
 </Modal>
 
 <style>
+  .tabs { display: flex; gap: 4px; padding: 0 16px 12px; }
+  .tabs button { background: transparent; padding: 5px 12px; border: 0; border-radius: 6px; color: var(--muted); font-weight: 600; }
+  .tabs button:hover { background: var(--hover); }
+  .tabs button[aria-pressed=true] { color: var(--text); background: var(--accent-soft); }
   header, footer, .result, .search { display: flex; align-items: center; gap: 10px; }
   header { padding: 14px 16px 10px; }
   h2 { flex: 1; margin: 0; min-width: 0; font-size: 19px; line-height: 1.3; overflow-wrap: anywhere; }

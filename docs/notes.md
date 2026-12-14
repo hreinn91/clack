@@ -56,7 +56,8 @@ as notes. They’re shared across chats and devices on the same server and store
 In a chat, choose **+ → Insert a prompt**. Search by title or parent, pick a prompt
 to preview it, then choose **Insert prompt**. Its text goes at your cursor, replacing
 any selected text. Click anywhere in the inserted text to edit it before sending.
-Edits in the message apply only to that copy.
+Edits in the message apply only to that copy. The **Plans** tab in the same picker
+offers [plans saved from chats](chats.md#saved-plans).
 
 For example, save a prompt called **Review / Release notes** with the text
 “Summarize the user-facing changes and flag anything that needs a migration.”

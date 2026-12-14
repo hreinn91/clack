@@ -424,11 +424,31 @@ and Claude usually replies to what it found.
 For example, ask *“Add a confirmation when my settings are saved. Test what happens
 if saving fails.”* When Claude or Codex reports a plan, its steps appear in the conversation and update
 as the agent works (in the [Steps view](#steps-and-raw), with each step's work folded under it).
-In Plan mode, the proposed plan appears as Markdown. Select
-**Plan** in the chat header to read the latest proposal or checklist, then **Back
-to chat** to return to your place. Earlier plans stay in the transcript.
+In **Plan only** mode, the proposed plan appears as Markdown. Click **Latest** or
+the progress count beside **Plans** to read the current chat's latest proposal or
+checklist. Use **Back to chat** to return to your place.
 
 ![A plan checklist in a chat: the save flow traced, the confirmation in progress, and tests pending](images/screenshot-plan.png)
+
+### Saved plans
+
+Open **📋 Plans** in any chat header to browse saved plans across the server.
+**Written** shows proposals first. **Checklists** shows turns that only reported steps.
+Search by title, excerpt, model, chat or folder, or choose **This chat**. Select
+a card to read it beside the conversation. Updates during one turn share a card.
+
+To hand a plan to another model, open the destination chat and choose the model.
+Choose **+ → Insert a plan**, preview the card and click **Insert plan**.
+You can also insert directly from the side panel. The editable copy goes at the
+cursor, replacing any selected text. Checklists keep their progress. Add instructions
+such as “Continue from step three and run the tests before changing the UI.” Review
+the draft, then send it. The destination chat keeps its own folder and permissions.
+
+Use the trash button on a card to remove it from the library for everyone on the
+server. The original conversation and copies in drafts or messages stay intact.
+Deleting a chat leaves its saved plans available until you delete them separately.
+
+### Reviewing changes
 
 **Changes** beside those controls appears when the chat's folder is inside a Git repository under `data/sessions`
 or within a project folder added to Clack. With everything committed it reads **No changes** and does
@@ -548,7 +568,8 @@ Unsent drafts remember which pastes are folded in both plain text and Markdown m
 
 Choose **+ → Insert a prompt**, search by title or parent, and select a result to
 preview it. **Insert prompt** places an editable copy in the message. You can combine
-prompts with your own text and file attachments. [Managing the prompt library](notes.md#prompt-library)
+prompts with your own text and file attachments. The **Plans** tab in the same picker
+lets you [continue work from another chat](#saved-plans). [Managing the prompt library](notes.md#prompt-library)
 
 ## Attaching files
 

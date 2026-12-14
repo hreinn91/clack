@@ -199,24 +199,36 @@
   let dropping = $state(false);
   let picker = $state<HTMLInputElement>();
 
-  let pickingFor = $state<string | null>(null);
-  function insertPrompt(body: string): string | undefined {
-    if (!field || !ready || !pickingFor || pickingFor !== chat.id) return 'Reopen this chat to insert the prompt.';
+  let pickingFor = $state<{ chatId: string; tab: 'prompts' | 'plans' } | null>(null);
+
+  function openPicker(tab: 'prompts' | 'plans') {
+    if (chat.id) pickingFor = { chatId: chat.id, tab };
+  }
+
+  function insertBlock(target: string | null, body: string, plan = false): string | undefined {
+    if (!field || !ready || !target || target !== chat.id || target !== shownFor) return 'Reopen this chat to insert a copy.';
     const { start, end } = field.selection();
     const before = text.slice(0, start);
     const after = text.slice(end);
     // Keep an inserted block apart from adjoining words, including when adding several prompts.
     const lead = before && !/\s$/.test(before) && !/^\s/.test(body) ? '\n\n' : '';
-    const tail = after && !/^\s/.test(after) && !/\s$/.test(body) ? '\n\n' : '';
+    // Leave the cursor on a fresh line for instructions after a plan.
+    const separateAfter = after && !/^\s/.test(after) && !/\s$/.test(body);
+    const tail = (plan && !after) || separateAfter ? '\n\n' : '';
     const insert = lead + body + tail;
     if (withAttachments(before + insert + after, attached.map((file) => file.path)).length > MAX_MESSAGE_CHARS) {
-      return 'This prompt would make the message too long. Shorten the draft or choose a shorter prompt.';
+      return 'This would make the message too long. Shorten the draft before inserting it.';
     }
     pickingFor = null;
     field.insert(insert);
     typedAt = Date.now();
     recalled = null;
   }
+
+  $effect(() => {
+    chat.insertPlan = (id, body) => insertBlock(id, body, true);
+    return () => { chat.insertPlan = undefined; };
+  });
 
   /**
    * Spoken words (see lib/voice), at the cursor, with a space keeping them
@@ -658,7 +670,8 @@
       <div class="pickers">
         <ActionMenu label="Add to message" disabled={!ready} actions={[
           { label: 'Attach files', run: () => picker?.click() },
-          { label: 'Insert a prompt', run: () => (pickingFor = chat.id) },
+          { label: 'Insert a prompt', run: () => openPicker('prompts') },
+          { label: 'Insert a plan', run: () => openPicker('plans') },
         ]}>
           {#snippet icon()}
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
@@ -726,8 +739,9 @@
 </div>
 
 
-{#if pickingFor && pickingFor === chat.id}
-  <PromptPicker onclose={closePromptPicker} oninsert={insertPrompt} />
+{#if pickingFor && pickingFor.chatId === chat.id}
+  {@const { chatId, tab } = pickingFor}
+  <PromptPicker {chatId} initialTab={tab} onclose={closePromptPicker} oninsert={(body, plan) => insertBlock(chatId, body, plan)} />
 {/if}
 
 {#if voice.setupOpen}<VoiceSetup />{/if}
