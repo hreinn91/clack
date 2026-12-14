@@ -1,3 +1,27 @@
+/*
+ * Sizes that change at every step of a drag (the sidebar's edge, the Files
+ * view's list, the chat under a file in Edit mode). Each is read only by the
+ * element it is set on, so it is not inherited: otherwise every element inside
+ * (each message of a long chat) would be styled again at every step.
+ */
+@property --side-width {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --files-width {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --chat-height {
+  syntax: '<length-percentage>';
+  inherits: false;
+  initial-value: 50%;
+}
+
 :root {
   color-scheme: light dark;
 

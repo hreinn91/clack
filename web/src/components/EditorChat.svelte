@@ -2,6 +2,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { api } from '../lib/api';
   import { chatsForFile, relativeChatFile } from '../lib/editorChats';
+  import { holdResizing } from '../lib/resizing';
   import { app } from '../lib/state.svelte';
   import { baseName, parentOf, workspace } from '../lib/workspace.svelte';
   import Chat from './Chat.svelte';
@@ -69,8 +70,13 @@
     height = Math.min(78, Math.max(25, percent));
   }
 
+  /** The space the chat shares with the file, measured as a drag starts: measuring at each step would lay the page out again. */
+  let bounds: DOMRect | undefined;
+  /** Ends the page's resizing (lib/resizing.ts) when the drag does. */
+  let releaseResizing: (() => void) | undefined;
+  onDestroy(() => releaseResizing?.());
+
   function resize(event: PointerEvent) {
-    const bounds = panel?.parentElement?.getBoundingClientRect();
     if (dragging && bounds) setHeight(100 * (bounds.bottom - event.clientY) / bounds.height);
   }
 </script>
@@ -84,8 +90,13 @@
         if (event.button !== 0) return;
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
+        bounds = panel?.parentElement?.getBoundingClientRect();
         dragging = true;
-      }} onpointermove={resize} onlostpointercapture={() => dragging = false}
+        releaseResizing = holdResizing();
+      }} onpointermove={resize} onlostpointercapture={() => {
+        dragging = false;
+        releaseResizing?.();
+      }}
       onkeydown={event => {
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
         event.preventDefault();

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { holdResizing } from './lib/resizing';
   import { onMount } from 'svelte';
   import ChatPanes from './components/ChatPanes.svelte';
   import FilesPane from './components/FilesPane.svelte';
@@ -106,13 +107,22 @@
     event.preventDefault();
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     widthBeforeDrag = app.sidebarWidth;
+    // The rail is open or folded to a strip: the sidebar starts wherever it ends. Measured once:
+    // it stays put during the drag, and measuring at each step would lay the whole page out again.
+    dragLeft = panel?.getBoundingClientRect().left ?? RAIL;
     dragging = true;
   }
 
+  let dragLeft = RAIL;
+
+  // A long chat beside the sidebar is not laid out in full at every step of the drag.
+  $effect(() => {
+    if (dragging) return holdResizing();
+  });
+
   function drag(event: PointerEvent) {
     if (!dragging) return;
-    // The rail is open or folded to a strip: the sidebar starts wherever it ends.
-    const left = panel?.getBoundingClientRect().left ?? RAIL;
+    const left = dragLeft;
     const width = event.clientX - left;
     if (panelShown) {
       artifacts.resize(Math.max(PANEL.min, Math.min(width, windowWidth - left - PANEL.chatRoom)));

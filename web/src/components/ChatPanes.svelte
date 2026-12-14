@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { holdResizing } from '../lib/resizing';
   import { NEW_CHAT } from '../lib/panes';
   import { app } from '../lib/state.svelte';
   import Chat from './Chat.svelte';
@@ -60,10 +61,17 @@
     return () => observer.disconnect();
   });
 
+  /** Where the panes are, measured as a drag starts: they stay put while it goes on, and measuring at each step would lay out both chats again. */
+  let dragBox: DOMRect | undefined;
+
+  // Two long chats are not laid out in full at every step of the drag.
+  $effect(() => {
+    if (dragging) return holdResizing();
+  });
+
   function drag(event: PointerEvent) {
-    if (!dragging || !panesBox) return;
-    const box = panesBox.getBoundingClientRect();
-    saveRatio((event.clientX - box.left) / box.width);
+    if (!dragging || !dragBox) return;
+    saveRatio((event.clientX - dragBox.left) / dragBox.width);
   }
 
   function dividerKey(event: KeyboardEvent) {
@@ -78,10 +86,13 @@
 
 <div class="chat-panes" class:tabbed={tabs} bind:this={root}>
   {#if tabs}<ChatTabs />{/if}
-  <div class="panes" class:split={sideBySide} class:dragging bind:this={panesBox} style:--left-share={`${shownRatio * 100}%`}>
+  <div class="panes" class:split={sideBySide} class:dragging bind:this={panesBox}>
     <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <!-- Its width is set on the pane itself: a CSS variable on the panes would be inherited by every
+         element of both chats, which would all be styled again at each step of a drag. -->
     <section
       class="pane"
+      style:flex-basis={sideBySide ? `${shownRatio * 100}%` : null}
       class:compact={leftCompact}
       class:inuse={sideBySide && inUse === 'left'}
       hidden={!showLeft}
@@ -108,6 +119,7 @@
             if (event.button !== 0) return;
             event.preventDefault();
             (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+            dragBox = panesBox?.getBoundingClientRect();
             dragging = true;
           }}
           onpointermove={drag}
@@ -171,7 +183,8 @@
   }
 
   .panes.split > .pane:first-child {
-    flex: 0 0 var(--left-share);
+    flex-grow: 0;
+    flex-shrink: 0;
   }
 
   /* The chat clicks and shortcuts go to, while two are shown. */

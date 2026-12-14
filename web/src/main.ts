@@ -10,6 +10,7 @@ import './app.css';
 import './lib/theme.svelte';
 import { installCodeCopy } from './lib/codeCopy';
 import { installLinkTitles } from './lib/linkTitles';
+import { installWindowResizing } from './lib/resizing';
 import App from './App.svelte';
 
 // Code blocks in replies, notes and artifacts get a copy button.
@@ -20,4 +21,6 @@ installLinkTitles();
 // WebKit (Safari, the macOS app) moves the view when it does that, so there
 // every message is drawn, as before. Chrome on iOS is WebKit, and says CriOS.
 if (/\bChrome\/\d/.test(navigator.userAgent)) document.documentElement.classList.add('skip-offscreen');
+// Every browser skips them while the window is being resized (see lib/resizing.ts).
+installWindowResizing();
 mount(App, { target: document.getElementById('app')! });

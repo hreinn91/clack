@@ -50,12 +50,19 @@
 
   /* Out of sight, a message is not laid out or painted, so a long chat costs
      about as much as the part on screen: while a reply streams in, when it
-     scrolls, and when the window or a split view is resized. It keeps the
-     size it last had, or an estimate until it has been shown. (Pictures and
-     diagrams open in viewers moved out of the message, onto the page.) */
-  :global(.skip-offscreen) .message {
-    content-visibility: auto;
+     scrolls, and when the window or a split view is resized. Chromium skips
+     them all the time; WebKit only while something is resized (it moves the
+     view when they come back as it scrolls; see lib/resizing.ts). A message
+     skipped keeps the size it last had, which every message remembers, or an
+     estimate until it has been shown. (Pictures and diagrams open in viewers
+     moved out of the message, onto the page.) */
+  .message {
     contain-intrinsic-size: auto 300px;
+  }
+
+  :global(.skip-offscreen) .message,
+  :global(.resizing) .message {
+    content-visibility: auto;
   }
 
   .gutter {
