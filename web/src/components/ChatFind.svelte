@@ -17,8 +17,9 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { app } from '../lib/state.svelte';
   import { chatFiles } from '../lib/chatFiles.svelte';
-  import { canHighlight, findInChat, MATCH_LIMIT, paint, rectOf, reveal, unfold, unpaint, type FindMatch } from '../lib/chatFind';
+  import { canHighlight, findInChat, locateOutputs, MATCH_LIMIT, paint, rectOf, reveal, unfold, unpaint, type FindMatch } from '../lib/chatFind';
   import { getChat } from '../lib/chatContext';
+  import { HISTORY_EVENT } from '../lib/chatScroll';
   /** The chat of the pane this is in: the left one, or the one beside it. */
   const chat = getChat();
 
@@ -147,12 +148,14 @@
     if (!found.length || !thread || !scroller) return;
     index = ((target % found.length) + found.length) % found.length;
     const match = found[index]!;
-    paint(found, match);
     // Opening a fold makes the page taller; the chat settles its scroll first.
     if (unfold(match, thread)) {
       await frame();
       await frame();
+      if (current !== match) return;
+      if (match.output) locateOutputs(found);
     }
+    paint(found, match);
     reveal(match, scroller, covered());
     measure();
     if (listOpen) {
@@ -205,6 +208,7 @@
   /** Opens the bar (or goes back to it), with the picked text or the last query in it. */
   export async function show() {
     const text = picked();
+    scroller?.dispatchEvent(new Event(HISTORY_EVENT));
     const was = shown;
     if (openBar && openBar !== closeHere) openBar();
     openBar = closeHere;

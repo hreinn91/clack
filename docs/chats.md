@@ -157,7 +157,8 @@ while the others wait in the background.
 A chat opens at its newest message, ready for the next one, and keeps new output in sight
 while you are at the end. Scroll up and it stays where you are, even while a reply is
 written; scroll back to the end and it follows again. Jumping to a match (⌘F) or a diagram
-counts as scrolling up.
+counts as scrolling up. In a long chat, Clack shows the newest messages first and
+fills in older ones in the background. Find in chat can reach the full history immediately.
 
 The sidebar shows every folder under `data/sessions` as a tree, at any depth. The tree
 starts at `data/sessions` itself, with thin lines showing what is inside what, since
@@ -384,7 +385,8 @@ first is filled in. Type, and every match is tinted, the current one in full, wi
 - What is folded away in tool calls and thinking is left out at first, since a long tool
   result can hold hundreds of matches. A number on the wrench button (and a link at the
   top of the list) says how many more there are there. Press it to take them in. Going
-  to one opens the step or the tool call it is in.
+  to one opens the step or the tool call it is in. Clack searches folded results directly
+  in the transcript and displays the output only when the card opens.
 - Text in [diagrams](diagrams.md) is found too, marked **Diagram** in the list. Names,
   times and buttons are not.
 - **Esc** closes the bar and leaves the current match selected. The bar remembers what

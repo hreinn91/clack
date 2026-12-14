@@ -8,6 +8,9 @@
 /** The event a conversation's scroller receives when code moves it on purpose. */
 export const JUMP_EVENT = 'clack-jump';
 
+/** Find and direct jumps need the entire history in this pane immediately. */
+export const HISTORY_EVENT = 'clack-show-history';
+
 /** The conversation `inside` is in is being moved on purpose: it stops following its end. */
 export function jumped(inside: Element | null | undefined): void {
   inside?.closest('[data-conversation]')?.dispatchEvent(new CustomEvent(JUMP_EVENT));

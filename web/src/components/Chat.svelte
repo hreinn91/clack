@@ -1,6 +1,6 @@
 <script lang="ts">
   import SidebarToggle from './SidebarToggle.svelte';
-  import { tick } from 'svelte';
+  import { flushSync, tick, untrack } from 'svelte';
   import ChatPlan from './ChatPlan.svelte';
   import ChatFind from './ChatFind.svelte';
   import { diagramsIn } from '../lib/chatDiagrams';
@@ -15,8 +15,8 @@
   import ChildReports from './ChildReports.svelte';
   import TurnSteps from './TurnSteps.svelte';
   import { isPlanCall } from '../lib/steps';
-  import { JUMP_EVENT } from '../lib/chatScroll';
-  import { reuseGroups } from '../lib/chatGroups';
+  import { HISTORY_EVENT, JUMP_EVENT } from '../lib/chatScroll';
+  import { INITIAL_GROUPS, nextBatch, reuseGroups } from '../lib/chatGroups';
   import { artifacts } from '../lib/artifacts.svelte';
   import Avatar from './Avatar.svelte';
   import Composer from './Composer.svelte';
@@ -161,6 +161,8 @@
     ts?: number;
     /** Set on the first group of a calendar day. */
     day?: string;
+    /** A step may start just before this group, even outside the rendered slice. */
+    before?: string;
     items: Item[];
   };
 
@@ -224,7 +226,10 @@
         return false;
       });
     }
+    let before: string | undefined;
     for (const group of out) {
+      group.before = before;
+      before = group.items.at(-1)?.id;
       const first = group.items[0];
       if (group.kind === 'person') group.name = app.userName;
       else if (group.kind === 'system' || group.kind === 'reports') group.name = 'clack';
@@ -240,6 +245,49 @@
     // Groups that did not change stay the same objects, so their messages are not drawn again.
     shownGroups = reuseGroups(shownGroups, out);
     return shownGroups;
+  });
+
+  // Start at the newest messages once per chat. Keep whole turns together,
+  // including steps and approvals, as more items arrive.
+  const ready = $derived(!chat.opening && chat.meta?.sessionId === chat.id ? chat.id : null);
+  let first = $derived(ready ? untrack(() => Math.max(0, groups.length - INITIAL_GROUPS)) : 0);
+  // Switching between Steps and Raw during loading can reduce the group count.
+  const visible = $derived(first ? groups.slice(Math.min(first, Math.max(0, groups.length - INITIAL_GROUPS))) : groups);
+
+  function prepend(count: number) {
+    const view = scroller;
+    if (!view || !first) return;
+    // Measure both sides of the same DOM update. An absolute position accounts
+    // for any scroll anchoring the browser has already done.
+    const distance = view.scrollHeight - view.scrollTop;
+    // The wheel or scrollbar can move the view before its scroll event arrives.
+    if (performance.now() < movedUntil && distance > view.clientHeight + 80) follow = false;
+    flushSync(() => { first = Math.max(0, first - count); });
+    view.scrollTop = follow ? view.scrollHeight : view.scrollHeight - distance;
+  }
+
+  function showHistory() {
+    prepend(first);
+  }
+
+  $effect(() => {
+    const view = scroller;
+    if (!view || !ready || !untrack(() => first)) return;
+    let batch = 10;
+    function more() {
+      if (!first) return;
+      const start = performance.now();
+      prepend(batch);
+      batch = nextBatch(batch, performance.now() - start);
+      if (first) frame = requestAnimationFrame(more);
+    }
+    // Give the newest messages a paint before starting the older ones.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(more); });
+    view.addEventListener(HISTORY_EVENT, showHistory);
+    return () => {
+      cancelAnimationFrame(frame);
+      view.removeEventListener(HISTORY_EVENT, showHistory);
+    };
   });
 
   // Streaming text, the working indicator and questions for the person all belong to Claude's current turn.
@@ -270,15 +318,14 @@
   }
 
   /** To the end of the conversation, now, and again once the browser has finished moving things itself. */
-  function toEnd() {
+  function toEnd(id: string) {
     const view = scroller;
-    if (!view) return;
-    follow = true;
+    if (!view || !follow || ready !== id) return;
     view.scrollTop = view.scrollHeight;
     requestAnimationFrame(() => {
-      if (follow) view.scrollTop = view.scrollHeight;
+      if (follow && ready === id) view.scrollTop = view.scrollHeight;
       requestAnimationFrame(() => {
-        if (follow) view.scrollTop = view.scrollHeight;
+        if (follow && ready === id) view.scrollTop = view.scrollHeight;
       });
     });
   }
@@ -286,22 +333,25 @@
   $effect(() => {
     chat.id;
     follow = true;
+    movedUntil = 0;
   });
 
   // A chat opened (from the sidebar, a tab, a link): it is shown at its newest message, once its conversation is here.
-  let shownAtEnd: string | null = null;
   $effect(() => {
-    const id = chat.id;
-    if (!id || chat.opening || chat.meta?.sessionId !== id || shownAtEnd === id) return;
-    shownAtEnd = id;
-    void tick().then(toEnd);
+    const id = ready;
+    if (id) void tick().then(() => toEnd(id));
   });
 
   // Code moving the conversation for the person (to a match, to a diagram) is them moving it.
   $effect(() => {
     const view = scroller;
     if (!view) return;
-    const jump = () => moved(2000);
+    const jump = () => {
+      moved(2000);
+      // The jump may precede the first scroll event or even the first paint.
+      follow = false;
+      requestAnimationFrame(onscroll);
+    };
     view.addEventListener(JUMP_EVENT, jump);
     return () => view.removeEventListener(JUMP_EVENT, jump);
   });
@@ -352,7 +402,10 @@
   onkeydown={(event) => {
     // Scrolling with the keys, outside a field being typed in.
     const target = event.target as HTMLElement | null;
-    if (SCROLL_KEYS.has(event.key) && !target?.closest?.('input, textarea, select, [contenteditable]')) moved();
+    if (SCROLL_KEYS.has(event.key) && !target?.closest?.('input, textarea, select, [contenteditable]')) {
+      moved();
+      if (event.key === 'Home' && chat.pane === app.paneInUse) showHistory();
+    }
   }}
 />
 
@@ -494,10 +547,17 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="scroll"
-  data-conversation
+  data-conversation={chat.id}
   bind:this={scroller}
   {onscroll}
-  onwheel={() => moved()}
+  onwheel={(event) => {
+    moved();
+    if (event.deltaY < 0 && scroller && scroller.scrollTop > 0 && follow) {
+      follow = false;
+      // A scrolling code block may consume the wheel without moving the chat.
+      requestAnimationFrame(onscroll);
+    }
+  }}
   ontouchstart={() => moved()}
   ontouchmove={() => moved()}
   onpointerdown={() => moved()}
@@ -513,7 +573,7 @@
       </div>
     {/if}
 
-    {#each groups as group, index (group.id)}
+    {#each visible as group (group.id)}
       {#if group.day}
         <div class="day" role="separator"><span>{group.day}</span></div>
       {/if}
@@ -551,11 +611,11 @@
           </Message>
         {/if}
       {:else}
-        {@const current = live && lastIsModel && index === groups.length - 1}
+        {@const current = live && lastIsModel && group === groups.at(-1)}
         <Message kind={group.kind} name={current && !group.model ? chat.modelName : group.name} ts={group.ts} provider={group.provider} persona={group.persona ?? (current ? chat.persona : undefined)}
           copyText={messageText(group, current ? streamingText : '')}>
           {#if stepsView && group.kind === 'model'}
-            <TurnSteps items={group.items} before={groups[index - 1]?.items.at(-1)?.id} live={current}
+            <TurnSteps items={group.items} before={group.before} live={current}
               agent={providerName(group.provider)} />
           {:else}
             {#each group.items as item (item.id)}

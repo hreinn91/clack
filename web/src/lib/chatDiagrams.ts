@@ -1,5 +1,5 @@
 import { marked, type Token } from 'marked';
-import { jumped } from './chatScroll';
+import { HISTORY_EVENT, jumped } from './chatScroll';
 import type { Item } from '../../../shared/protocol';
 
 // The Mermaid diagrams and charts drawn in a chat's replies, for the
@@ -123,8 +123,14 @@ export function diagramsIn(items: Item[]): ChatDiagram[] {
  * Brings a diagram into sight in the conversation, opening what it is folded
  * in (a step), and marks it for a moment. False when it is not on the page.
  */
-export function showInChat(diagram: ChatDiagram): boolean {
-  const host = document.querySelector(`main [data-item="${CSS.escape(diagram.itemId)}"]`);
+export function showInChat(diagram: ChatDiagram, chatId: string): boolean {
+  const pane = document.querySelector(`[data-conversation="${CSS.escape(chatId)}"]`);
+  const selector = `[data-item="${CSS.escape(diagram.itemId)}"]`;
+  let host = pane?.querySelector(selector);
+  if (!host && pane) {
+    pane.dispatchEvent(new Event(HISTORY_EVENT));
+    host = pane.querySelector(selector);
+  }
   const figure = host?.querySelectorAll('figure.diagram')[diagram.n] ?? host;
   if (!figure) return false;
   for (let details = figure.closest('details'); details; details = details.parentElement?.closest('details') ?? null) details.open = true;

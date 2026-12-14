@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { reuseGroups, type GroupLike } from '../../web/src/lib/chatGroups.ts';
+import { nextBatch, reuseGroups, type GroupLike } from '../../web/src/lib/chatGroups.ts';
 
 const persona = { name: 'Astra', portrait: 'astra.png' };
 const items = Array.from({ length: 6 }, (_, n) => ({ id: `i${n}` }));
@@ -43,4 +43,18 @@ test('items are compared as objects, not by what they hold', () => {
   const before = [group('i1', [{ id: 'i1', text: 'same' }])];
   const after = [group('i1', [{ id: 'i1', text: 'same' }])];
   assert.equal(reuseGroups(before, after)[0], after[0]);
+});
+
+test('a different item before a group can change the step its tools belong to', () => {
+  const before = group('i2', [items[2]], { before: 'i1' });
+  const after = group('i2', [items[2]], { before: 'i0' });
+  assert.equal(reuseGroups([before], [after])[0], after);
+});
+
+test('history batches adapt to slow and fast frames and stay bounded', () => {
+  assert.equal(nextBatch(16, 12), 8);
+  assert.equal(nextBatch(16, 6), 16);
+  assert.equal(nextBatch(8, 0), 16);
+  assert.equal(nextBatch(32, 1), 32);
+  assert.equal(nextBatch(6, 100), 6);
 });

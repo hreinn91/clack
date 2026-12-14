@@ -8,6 +8,7 @@ export type GroupLike = {
   persona?: unknown;
   ts?: number;
   day?: string;
+  before?: string;
   items: readonly unknown[];
 };
 
@@ -36,7 +37,16 @@ function sameGroup(a: GroupLike, b: GroupLike): boolean {
     a.persona === b.persona &&
     a.ts === b.ts &&
     a.day === b.day &&
+    a.before === b.before &&
     a.items.length === b.items.length &&
     a.items.every((item, index) => item === b.items[index])
   );
+}
+
+/** Leave enough recent messages for a tall screen. Subsequent frames target
+ * 6 ms apiece. Even when layout alone costs that much, make steady progress. */
+export const INITIAL_GROUPS = 20;
+
+export function nextBatch(count: number, elapsedMs: number): number {
+  return Math.max(6, Math.min(32, count * 2, Math.floor(count * 6 / Math.max(elapsedMs, 1))));
 }

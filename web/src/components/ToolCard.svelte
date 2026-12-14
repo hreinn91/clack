@@ -2,13 +2,15 @@
   import type { Item } from '../../../shared/protocol';
   import { relativeTo } from '../lib/format';
   import { chatFiles } from '../lib/chatFiles.svelte';
-  import { app } from '../lib/state.svelte';
+  import { searchableOutput } from '../lib/chatFind';
   import ToolInput from './ToolInput.svelte';
   import { getChat } from '../lib/chatContext';
   /** The chat of the pane this is in: the left one, or the one beside it. */
   const chat = getChat();
 
   let { item }: { item: Extract<Item, { kind: 'tool' }> } = $props();
+  let open = $state(false);
+  const output = $derived(item.result?.text || '(no output)');
 
   const status = $derived(
     item.result ? (item.result.isError ? 'error' : 'done') : chat.running ? 'running' : 'stopped',
@@ -72,7 +74,7 @@
   });
 </script>
 
-<details class="tool" class:sub={item.parent} class:error={status === 'error'}>
+<details class="tool" class:sub={item.parent} class:error={status === 'error'} bind:open>
   <summary>
     {#if status === 'running'}
       <span class="spinner"></span>
@@ -92,8 +94,8 @@
     {/if}
     <ToolInput name={item.name} input={item.input} />
     {#if item.result}
-      <p class="label">{item.result.isError ? 'Error' : 'Result'}</p>
-      <pre class="code">{item.result.text || '(no output)'}</pre>
+      <p class="label" use:searchableOutput={{ text: () => output, show: () => (open = true) }}>{item.result.isError ? 'Error' : 'Result'}</p>
+      {#if open}<pre class="code">{output}</pre>{/if}
     {/if}
   </div>
 </details>

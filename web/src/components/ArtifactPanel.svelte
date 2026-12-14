@@ -36,7 +36,7 @@
       artifacts.closePanel();
       await tick();
     }
-    showInChat(target);
+    showInChat(target, chatId);
   }
 </script>
 
