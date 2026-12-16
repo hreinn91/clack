@@ -322,6 +322,8 @@
       return;
     }
     if (chat.prompt(message)) {
+      // A chat written in is one being worked in: its preview tab stays.
+      if (chat.id) app.keepTab(chat.id);
       pinnedFile = undefined;
       text = '';
       attached = [];

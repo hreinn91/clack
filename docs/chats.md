@@ -123,6 +123,12 @@ while the others wait in the background.
   tabs opens the quick switcher to pick one, and **⌘Enter** (Ctrl+Enter) in the quick
   switcher (⌘K) opens the chat it is on in a new tab. A chat already open in a tab is
   never opened twice: asking for it shows its tab.
+- **Kept tabs and the preview tab.** A tab you open on purpose (⌘-click, a middle click,
+  ⌥-click, **Open in new tab**) is kept until you close it. A normal click on a chat
+  that is not a tab shows it in the **preview tab**, whose title is in italics, next to
+  the tab you are in, never in its place. The next chat you click takes the preview tab's
+  place, so looking through the sidebar does not pile up tabs. Sending a message in the
+  preview tab, double-clicking it, or ⌘-clicking its chat keeps it.
 - **Two side by side.** ⌥-click (Alt-click) a chat to show it on the right, beside the one
   you are in. The split button in a chat's header does the same from a picker, and
   **⌥Enter** (Alt+Enter) in the quick switcher too. From the picker you can also start a
@@ -135,8 +141,8 @@ while the others wait in the background.
   title, and the same signs as the Active list: a pulse while the agent works, **!** when it
   needs you, a dot when there is a reply to read. The chats on screen are highlighted,
   and while two are shown each is marked with the side it is on. Click a tab to show it in
-  the chat in use, ⌥-click it to show it on the right, and close it with its **×** or a
-  middle click. **⌃W** (Alt+W on Windows and Linux) closes the tab in use; ⌘W (Ctrl+W)
+  the chat in use, ⌥-click it to show it on the right, double-click the preview tab to keep
+  it, and close a tab with its **×** or a middle click. **⌃W** (Alt+W on Windows and Linux) closes the tab in use; ⌘W (Ctrl+W)
   stays the browser's, for closing Clack's own browser tab. From the keyboard, Tab
   reaches the strip, ← and → move along it, Enter shows a tab, ⌥Enter shows it on the
   right, and Delete closes it.
@@ -149,9 +155,10 @@ while the others wait in the background.
   browser remembers); a double-click makes them even again.
 - **The address** says what is on screen (`#/s/<chat>`, `#/s/<left>?beside=<right>`, or
   `#/chats` with no chat open), so Back and Forward step through the layouts and a reload
-  keeps them. The tabs themselves are kept in this browser, up to 12; past that the one
-  shown longest ago closes. A deleted chat's tab closes; going to another page (Notes,
-  Edit mode) and back brings the tabs and the split back.
+  keeps them. Back and Forward step through the preview tab as through a browser tab.
+  The tabs themselves are kept in this browser, the preview tab too, and none closes on
+  its own. A deleted chat's tab closes; going to another page (Notes, Edit mode) and back
+  brings the tabs and the split back.
 - **Narrow windows.** Where two chats do not fit side by side (half a laptop screen, a
   phone), one is shown and the tabs switch between them; the two come back side by side
   when the window is wide enough. In a narrow half, the header's chips show without their

@@ -7,7 +7,9 @@
   // The chat tabs, above the chats: every chat kept open, the ones on screen
   // marked (with the side each is on, when two are side by side). A click
   // shows a tab in the pane in use, ⌥-click shows it on the right, a middle
-  // click or × closes it, and + opens the picker for a new one. With the
+  // click or × closes it, and + opens the picker for a new one. The preview
+  // tab (a chat a click showed, which the next click replaces) has its title
+  // in italics; a double-click keeps it. With the
   // keyboard, ← and → move along the tabs, Enter shows one, ⌥Enter shows it
   // on the right, and Delete closes it.
 
@@ -79,14 +81,16 @@
       {@const chat = summary(id)}
       {@const side = id === left ? 'left' : id === right ? 'right' : null}
       {@const status = standing(chat)}
-      <div class="tab" class:shown={!!side} class:inuse={!!side && (!split || side === inUse)}>
+      {@const preview = id === app.panes.preview}
+      <div class="tab" class:shown={!!side} class:inuse={!!side && (!split || side === inUse)} class:preview>
         <button
           class="pick"
           data-id={id}
           tabindex={id === focusable ? 0 : -1}
           aria-current={side ? 'true' : undefined}
-          title={`${chat?.title ?? 'Chat'}${status ? ` · ${status}` : ''}${side && split ? ` · on the ${side}` : ''}\n⌥-click to show it on the right`}
+          title={`${chat?.title ?? 'Chat'}${status ? ` · ${status}` : ''}${side && split ? ` · on the ${side}` : ''}${preview ? '\nPreview: the next chat you click takes its place. Double-click to keep it open' : ''}\n⌥-click to show it on the right`}
           onclick={(event) => pick(event, id)}
+          ondblclick={() => app.keepTab(id)}
           onauxclick={(event) => {
             if (event.button !== 1) return;
             event.preventDefault();
@@ -216,6 +220,11 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  /* The preview tab: the next chat clicked in the sidebar takes its place. */
+  .preview .title {
+    font-style: italic;
   }
 
   .needs {

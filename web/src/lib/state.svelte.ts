@@ -831,7 +831,7 @@ class AppState {
     const shown = this.route.name === 'session' && this.chatFor(id);
     if (shown) {
       let next = panes.closeTab(this.panes, id);
-      if (parent && shown.pane === 'left' && !next.ids.includes(parent)) next = panes.show(panes.use(next, 'left'), parent, Date.now());
+      if (parent && shown.pane === 'left' && !next.ids.includes(parent)) next = panes.show(panes.use(next, 'left'), parent);
       this.#setPanes(next, 'replace');
     } else if (this.sessionId === id) location.hash = parent ? `#/s/${parent}` : '#/new';
     else if (this.panes.ids.includes(id)) this.#setPanes(panes.closeTab(this.panes, id), 'none');
@@ -1103,7 +1103,13 @@ class AppState {
 
   /** Shows a chat in the pane in use: what a click on it, or a link to it, does. */
   showChat(id: string): void {
-    this.#setPanes(panes.show(this.panes, id, Date.now()), 'push');
+    this.#setPanes(panes.show(this.panes, id), 'push');
+  }
+
+  /** A preview tab stays until it is closed: double-clicked, or written in. */
+  keepTab(id: string): void {
+    const next = panes.keep(this.panes, id);
+    if (next !== this.panes) this.#setPanes(next, 'none');
   }
 
   /** ⌘-click or a middle click: a new tab, in the background unless `background` is false. */
@@ -1111,12 +1117,12 @@ class AppState {
     // In the background from another page (Notes, say): the tab is kept, and the page stays.
     // With no chat open, it is shown, as in an empty pane.
     const write = !background || this.route.name === 'empty' ? 'push' : this.route.name === 'session' ? 'replace' : 'none';
-    this.#setPanes(panes.openTab(this.panes, id, background, Date.now()), write);
+    this.#setPanes(panes.openTab(this.panes, id, background), write);
   }
 
   /** ⌥-click: the chat on the right, beside the one on the left. 'new' shows the folder chooser there. */
   openBeside(id: string): void {
-    this.#setPanes(panes.openBeside(this.panes, id, Date.now()), 'push');
+    this.#setPanes(panes.openBeside(this.panes, id), 'push');
   }
 
   closeTab(id: string): void {
@@ -1289,8 +1295,8 @@ class AppState {
     const route = this.route;
     if (route.name === 'session') {
       const theirs = history.state?.clack === TABS_STATE.clack;
-      if (!theirs && !route.beside) return this.#setPanes(panes.show(this.panes, route.id, Date.now()), 'replace');
-      this.#setPanes(panes.fromAddress(this.panes, route.id, route.beside ?? null, Date.now()), theirs ? 'none' : 'replace');
+      if (!theirs && !route.beside) return this.#setPanes(panes.show(this.panes, route.id), 'replace');
+      this.#setPanes(panes.fromAddress(this.panes, route.id, route.beside ?? null), theirs ? 'none' : 'replace');
       return;
     }
     if (route.name === 'empty') return this.#setPanes(panes.hide(this.panes), 'none');
@@ -1302,7 +1308,7 @@ class AppState {
     const route = this.route;
     if (route.name === 'empty') this.#setPanes(panes.hide(this.panes), 'none');
     if (route.name !== 'session') return;
-    this.#setPanes(panes.fromAddress(this.panes, route.id, route.beside ?? null, Date.now()), 'replace');
+    this.#setPanes(panes.fromAddress(this.panes, route.id, route.beside ?? null), 'replace');
   }
 
   #onMessage(msg: ServerMessage): void {
