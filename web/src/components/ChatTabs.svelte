@@ -79,6 +79,7 @@
   <div class="row">
     {#each app.panes.ids as id (id)}
       {@const chat = summary(id)}
+      {@const avatar = app.chatFor(id)?.persona ?? chat?.persona}
       {@const side = id === left ? 'left' : id === right ? 'right' : null}
       {@const status = standing(chat)}
       {@const preview = id === app.panes.preview}
@@ -107,7 +108,7 @@
             }
           }}
         >
-          <Avatar kind="model" label={chat?.persona?.name ?? chat?.title ?? 'Chat'} provider={chat?.provider} portrait={chat?.persona?.portrait} size={24} />
+          <Avatar kind="model" label={avatar?.name ?? chat?.title ?? 'Chat'} provider={chat?.provider} portrait={avatar?.portrait} size={24} />
           <span class="title">{chat?.title ?? 'Chat'}</span>
           {#if status === 'needs you'}
             <strong class="needs" aria-label="needs you">!</strong>

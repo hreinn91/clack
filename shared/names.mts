@@ -1,65 +1,87 @@
-import type { Persona } from './protocol.ts';
+import type { ModelAvatar, Provider } from './protocol.ts';
 
-export type CastRole = 'villain' | 'henchman';
+export type AvatarRole = 'lead' | 'sidekick';
 
-// Each group of 16 follows its sprite sheet, left to right, then top to bottom.
-// Keep existing indices stable when adding characters.
-const villains = [
-  'Emperor Vex', 'Duchess Permafrost', 'Gala Guffaw', 'The Hollow Hand',
-  'Dr. Cerebellum', 'Countess Vena', 'Admiral Undertow', 'The Gilded Jackal',
-  'Mother Malice', 'Calder Maw', 'Circuit Queen', 'Vesper Fourfold',
-  'The Thornivore', 'Baron Blackmail', 'Empress Redline', 'Major Meltdown',
-  'King Clawdius', 'Queen Aspira', 'Lord Tombwinter', 'The All-Seeing Bruise',
-  'Aria Alibi', 'Mr. Moonstruck', 'Dame Nightclaw', 'Professor Flashpoint',
-  'Don Finelli', 'The Cold Remains', 'Doctor Miasma', 'Lady Hellhorn',
-  'Channel Zero', 'Prince Lampsbane', 'Lord Sludgeworth', 'Count Halfpenny',
-];
-const henchmen = [
-  'Ruckus Redcrest', 'Knuckles Malone', 'Snickerfang', 'Unit Lockjaw',
-  'Nimble Nix', 'Deadball Dan', 'Piston Pork', 'Riot Ruby',
-  'Hazmat Hal', 'Slush Tusk', 'Wink the Imp', 'Mortar Mike',
-  'Ratchet Rat', 'Four-Eye Floyd', 'Deputy Dust', 'Coach Chomp',
-  'Catburglar Kip', 'Grease Gob', 'Chef Cleavertooth', 'Peep Tank',
-  'Dry Gulch Slim', 'Violet Violence', 'Inky the Clerk', 'Tiny Iceberg',
-  'Stinger Sid', 'Bogs McGee', 'Mugsy Muzzle', 'Loose Ends',
-  'Scarlet Shroud', 'Baitlight', 'Sergeant Shutter', 'Jack Overtime',
-];
-
-// Append new groups in atlas order. Saved replies address portraits across both roles.
-const groups = [
-  { role: 'villain', names: villains },
-  { role: 'henchman', names: henchmen },
-] as const;
-export const PERSONA_NAMES: string[] = [];
-export const CAST: Record<CastRole, Persona[]> = { villain: [], henchman: [] };
-for (const { role, names } of groups) {
-  for (const name of names) {
-    CAST[role].push({ name, portrait: PERSONA_NAMES.length });
-    PERSONA_NAMES.push(name);
-  }
+// The first 64 IDs belonged to the old, provider-independent portraits. Keep
+// each sheet's start and the row-major order of its 4 × 4 portraits stable.
+const portraits = new Map<number, { provider: Provider; role: AvatarRole; name: string }>();
+function sheet(start: number, provider: Provider, role: AvatarRole, names: string[]): ModelAvatar[] {
+  return names.map((name, slot) => {
+    const portrait = start + slot;
+    portraits.set(portrait, { provider, role, name });
+    return { name, portrait };
+  });
 }
 
-/** Translate a retired portrait into its replacement, including signatures embedded in delegated tasks. */
-export function catalogPersona(persona: Persona, role: CastRole): Persona {
-  if (PERSONA_NAMES[persona.portrait] === persona.name) return persona;
-  // A fork can carry a henchman's past replies into a main chat. Slots 32–63 always belong to the crew.
-  const crew = CAST.henchman[persona.portrait - villains.length];
-  if (crew) return crew;
-  const legacyCount = role === 'villain' ? villains.length : henchmen.length;
-  return CAST[role][persona.portrait % legacyCount] ?? CAST[role][0]!;
+export const AVATARS = {
+  claude: {
+    lead: sheet(64, 'claude', 'lead', [
+      'Penny Quill', 'Sahir Dawn', 'Kit Copper', 'Marigold Vale',
+      'Otto Brass', 'Sienna Sparks', 'Captain Clove', 'Solstice',
+      'Poppy Finch', 'Helio', 'Flint Rider', 'Hazel Hearth',
+      'Rowan Reed', 'Russet', 'Ember Swift', 'Magnus Oak',
+    ]),
+    sidekick: sheet(80, 'claude', 'sidekick', [
+      'Bramble', 'Hoot', 'Paprika', 'Sunny',
+      'Biscuit', 'Toffee', 'Marmalade', 'Flicker',
+      'Waffles', 'Acorn', 'Chestnut', 'Crumpet',
+      'Cinder', 'Fleece', 'Honey', 'Pip',
+    ]),
+  },
+  codex: {
+    lead: sheet(96, 'codex', 'lead', [
+      'Jax Vector', 'Relay', 'Ivy Circuit', 'Ronan Steel',
+      'Eve Byte', 'Cipher', 'Max Patch', 'Jade Flux',
+      'Bracket', 'Mina Loop', 'Silas Wire', 'Echo',
+      'Dex Porter', 'Ada Core', 'Quinn Pixel', 'Orbit',
+    ]),
+    sidekick: sheet(112, 'codex', 'sidekick', [
+      'Widget', 'Scope', 'Jumper', 'Socket',
+      'Cache', 'Toggle', 'Bolt', 'Chirp',
+      'Kernel', 'Glitch', 'Click', 'Shift',
+      'Ram', 'Fin', 'Fetch', 'Buzz',
+    ]),
+  },
+  antigravity: {
+    lead: sheet(128, 'antigravity', 'lead', [
+      'Lyra Skye', 'Orion Frost', 'Elara Moon', 'Umbra',
+      'Altair', 'Nova Bloom', 'Rigel', 'Selene',
+      'Prism', 'Cosmo', 'Maia Dusk', 'Vega',
+      'Sirius', 'Atlas', 'Equinox', 'Cassia Comet',
+    ]),
+    sidekick: sheet(144, 'antigravity', 'sidekick', [
+      'Twinkle', 'Draco', 'Eclipse', 'Moonbeam',
+      'Nimbus', 'Dipper', 'Glimmer', 'Flurry',
+      'Halo', 'Bubbles', 'Wisp', 'Snowball',
+      'Aster', 'Inky', 'Cloud', 'Stardust',
+    ]),
+  },
+};
+
+export function avatarInfo(portrait: number) {
+  return portraits.get(portrait);
 }
 
-/**
- * A name for a chat that has no persona yet (one not opened since personas
- * came along), from its id: the same id always gives the same name.
- */
-export function chatName(chatId: string, role: CastRole = 'villain'): string {
+/** Translate a saved signature, including the ones embedded in delegated tasks.
+ * A fork can carry a sidekick's old replies into a main chat. */
+export function catalogAvatar(avatar: ModelAvatar, provider: Provider, role: AvatarRole): ModelAvatar {
+  const { portrait } = avatar;
+  const known = avatarInfo(portrait);
+  const oldRole = portrait >= 32 && portrait < 64 ? 'sidekick' : role;
+  const originalRole = known?.name === avatar.name ? known.role : oldRole;
+  const pool = AVATARS[provider][originalRole];
+  const next = pool[portrait % 16] ?? pool[0]!;
+  return next.portrait === portrait && next.name === avatar.name ? avatar : next;
+}
+
+/** A stable name for an older chat that has not been opened yet. */
+export function chatName(chatId: string, role: AvatarRole = 'lead', provider: Provider = 'claude'): string {
   // FNV-1a over the id, case folded: ids are written in either case.
   let hash = 0x811c9dc5;
   for (const char of chatId.toLowerCase()) {
     hash ^= char.charCodeAt(0);
     hash = Math.imul(hash, 0x01000193);
   }
-  const originalNames = role === 'villain' ? villains : henchmen;
-  return originalNames[(hash >>> 0) % originalNames.length]!;
+  const pool = AVATARS[provider][role];
+  return pool[(hash >>> 0) % pool.length]!.name;
 }

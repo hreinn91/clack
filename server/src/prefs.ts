@@ -1,7 +1,8 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import type { EffortLevel, Provider } from '../../shared/protocol.ts';
-import { CAST, catalogPersona } from '../../shared/names.mts';
-import { selectPersona, type Casting, type PersonaRoster } from './personas.ts';
+import { AVATARS, avatarInfo, catalogAvatar } from '../../shared/names.mts';
+import { selectAvatar, type Casting, type AvatarRoster } from './avatars.ts';
+import { recordOf } from './chats.ts';
 import { childEntry } from './family.ts';
 import { config } from './config.ts';
 
@@ -15,7 +16,7 @@ type Stored = {
   defaults: Prefs;
   byProvider: Partial<Record<Provider, Prefs>>;
   sessions: Record<string, Prefs>;
-  personas: Record<string, PersonaRoster>;
+  personas: Record<string, AvatarRoster>;
   /** Chats that were moved: the name of the folder under data/sessions each one works in now. */
   folders: Record<string, string>;
   /** Where each chat's agent compacts the conversation on its own, in tokens, for chats where one was chosen. */
@@ -47,30 +48,47 @@ function load(): Stored {
 
 const stored = load();
 
-// Preserve every saved cast change and its reply anchor when replacing the old independent names and faces.
-const migrated = new Set<string>();
-for (const [id, roster] of Object.entries(stored.personas)) {
-  if (!Array.isArray(roster)) continue;
-  const role = childEntry(id) ? 'henchman' : 'villain';
-  for (const entry of roster) {
-    const character = catalogPersona(entry.persona, role);
-    if (entry.persona !== character) {
-      entry.persona = character;
-      migrated.add(id);
+// Only upgrade the current avatar here. A chat may span several agents, so
+// historical replies get their family from the transcript when it opens.
+function migrateAvatars(): void {
+  const occupied = new Set<number>();
+  const siblings = new Map<string, Set<number>>();
+  const pending: [string, AvatarRoster][] = [];
+  function remember(id: string, portrait: number) {
+    occupied.add(portrait);
+    const parent = childEntry(id)?.parent;
+    if (!parent) return;
+    const set = siblings.get(parent) ?? new Set<number>();
+    set.add(portrait);
+    siblings.set(parent, set);
+  }
+
+  for (const [id, roster] of Object.entries(stored.personas)) {
+    if (!Array.isArray(roster) || !roster.length) continue;
+    const { portrait, name } = roster.at(-1)!.persona;
+    if (avatarInfo(portrait)?.name === name) remember(id, portrait);
+    else pending.push([id, roster]);
+  }
+  for (const [id, roster] of pending) {
+    const child = childEntry(id);
+    const role = child ? 'sidekick' : 'lead';
+    const record = recordOf(id);
+    const provider = stored.sessions[id]?.provider ?? record?.segments.at(-1)?.provider ?? record?.provider ?? child?.provider ?? 'claude';
+    const last = roster.at(-1)!;
+    last.persona = catalogAvatar(last.persona, provider, role);
+    // Keep signed replies intact. If two old portraits now share a slot,
+    // use a free one for future replies without re-scanning every chat.
+    const family = AVATARS[provider][role];
+    const taken = child && siblings.get(child.parent);
+    const collision = (used: Set<number>) => used.has(last.persona.portrait) && family.some(p => !used.has(p.portrait));
+    if (collision(occupied) || (taken && collision(taken))) {
+      selectAvatar(roster, provider, { role, occupied: [...occupied], siblings: taken && [...taken] });
     }
+    remember(id, roster.at(-1)!.persona.portrait);
   }
+  if (pending.length) write();
 }
-// Two old chats could have the same portrait under different names. Keep the historical
-// replies intact and cast a free character for future replies when that happens.
-for (const id of migrated) {
-  const roster = stored.personas[id]!;
-  const casting = castingFor(id);
-  const occupied = new Set(casting.occupied);
-  if (occupied.has(roster.at(-1)!.persona.portrait) && CAST[casting.role].some(p => !occupied.has(p.portrait))) {
-    selectPersona(roster, casting);
-  }
-}
-if (migrated.size) write();
+migrateAvatars();
 
 /** Snapshot of the cast when making a draw, including chats that are no longer in memory. */
 export function castingFor(chatId: string, parent = childEntry(chatId)?.parent): Casting {
@@ -84,20 +102,20 @@ export function castingFor(chatId: string, parent = childEntry(chatId)?.parent):
     if (parent && childEntry(id)?.parent === parent) siblings.push(current);
     for (const entry of roster) history.push(entry.persona.portrait);
   }
-  return { role: parent ? 'henchman' : 'villain', occupied, siblings, history };
+  return { role: parent ? 'sidekick' : 'lead', occupied, siblings, history };
 }
 
 export function prefsFor(sessionId: string): Prefs | undefined {
   return stored.sessions[sessionId];
 }
 
-export function personasFor(sessionId: string): PersonaRoster | undefined {
+export function avatarsFor(sessionId: string): AvatarRoster | undefined {
   // Earlier versions stored a model-to-slot object. Rebuild its history on first open.
   const saved = stored.personas[sessionId];
   return Array.isArray(saved) && saved.length ? saved : undefined;
 }
 
-export function savePersonas(sessionId: string, roster: PersonaRoster): void {
+export function saveAvatars(sessionId: string, roster: AvatarRoster): void {
   stored.personas[sessionId] = roster;
   write();
 }
@@ -114,16 +132,16 @@ function write(): void {
   renameSync(temp, config.prefsFile);
 }
 
-export function savePrefs(sessionId: string, prefs: Prefs, personas?: PersonaRoster): void {
+export function savePrefs(sessionId: string, prefs: Prefs, avatars?: AvatarRoster): void {
   stored.defaults = prefs;
   stored.byProvider[prefs.provider ?? 'claude'] = prefs;
-  saveSessionPrefs(sessionId, prefs, personas);
+  saveSessionPrefs(sessionId, prefs, avatars);
 }
 
 /** Inheriting preferences belongs to this chat and leaves the latest explicit choice intact. */
-export function saveSessionPrefs(sessionId: string, prefs: Prefs, personas?: PersonaRoster): void {
+export function saveSessionPrefs(sessionId: string, prefs: Prefs, avatars?: AvatarRoster): void {
   stored.sessions[sessionId] = prefs;
-  if (personas) stored.personas[sessionId] = personas;
+  if (avatars) stored.personas[sessionId] = avatars;
   write();
 }
 

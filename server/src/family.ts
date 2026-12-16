@@ -1,8 +1,8 @@
 import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { ChildReport, EffortLevel, PermissionMode, Persona, Provider } from '../../shared/protocol.ts';
+import type { ChildReport, EffortLevel, PermissionMode, ModelAvatar, Provider } from '../../shared/protocol.ts';
 import { config } from './config.ts';
-import { catalogPersona } from '../../shared/names.mts';
+import { catalogAvatar } from '../../shared/names.mts';
 
 // How chats are related: the sub sessions a chat started (with each one's task,
 // whether it waits for a free place, and what it reported back), and the chat
@@ -15,7 +15,7 @@ export type ChildEntry = {
   parentTitle: string;
   parentProvider: Provider;
   parentModel?: string;
-  parentPersona?: Persona;
+  parentPersona?: ModelAvatar;
   /** When the parent started it. */
   at: number;
   title: string;
@@ -48,7 +48,7 @@ function load(): Store {
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<Store>;
     const children = parsed.children ?? {};
     for (const child of Object.values(children)) {
-      if (child.parentPersona) child.parentPersona = catalogPersona(child.parentPersona, 'villain');
+      if (child.parentPersona) child.parentPersona = catalogAvatar(child.parentPersona, child.parentProvider, 'lead');
     }
     return { children, forks: parsed.forks ?? {} };
   } catch {

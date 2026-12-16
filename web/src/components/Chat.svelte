@@ -4,7 +4,7 @@
   import ChatPlan from './ChatPlan.svelte';
   import ChatFind from './ChatFind.svelte';
   import { diagramsIn } from '../lib/chatDiagrams';
-  import type { Item, Persona, PlanItem, Provider } from '../../../shared/protocol';
+  import type { Item, ModelAvatar, PlanItem, Provider } from '../../../shared/protocol';
   import { authorName, dayKey, dayLabel, folderPlace, isOutside, modelName, providerName } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import ActionMenu from './ActionMenu.svelte';
@@ -160,7 +160,7 @@
     /** For the agent's turns: which agent wrote them. A chat that switched has turns from both. */
     provider: Provider;
     model?: string;
-    persona?: Persona;
+    persona?: ModelAvatar;
     ts?: number;
     /** Set on the first group of a calendar day. */
     day?: string;

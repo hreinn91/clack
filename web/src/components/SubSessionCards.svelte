@@ -9,7 +9,7 @@
   const chat = getChat();
 
   // The sub sessions the open chat started, as cards, in the dropdown under its
-  // Sub sessions chip (see SubSessionsChip): each with its persona and title,
+  // Sub sessions chip (see SubSessionsChip): each with its avatar and title,
   // how it stands, where and on what it works, and what it reported, with
   // Stop, Delete and Open. The chat's own header lists them, and Clack sends
   // a fresh one whenever one starts, finishes, reports, is stopped or deleted.
@@ -146,7 +146,7 @@
             <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
             <div class="card {status}" onclick={() => open(child)}>
               <div class="top">
-                <!-- The persona at work in it: its portrait and name, as on its replies. -->
+                <!-- The avatar at work in it: its portrait and name, as on its replies. -->
                 <Avatar kind="model" label={nameOf(child.chatId, child.persona)} provider={child.provider} portrait={personaOf(child.chatId, child.persona)?.portrait} size={40} />
                 <span class="name" title={providerName(child.provider)}>{nameOf(child.chatId, child.persona)}</span>
                 {#if archivedIds.has(child.chatId)}<span class="tag" title="Archived: out of the sidebar's main list">Archived</span>{/if}

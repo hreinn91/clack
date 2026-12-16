@@ -1,15 +1,15 @@
-import type { ChildChat, ChildStatus, Persona } from '../../../shared/protocol';
+import type { ChildChat, ChildStatus, ModelAvatar } from '../../../shared/protocol';
 import { chatName } from '../../../shared/names.mts';
 import { app } from './state.svelte';
 
-/** The name a chat goes by: the persona at work in it now (as given, or as the sidebar lists it), or one from its id. */
-export function nameOf(chatId: string, persona?: Persona): string {
+/** The name a chat goes by: the avatar at work in it now (as given, or as the sidebar lists it), or one from its id. */
+export function nameOf(chatId: string, persona?: ModelAvatar): string {
   const chat = app.sessions.find(c => c.sessionId === chatId);
-  return persona?.name ?? chat?.persona?.name ?? chatName(chatId, chat?.parent ? 'henchman' : 'villain');
+  return persona?.name ?? chat?.persona?.name ?? chatName(chatId, chat?.parent ? 'sidekick' : 'lead', chat?.provider);
 }
 
-/** The persona at work in a chat now, as given or as the sidebar lists it. */
-export function personaOf(chatId: string, persona?: Persona): Persona | undefined {
+/** The avatar at work in a chat now, as given or as the sidebar lists it. */
+export function personaOf(chatId: string, persona?: ModelAvatar): ModelAvatar | undefined {
   return persona ?? app.sessions.find((chat) => chat.sessionId === chatId)?.persona;
 }
 

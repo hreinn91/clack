@@ -18,7 +18,7 @@ import type {
   LogKind,
   PlanContent,
   PlanItem,
-  Persona,
+  ModelAvatar,
   Stamp,
   PermissionDecision,
   PermissionMode,
@@ -32,8 +32,8 @@ import type {
 } from '../../shared/protocol.ts';
 import { imported as importedAntigravity, metadata as antigravityMeta } from './agents/antigravity/storage.ts';
 import { MAX_COMPACT_LIMIT, MIN_COMPACT_LIMIT } from '../../shared/compactLimits.mts';
-import { catalogPersona } from '../../shared/names.mts';
-import { importPersonas, isReply, restoreReplyPersonas, selectPersona, type PersonaRoster } from './personas.ts';
+import { catalogAvatar } from '../../shared/names.mts';
+import { importAvatars, isReply, restoreReplyAvatars, selectAvatar, type AvatarRoster } from './avatars.ts';
 import { buildHandover, stripHandover, withHandover } from './agents/handover.ts';
 import { parseReports, reportsMessage, stripBrief, withBrief } from './agents/briefs.ts';
 import { childEntry, forgetRelations, forkSource, noteFork, updateChild } from './family.ts';
@@ -57,11 +57,11 @@ import {
   defaultPrefs,
   forgetSession,
   movedFolder,
-  personasFor,
+  avatarsFor,
   prefsFor,
   saveCompactLimit,
   saveMovedFolder,
-  savePersonas,
+  saveAvatars,
   savePrefs,
   saveSessionPrefs,
 } from './prefs.ts';
@@ -143,7 +143,7 @@ export class LiveSession implements RunHost {
   compactLimit: number | null;
   /** The model the agent reports, which is how "default" gets a name. */
   activeModel: string | undefined;
-  private readonly personas: PersonaRoster;
+  private readonly avatars: AvatarRoster;
   title: string | undefined;
   /** How full the context window was when the last turn ended. */
   context: ContextUsage | undefined;
@@ -199,21 +199,22 @@ export class LiveSession implements RunHost {
     this.mode = childEntry(init.chatId)?.mode ?? 'auto';
     if (this.provider === 'antigravity' && this.mode === 'auto') this.mode = 'default';
     this.items = init.items ?? [];
-    const stored = personasFor(init.chatId);
-    this.personas = stored ?? importPersonas(this.items, this.provider, this.model, castingFor(init.chatId, init.parentId));
-    restoreReplyPersonas(this.items, this.personas);
+    const stored = avatarsFor(init.chatId);
+    const parent = init.parentId ?? childEntry(init.chatId)?.parent;
+    this.avatars = stored ?? importAvatars(this.items, this.provider, this.model, castingFor(init.chatId, parent));
+    const migrated = restoreReplyAvatars(this.items, this.avatars, this.provider, parent ? 'sidekick' : 'lead');
     for (const item of this.items) {
       if (item.kind === 'tool') this.tools.set(item.id, item);
       this.signParent(item);
     }
-    if (!init.segments.length && !prefsFor(init.chatId)) saveSessionPrefs(init.chatId, init.prefs, this.personas);
-    else if (!stored) savePersonas(init.chatId, this.personas);
+    if (!init.segments.length && !prefsFor(init.chatId)) saveSessionPrefs(init.chatId, init.prefs, this.avatars);
+    else if (!stored || migrated) saveAvatars(init.chatId, this.avatars);
     this.run = this.makeRun();
     this.context = this.run.context;
   }
 
-  get persona(): Persona {
-    return this.personas.at(-1)!.persona;
+  get persona(): ModelAvatar {
+    return this.avatars.at(-1)!.persona;
   }
 
   get chatId(): string {
@@ -404,6 +405,7 @@ export class LiveSession implements RunHost {
     const provider = prefs.provider ?? this.provider;
     if (this.state === 'running') throw new Error(`Wait for ${agentName(this.provider)} to finish before changing the model or effort.`);
     const switching = provider !== this.provider;
+    const changingModel = switching || prefs.model !== this.model;
     if (switching) {
       // Check availability before tearing down the current agent.
       backend(provider);
@@ -431,21 +433,25 @@ export class LiveSession implements RunHost {
           ts: Date.now(),
         });
         this.log('notice', `Switched from ${agentName(from)} to ${agentName(provider)}`);
-        bus.emit('sessions_changed');
       }
     } else {
       await this.run.configure(prefs.model, prefs.effort);
       if (prefs.model !== this.model) {
         this.activeModel = undefined;
         if (this.provider === 'antigravity') this.context = undefined;
-        selectPersona(this.personas, castingFor(this.chatId));
       }
       this.model = prefs.model;
       this.effort = prefs.effort;
     }
-    if (switching) selectPersona(this.personas, castingFor(this.chatId));
+    if (changingModel) selectAvatar(this.avatars, provider, castingFor(this.chatId));
     const save = remember ? savePrefs : saveSessionPrefs;
-    save(this.sessionId, { provider, model: prefs.model, effort: prefs.effort }, this.personas);
+    save(this.sessionId, { provider, model: prefs.model, effort: prefs.effort }, this.avatars);
+    if (changingModel) {
+      // The parent can be showing this sub session's card in another pane.
+      const parent = childEntry(this.chatId)?.parent;
+      if (parent) liveSession(parent)?.refresh();
+      bus.emit('sessions_changed');
+    }
     this.log('notice', `Model set to ${prefs.model ?? 'default'}, effort ${prefs.effort ?? 'default'}`);
     this.emitMeta();
   }
@@ -758,22 +764,22 @@ export class LiveSession implements RunHost {
   private signParent(item: Item): void {
     if (item.kind !== 'user' || !item.from) return;
     const from = item.from;
-    if (from.persona) from.persona = catalogPersona(from.persona, 'villain');
     if (!from.persona && item.ts !== undefined) {
       const ts = item.ts;
-      from.persona = personasFor(from.chatId)?.findLast(entry => entry.since <= ts)?.persona;
+      from.persona = avatarsFor(from.chatId)?.findLast(entry => entry.since <= ts)?.persona;
     }
+    if (from.persona) from.persona = catalogAvatar(from.persona, from.provider, 'lead');
   }
 
   addItem(item: Item, replaces?: string): void {
     this.signParent(item);
     if (isReply(item)) {
-      const current = this.personas.at(-1)!;
+      const current = this.avatars.at(-1)!;
       const parent = 'parent' in item && item.parent ? this.tools.get(item.parent) : undefined;
       item.persona = parent?.persona ?? current.persona;
       if (!current.firstItem && item.persona === current.persona) {
         current.firstItem = item.id;
-        savePersonas(this.sessionId, this.personas);
+        saveAvatars(this.sessionId, this.avatars);
       }
     }
     this.items.push(item);
@@ -965,9 +971,9 @@ draftsBus.on('changed', (chatId: string, draft: unknown) => {
   if (had !== !!draft && isUnstarted(chatId)) bus.emit('sessions_changed');
 });
 
-/** The persona at work in a chat now: the open chat's, or the one saved with it. */
-export function personaOf(chatId: string): Persona | undefined {
-  return liveSession(chatId)?.persona ?? personasFor(chatId.toLowerCase())?.at(-1)?.persona ?? personasFor(chatId)?.at(-1)?.persona;
+/** The avatar at work in a chat now: the open chat's, or the one saved with it. */
+export function personaOf(chatId: string): ModelAvatar | undefined {
+  return liveSession(chatId)?.persona ?? avatarsFor(chatId.toLowerCase())?.at(-1)?.persona ?? avatarsFor(chatId)?.at(-1)?.persona;
 }
 
 /** A chat in memory, if it is there; nothing is read from disk. */
@@ -1156,9 +1162,9 @@ export async function forkChat(chatId: string): Promise<string> {
   const only = segments.length === 1 && segments[0]!.provider === 'claude' ? segments[0]!.sessionId : undefined;
   const forkId = only ?? randomUUID();
   saveSegments(forkId, segments, { cwd: source.cwd, title });
-  const personas = structuredClone(personasFor(chatId) ?? []);
-  selectPersona(personas, castingFor(forkId));
-  saveSessionPrefs(forkId, { provider: source.provider, model: source.model, effort: source.effort }, personas);
+  const avatars = structuredClone(avatarsFor(chatId) ?? []);
+  selectAvatar(avatars, source.provider, castingFor(forkId));
+  saveSessionPrefs(forkId, { provider: source.provider, model: source.model, effort: source.effort }, avatars);
   saveCompactLimit(forkId, source.compactLimit);
   // It works where the original works now, even if the conversation was started in another folder.
   saveMovedFolder(forkId, folderLabel(source.cwd));
@@ -1319,7 +1325,7 @@ export async function listSummaries(): Promise<SessionSummary[]> {
       running: open?.state === 'running',
       archived: stored.archived,
       ...activityOf(chatId, open),
-      ...relationsOf(chatId),
+      ...relationsOf(chatId, open?.provider ?? stored.provider),
     });
   }
   // A chat that switched agent, whose latest part its provider does not list (or not yet): from clack's own record.
@@ -1342,9 +1348,10 @@ export async function listSummaries(): Promise<SessionSummary[]> {
       }
       seen.add(chatId);
       const cwd = open?.cwd ?? currentCwd(chatId, record.cwd);
+      const provider = open?.provider ?? prefsFor(chatId)?.provider ?? record.provider ?? 'claude';
       summaries.push({
         sessionId: chatId,
-        provider: open?.provider ?? record.provider ?? 'claude',
+        provider,
         title: open?.title ?? record.title ?? child?.title ?? 'New chat',
         folder: folderLabel(cwd),
         missing: !isFolder(cwd),
@@ -1352,7 +1359,7 @@ export async function listSummaries(): Promise<SessionSummary[]> {
         running: open?.state === 'running',
         archived: false,
         ...activityOf(chatId, open),
-        ...relationsOf(chatId),
+        ...relationsOf(chatId, provider),
       });
       continue;
     }
@@ -1371,7 +1378,7 @@ export async function listSummaries(): Promise<SessionSummary[]> {
       running: open?.state === 'running',
       archived: last.provider === 'antigravity' && !!antigravityMeta(last.sessionId).archived,
       ...activityOf(chatId, open),
-      ...relationsOf(chatId),
+      ...relationsOf(chatId, open?.provider ?? last.provider),
     });
   }
   // A brand-new chat is not on disk until its agent has answered once.
@@ -1387,16 +1394,18 @@ export async function listSummaries(): Promise<SessionSummary[]> {
       archived: false,
       missing: !isFolder(session.cwd),
       ...activityOf(session.sessionId, session),
-      ...relationsOf(session.sessionId),
+      ...relationsOf(session.sessionId, session.provider),
     });
   }
   return summaries.sort((a, b) => b.lastModified - a.lastModified).slice(0, 200);
 }
 
 /** How a chat is related to others, for the sidebar: the chat that started it, or the one it was forked from. */
-function relationsOf(chatId: string): Pick<SessionSummary, 'parent' | 'forkOf' | 'reportsWaiting' | 'activity' | 'activityAt' | 'persona'> {
+function relationsOf(chatId: string, provider: Provider): Pick<SessionSummary, 'parent' | 'forkOf' | 'reportsWaiting' | 'activity' | 'activityAt' | 'persona'> {
   const parent = childEntry(chatId)?.parent;
-  const persona = personaOf(chatId);
+  const saved = personaOf(chatId);
+  // A plain external chat's provider may only be known when its agent lists it.
+  const persona = saved && catalogAvatar(saved, provider, parent ? 'sidekick' : 'lead');
   const fork = forkSource(chatId)?.from;
   const waiting = familyMeta(chatId).reportsWaiting;
   return {

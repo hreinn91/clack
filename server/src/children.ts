@@ -5,6 +5,7 @@ import { chatName } from '../../shared/names.mts';
 import { provideFamilyTools } from './agents/clackTools.ts';
 import { backend, backends } from './agents/registry.ts';
 import { recordOf } from './chats.ts';
+import { prefsFor } from './prefs.ts';
 import { config } from './config.ts';
 import { addChild, allChildren, childEntry, childrenOf, forkSource, updateChild, type ChildEntry } from './family.ts';
 import { existingFolder, folderLabel, insideRoots } from './folders.ts';
@@ -68,12 +69,13 @@ function waitingReports(parentId: string): number {
 export function childChats(parentId: string): ChildChat[] {
   return childrenOf(parentId).map(([id, child]): ChildChat => {
     const session = liveSession(id);
+    const prefs = session ?? prefsFor(id) ?? child;
     return {
       chatId: id,
       title: session?.title ?? child.title,
       folder: session ? folderLabel(session.cwd) : child.folder,
-      provider: child.provider,
-      ...(child.model ? { model: child.model } : {}),
+      provider: prefs.provider ?? child.provider,
+      ...(prefs.model ? { model: prefs.model } : {}),
       mode: child.mode,
       status: statusOf(id, child),
       startedAt: child.at,
@@ -173,9 +175,10 @@ async function planOne(raw: unknown, parent: LiveSession, n: number): Promise<Pl
   return { title, task, cwd, folder: folderLabel(cwd), provider, ...(model ? { model } : {}), ...(effort ? { effort: effort as EffortLevel } : {}), mode: provider === 'antigravity' && mode === 'auto' ? 'default' : mode };
 }
 
-/** The name a chat goes by: its persona's now, or (for one with none yet) one from its id. */
+/** The name a chat goes by: its avatar's now, or (for one with none yet) one from its id. */
 export function nameOf(chatId: string): string {
-  return personaOf(chatId)?.name ?? chatName(chatId, childEntry(chatId) ? 'henchman' : 'villain');
+  const child = childEntry(chatId);
+  return personaOf(chatId)?.name ?? chatName(chatId, child ? 'sidekick' : 'lead', prefsFor(chatId)?.provider ?? child?.provider);
 }
 
 async function startChats(parent: LiveSession, args: Record<string, unknown>): Promise<string> {

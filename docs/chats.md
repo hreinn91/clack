@@ -266,9 +266,10 @@ version of Claude Code could break it.
 
 ## Sub sessions and forks
 
-A chat goes by the name of the villain or henchman at work in it (see [Model and effort](#model-and-effort)):
-the sub session cards, its reports and the sidebar's tooltips use that name and portrait, and
-agents can address a sub session by it (or by its id). Clack gives sibling sub sessions distinct henchmen while the roster has room.
+Each sub session gets a [sidekick avatar](#avatars) from its own model family.
+Its name appears on sub session cards, in reports and in sidebar tooltips. Agents can
+address a sub session by that name or by its ID. Clack gives siblings different
+sidekicks while their family has room.
 
 ### Forking a chat
 
@@ -298,11 +299,11 @@ can do with nothing else to go on.
 - **Sub sessions are chats like any other.** They are in the sidebar in their folders,
   marked **↳**, with "Started by …" in their tooltip; open one to read along, answer a
   permission card, or step in. Each opens with its task, signed by the chat that sent it
-  (its model and persona when available). Click **Parent chat** above it or in the header
+  (its model and avatar when available). Click **Parent chat** above it or in the header
   to go to that chat. The **↳** switch beside **Chat mode** hides sub sessions from the tree.
 - **The parent's header** has a **Sub sessions** chip with how many there are (a pulse
   while one works, a count with **!** when one needs you). It opens a dropdown that
-  scrolls, with a card for each sub session: its persona and title, how it stands (waiting
+  scrolls, with a card for each sub session: its avatar and title, how it stands (waiting
   to start, working, needs you, done, blocked, failed, stopped), its folder, model and
   mode, what it is doing or what it reported, and when it started, with **Stop** and
   **Delete** (which asks first, as anywhere else). **All**, **Working**, **Needs you** and
@@ -344,13 +345,23 @@ mode. Each opens as a list of every choice, with a line saying what it is for. T
 next message, is remembered for that chat, and becomes the starting point for new chats.
 "Default" leaves the choice to the selected agent.
 
-Starting a chat casts one of 32 supervillains, including Emperor Vex and the Circuit Queen.
-Spawned sub sessions draw from a separate crew of 32 henchmen, including Ruckus Redcrest
-and Jack Overtime. Each character has a fixed name and a full-color portrait with a transparent background.
-Clack favors characters free in other chats and draws randomly among equally used choices.
-Switch models and a new character takes over, even when you return to an earlier model.
-Changing effort keeps the current character. Each reply shows who wrote it, and those
-portraits stay with the conversation across devices.
+### Avatars
+
+You can tell the model family from the portrait in a chat tab or beside a reply.
+Hover over it to see the avatar's name and family.
+
+- **Claude** wears copper and orange with a sunburst.
+- **ChatGPT** models in Codex wear white and emerald with a woven knot.
+- **Gemini** models in Antigravity wear blue and violet with a four-point star.
+
+Each family has 16 main avatars in the top row and 16 animal sidekicks for sub sessions
+in the row below.
+
+![Claude, ChatGPT and Gemini avatars with their matching sidekicks](images/avatars.png)
+
+Clack picks an avatar when you start a chat and tries to avoid repeats across chats.
+Switching models picks a new avatar, even if you return to an earlier model. Changing
+effort keeps the same one. Previous replies keep their avatars across devices.
 
 ## Steps and Raw
 

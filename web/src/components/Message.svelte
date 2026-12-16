@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { Persona, Provider } from '../../../shared/protocol';
+  import type { ModelAvatar, Provider } from '../../../shared/protocol';
   import { clock, fullDate } from '../lib/format';
   import Avatar from './Avatar.svelte';
   import CopyButton from './CopyButton.svelte';
@@ -14,7 +14,7 @@
     persona,
     children,
     copyText = '',
-  }: { kind: 'person' | 'model' | 'system'; name: string; ts?: number; provider?: Provider; persona?: Persona; children: Snippet; copyText?: string } = $props();
+  }: { kind: 'person' | 'model' | 'system'; name: string; ts?: number; provider?: Provider; persona?: ModelAvatar; children: Snippet; copyText?: string } = $props();
   /** How the last copy went: the button stays in sight while it says so. */
   let result = $state<'' | 'ok' | 'failed'>('');
 </script>
@@ -30,9 +30,9 @@
   </div>
   <div class="main">
     <header>
-      <!-- The model and effort lead; a persona's name is a quieter note beside them. -->
+      <!-- The model and effort lead; the avatar name is a quieter note beside them. -->
       <span class="name">{name}</span>
-      {#if persona?.name}<span class="persona">{persona.name}</span>{/if}
+      {#if persona?.name}<span class="avatar-name">{persona.name}</span>{/if}
       {#if ts}<time datetime={new Date(ts).toISOString()} title={fullDate(ts)}>{clock(ts)}</time>{/if}
       {#if result === 'failed'}<span class="failed" aria-hidden="true">Copy failed</span>{/if}
     </header>
@@ -123,7 +123,7 @@
     font-weight: 900;
   }
 
-  .persona, time {
+  .avatar-name, time {
     color: var(--muted);
     font-size: 12px;
     white-space: nowrap;

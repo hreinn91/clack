@@ -24,7 +24,7 @@
   {#each children as child (child.chatId)}
     {@const status = liveStatus(child)}
     <li class="child">
-      <!-- The persona at work in it: its portrait, as on its replies. -->
+      <!-- The avatar at work in it: its portrait, as on its replies. -->
       <Avatar kind="model" label={nameOf(child.chatId, child.persona)} provider={child.provider} portrait={personaOf(child.chatId, child.persona)?.portrait} size={40} />
       <div class="body">
         <p class="head">

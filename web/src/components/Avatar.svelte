@@ -1,15 +1,27 @@
-<script lang="ts">
+<script module lang="ts">
   import type { Provider } from '../../../shared/protocol';
+  import { avatarInfo } from '../../../shared/names.mts';
+  import claude from '../assets/avatars/claude-lead.webp';
+  import claudeSidekicks from '../assets/avatars/claude-sidekick.webp';
+  import chatgpt from '../assets/avatars/codex-lead.webp';
+  import chatgptSidekicks from '../assets/avatars/codex-sidekick.webp';
+  import gemini from '../assets/avatars/gemini-lead.webp';
+  import geminiSidekicks from '../assets/avatars/gemini-sidekick.webp';
+
+  const sheets = {
+    claude: { label: 'Claude', color: '#bd511e', lead: claude, sidekick: claudeSidekicks },
+    codex: { label: 'ChatGPT (Codex)', color: '#097953', lead: chatgpt, sidekick: chatgptSidekicks },
+    antigravity: { label: 'Gemini (Antigravity)', color: '#604cca', lead: gemini, sidekick: geminiSidekicks },
+  };
+</script>
+
+<script lang="ts">
   import { colorFor, distinctColors, initials } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import ProviderMark from './ProviderMark.svelte';
-  import portraits from '../assets/personas.png';
-  import morePortraits from '../assets/personas-2.png';
-  import henchmen from '../assets/henchmen.png';
-  import moreHenchmen from '../assets/henchmen-2.png';
-  const sheets = [portraits, morePortraits, henchmen, moreHenchmen];
 
-  // Models with a known persona have a portrait. Older unsigned replies use the provider mark.
+  // A reply keeps its own avatar even if the chat has since switched models.
+  // Unsigned replies and unknown portrait IDs fall back to the provider mark.
   let {
     kind,
     label,
@@ -18,16 +30,8 @@
     portrait,
   }: { kind: 'person' | 'folder' | 'model' | 'system'; label: string; size?: number; provider?: Provider; portrait?: number } = $props();
 
-  const dimension = $derived(portrait === undefined ? `${size}px` : `var(--portrait-size, ${size}px)`);
-
-  /** Each agent's models in colours of their own, by the word that names the model's family. */
-  const MODEL_COLORS: Record<Provider, Record<string, string>> = {
-    claude: { fable: '#3667c8', opus: '#c2571a', sonnet: '#7c3085', haiku: '#2b8a6e' },
-    antigravity: { hydrogen: '#3066c6', pro: '#5948b7', flash: '#277f65' },
-    codex: { sol: '#1f7a8c', astra: '#4a8f3c', terra: '#8a6418', luna: '#5a4fb8' },
-  };
-
-  const OTHER_MODEL: Record<Provider, string> = { claude: '#d1345b', codex: '#1f7a8c', antigravity: '#4774d6' };
+  const avatar = $derived(kind === 'model' && portrait !== undefined ? avatarInfo(portrait) : undefined);
+  const dimension = $derived(!avatar ? `${size}px` : `var(--portrait-size, ${size}px)`);
 
   /** The person's own picture, when they have one. Initials show again if it cannot be loaded. */
   let broken = $state<number | undefined>();
@@ -36,14 +40,11 @@
   const color = $derived.by(() => {
     if (kind === 'system') return '';
     if (kind !== 'model') return colorFor(label);
-    if (portrait !== undefined) return '';
-    const colors = MODEL_COLORS[provider];
-    const family = Object.keys(colors).find((name) => label.toLowerCase().includes(name));
-    const own = family ? colors[family]! : OTHER_MODEL[provider];
-    // The agent never wears the person's colour, or one close to it, so replies stand apart from prompts at a glance.
-    const person = colorFor(app.userName);
-    if (distinctColors(own, person)) return own;
-    return [...Object.values(colors), OTHER_MODEL[provider], ...Object.values(MODEL_COLORS[provider === 'claude' ? 'codex' : 'claude'])].find((other) => distinctColors(other, person)) ?? own;
+    if (avatar) return '';
+    // Even an unsigned reply uses its family's palette. Darken the mark
+    // when the person's initials already use a similar hue.
+    const tint = sheets[provider].color;
+    return distinctColors(tint, colorFor(app.userName)) ? tint : `color-mix(in srgb, ${tint} 68%, black)`;
   });
 </script>
 
@@ -53,12 +54,15 @@
   style:width={dimension}
   style:height={dimension}
   style:font-size={`${Math.round(size * 0.42)}px`}
-  style:border-radius={`${size > 24 ? 6 : 4}px`}
+  style:border-radius={avatar ? undefined : `${size > 24 ? 6 : 4}px`}
   style:background={color || undefined}
-  aria-hidden="true"
+  aria-hidden={avatar ? undefined : 'true'}
 >
-  {#if kind === 'model' && portrait !== undefined}
-    <span class="portrait" style:background-image={`url(${sheets[Math.floor(portrait / 16)]})`}
+  {#if avatar && portrait !== undefined}
+    {@const family = sheets[avatar.provider]}
+    {@const description = `${family.label} ${avatar.role === 'sidekick' ? 'sidekick' : 'avatar'}`}
+    <span class="portrait" role="img" aria-label={description} title={`${avatar.name} · ${description}`}
+      style:background-image={`url(${family[avatar.role]})`}
       style:background-position={`${(portrait % 4) * 100 / 3}% ${(Math.floor(portrait / 4) % 4) * 100 / 3}%`}></span>
   {:else if picture}
     <img src={picture} alt="" onerror={() => (broken = app.avatar)} />
@@ -83,9 +87,6 @@
     font-weight: 900;
     line-height: 1;
     user-select: none;
-  }
-
-  .avatar {
     overflow: hidden;
   }
 

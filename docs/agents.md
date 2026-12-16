@@ -45,7 +45,7 @@ agy models
 ```
 
 Open **Help → Check again** and pick a model under **Antigravity · Google**. The effort
-picker groups the thinking levels of one model. Changing effort keeps the same persona.
+picker groups the thinking levels of one model. Changing effort keeps the same avatar.
 If `agy` is missing from the server's `PATH`, set `CLACK_ANTIGRAVITY_PATH` to the executable
 and restart Clack. `CLACK_ANTIGRAVITY=off` disables discovery. Linux also needs working
 bubblewrap and user namespaces. Docker uses an [optional overlay](docker.md#google-antigravity).
@@ -94,7 +94,7 @@ artifact, checklist and sub-session tools, plus the bundled skills.
   and **Antigravity · Google** and shows the account tier when available. An agent that cannot be used is listed with the reason (such as "not
   signed in"). Before the first message any model can be picked: the chat starts on its
   agent. New chats start on the agent and model you used last.
-- **Telling them apart.** Replies show the villain or henchman drawn for that model selection. The
+- **Telling them apart.** Each [avatar](chats.md#avatars) shows the model family through its colors and emblem. The
   provider's sign (Claude's spark, Codex's `>_` prompt or Antigravity's arch) appears before each
   chat's title in the sidebar, in the quick switcher, the activity log, and on the
   **agent chip** first under the chat's title. The chip opens a card with the agent, the

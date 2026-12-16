@@ -15,7 +15,7 @@ export type GroupLike = {
 /**
  * A chat's messages are grouped again whenever something is added to it. A
  * group that comes out showing the same as before (the same items, name,
- * agent, persona and day) is given back as the very object it was, so the
+ * agent, avatar and day) is given back as the very object it was, so the
  * page leaves that message alone and only the changed ones (usually the
  * last) are drawn again.
  */

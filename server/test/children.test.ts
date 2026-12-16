@@ -26,7 +26,7 @@ config.children.allRunning = 0;
 const { createSession, deleteChat } = await import('../src/sessions.ts');
 const { runFamilyTool } = await import('../src/children.ts');
 const family = await import('../src/family.ts');
-const { chatName, PERSONA_NAMES, CAST } = await import('../../shared/names.mts');
+const { chatName, AVATARS } = await import('../../shared/names.mts');
 const { nameOf } = await import('../src/children.ts');
 const { personaOf } = await import('../src/sessions.ts');
 const { parseReports, reportsMessage, stripBrief, withBrief } = await import('../src/agents/briefs.ts');
@@ -62,7 +62,7 @@ const two = [
 test('what passes between the chats is read back as what it is', () => {
   const persona = { name: 'Vela Volt', portrait: 7 };
   const sent = withBrief('Do the thing in full.', { chatId: parent.sessionId, provider: 'claude', model: 'claude-opus-5-5', persona, title: 'Release prep' });
-  // The sub session is told who started it by the persona's name.
+  // The sub session is told who started it by the avatar name.
   assert.match(sent, /another Clack chat, Vela Volt/);
   assert.deepEqual(stripBrief(sent), { text: 'Do the thing in full.', from: { chatId: parent.sessionId, provider: 'claude', model: 'claude-opus-5-5', persona } });
   assert.deepEqual(stripBrief('Just a message'), { text: 'Just a message' });
@@ -75,12 +75,12 @@ test('what passes between the chats is read back as what it is', () => {
   assert.equal(parseReports('Nothing here'), undefined);
 });
 
-test('a chat goes by its persona, and one without a persona gets a name from its id', () => {
+test('a chat goes by its avatar, and one without an avatar gets a name from its id', () => {
   assert.equal(nameOf(parent.sessionId), parent.persona.name);
-  assert.ok(PERSONA_NAMES.includes(parent.persona.name));
+  assert.ok(AVATARS.claude.lead.some(a => a.name === parent.persona.name));
   const unknown = '33333333-3333-4333-8333-333333333333';
   assert.equal(chatName(unknown), chatName(unknown.toUpperCase()));
-  assert.ok(PERSONA_NAMES.includes(nameOf(unknown)));
+  assert.ok(AVATARS.claude.lead.some(a => a.name === nameOf(unknown)));
 });
 
 test('sub sessions are only started where and how the parent may', async () => {
@@ -121,8 +121,8 @@ test('approved children are started in their folders, queued for a free place', 
   const kids = family.childrenOf(parent.sessionId);
   assert.equal(kids.length, 2);
   const relatives = [parent.sessionId, ...kids.map(([id]) => id)].map((id) => personaOf(id)!);
-  assert.ok(CAST.villain.some(p => p.name === parent.persona.name));
-  for (const [id] of kids) assert.ok(CAST.henchman.some(p => p.name === nameOf(id)));
+  assert.ok(AVATARS.claude.lead.some(p => p.name === parent.persona.name));
+  for (const [id] of kids) assert.ok(AVATARS.claude.sidekick.some(p => p.name === nameOf(id)));
   assert.equal(new Set(relatives.map((persona) => persona.name)).size, 3, 'the parent and its sub sessions have different names');
   assert.equal(new Set(relatives.map((persona) => persona.portrait)).size, 3, 'and different portraits');
   for (const [, entry] of kids) {

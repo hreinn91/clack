@@ -3,7 +3,7 @@
 
 /** The agent a chat runs on: Claude Code (Anthropic), Codex (OpenAI) or Antigravity (Google). */
 export type Provider = 'claude' | 'codex' | 'antigravity';
-export type Persona = { name: string; portrait: number };
+export type ModelAvatar = { name: string; portrait: number };
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto';
 export type SessionState = 'idle' | 'running';
 /**
@@ -42,7 +42,7 @@ export type ProviderModels = {
  * entries, the model that wrote it and the effort it ran at. All of it is
  * missing where the saved conversation does not say.
  */
-export type Stamp = { ts?: number; model?: string; effort?: EffortLevel; persona?: Persona };
+export type Stamp = { ts?: number; model?: string; effort?: EffortLevel; persona?: ModelAvatar };
 
 export type PlanStep = {
   label: string;
@@ -106,7 +106,7 @@ export type Item = Stamp &
 export type Draft = { id: string; kind: 'text' | 'thinking' | 'tool'; text: string };
 
 /** Another chat, as a chat refers to it: the one that started it. */
-export type ChatRef = { chatId: string; provider: Provider; model?: string; persona?: Persona };
+export type ChatRef = { chatId: string; provider: Provider; model?: string; persona?: ModelAvatar };
 
 /** How a child chat stands, for the chat that started it. */
 export type ChildStatus = 'queued' | 'working' | 'waiting' | 'done' | 'blocked' | 'failed' | 'stopped';
@@ -118,7 +118,7 @@ export type ChildReport = {
   summary: string;
   /** It ended without calling report_to_parent: this is its last reply. */
   unreported?: boolean;
-  /** The name its persona went by when it reported. */
+  /** The name its avatar went by when it reported. */
   name?: string;
 };
 
@@ -133,8 +133,8 @@ export type ChildChat = {
   status: ChildStatus;
   startedAt: number;
   report?: ChildReport & { at: number };
-  /** The persona at work in it now: its name and portrait. */
-  persona?: Persona;
+  /** The avatar at work in it now: its name and portrait. */
+  persona?: ModelAvatar;
 };
 
 /** One chat a parent means to start, as the approval card shows it. */
@@ -231,7 +231,7 @@ export type SessionMeta = {
   compactPending?: boolean;
   /** The model the agent reports it is actually running, once it has started. */
   activeModel?: string;
-  persona?: Persona;
+  persona?: ModelAvatar;
   title?: string;
   /** How full the model's context window is, as of the last finished turn. Unknown until a turn has run. */
   context?: ContextUsage;
@@ -245,8 +245,8 @@ export type SessionMeta = {
   tasks: BackgroundTask[];
   /** Uncommitted changes in the folder's git repository, counted; missing when it is not in one. */
   gitChanges?: GitSummary;
-  /** The chat that started this one, when another chat did, with the persona at work in it now. */
-  parent?: { chatId: string; title: string; persona?: Persona };
+  /** The chat that started this one, when another chat did, with the avatar at work in it now. */
+  parent?: { chatId: string; title: string; persona?: ModelAvatar };
   /** The chat this one was forked from. */
   forkOf?: { chatId: string; title: string };
   /** The chats this one started, oldest first. */
@@ -509,8 +509,8 @@ export type SessionSummary = {
   activityAt?: number;
   /** The chat that started this one. */
   parent?: string;
-  /** The persona at work in it now, once it has one. */
-  persona?: Persona;
+  /** The avatar at work in it now, once it has one. */
+  persona?: ModelAvatar;
   /** The chat this one was forked from. */
   forkOf?: string;
   /** Reports from its child chats waiting to be passed on to its agent. */
