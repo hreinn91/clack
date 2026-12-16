@@ -149,6 +149,8 @@ export class LiveSession implements RunHost {
   context: ContextUsage | undefined;
   /** Renamed before its first message was sent. */
   namedEarly = false;
+  /** The agent's conversation that has yet to be given the chat's name (it was not saved yet when asked). */
+  private unnamed: { provider: Provider; sessionId: string } | undefined;
   /** The prompt cache, as of the last request. */
   cache: CacheInfo | undefined;
   lastActivity = Date.now();
@@ -634,6 +636,7 @@ export class LiveSession implements RunHost {
 
   turnEnded(): void {
     this.lastActivity = Date.now();
+    this.nameConversation();
     void this.rememberTurn().catch(() => undefined);
     this.dropOwnCards();
     this.setState('idle');
@@ -660,11 +663,31 @@ export class LiveSession implements RunHost {
       saveSessionPrefs(this.sessionId, { provider: this.provider, model: this.model, effort: this.effort });
     }
     this.segments.push({ provider: this.run.provider, sessionId: id, startedAt: Date.now(), ...(this.model ? { model: this.model } : {}) });
-    saveSegments(this.sessionId, this.segments, { cwd: this.cwd, ...(this.title ? { title: this.title } : {}) });
+    saveSegments(this.sessionId, this.segments, { cwd: this.cwd, named: this.namedEarly, ...(this.title ? { title: this.title } : {}) });
     // A conversation started after a switch would be titled by its first message, the handover: it gets the chat's title.
     // So does a chat's first conversation when the chat was named before its first message.
-    if ((this.segments.length > 1 || this.namedEarly) && this.title) void backend(this.run.provider).rename(id, this.title).catch(() => undefined);
+    if ((this.segments.length > 1 || this.namedEarly) && this.title) {
+      this.unnamed = { provider: this.run.provider, sessionId: id };
+      this.nameConversation();
+    }
     this.namedEarly = false;
+  }
+
+  /**
+   * Gives the agent's new conversation the chat's name. Claude may not have
+   * written the conversation to disk yet when its first reply starts, so a
+   * name it refuses then is given again when the turn ends.
+   */
+  private nameConversation(): void {
+    const target = this.unnamed;
+    if (!target || !this.title) return;
+    const title = this.title;
+    void backend(target.provider).rename(target.sessionId, title).then(
+      () => {
+        if (this.unnamed === target) this.unnamed = undefined;
+      },
+      () => undefined,
+    );
   }
 
   setActiveModel(model: string | undefined): void {

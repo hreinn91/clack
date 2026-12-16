@@ -82,12 +82,14 @@ export function isEarlierSegment(provider: Provider, sessionId: string): boolean
 
 /**
  * Keeps a chat's segments. A chat with one Claude segment under its own id is
- * left without a record, as before.
+ * left without a record, as before, unless it was `named` before its first
+ * message: Claude's record of the name may not be written yet, and its own
+ * title (the first message) would take its place in the list.
  */
-export function saveSegments(chatId: string, segments: Segment[], about: { cwd: string; title?: string }): void {
+export function saveSegments(chatId: string, segments: Segment[], about: { cwd: string; title?: string; named?: boolean }): void {
   for (const s of chats[chatId]?.segments ?? []) owners.delete(`${s.provider}:${s.sessionId}`);
   const plain = segments.length === 1 && segments[0]!.provider === 'claude' && segments[0]!.sessionId === chatId;
-  if (plain || !segments.length) delete chats[chatId];
+  if ((plain && !(about.named && about.title)) || !segments.length) delete chats[chatId];
   else {
     chats[chatId] = { segments, cwd: about.cwd, ...(about.title ? { title: about.title } : {}) };
     for (const s of segments) owners.set(`${s.provider}:${s.sessionId}`, chatId);
