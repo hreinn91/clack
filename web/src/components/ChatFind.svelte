@@ -277,6 +277,7 @@
 
   function windowKey(event: KeyboardEvent) {
     if (!app.authed || paused || chatFiles.open) return;
+    if (app.editorBeside && app.editorActive) return;
     if (app.route.name === 'edit' && !(event.target instanceof Element && event.target.closest('#editor-chat'))) return;
     // Two chats side by side: the keys find in the one in use.
     if (app.route.name === 'session' && chat.pane !== app.paneInUse) return;

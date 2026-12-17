@@ -9,7 +9,32 @@ Switch with **Chat mode** and **Edit mode** at the top of the sidebar's tree. **
 goes back to the chat you had open; **Edit mode** goes back to the file you had open. The
 **Active** list stays at the top in both, so you can see agents working while you edit.
 
+## Editor beside a chat
+
+Click the split button just to the right of **Edit mode** in the sidebar. The editor
+opens between the file tree and your chat. Chat tabs sit above the conversation
+on the right, leaving the full height for the editor. Click the button again to close it.
+From standalone Edit mode, the same button brings your last chat alongside the file.
+
+In a chat, you can also press **⌘⌥Enter** on macOS or **Ctrl+Alt+Enter** on Windows
+and Linux, or choose **Open editor on left** from the chat header’s split menu.
+If two chats are open, the other chat stays in a tab. **Chat mode** and **Edit mode**
+switch the shared sidebar between conversations and files. Each keeps its own search text.
+
+- Drag the divider or focus it and use the arrow keys. Double-click to reset the split.
+  Clack remembers the width separately from the two-chat layout.
+- **Expand editor** gives the file the whole window. **Restore split** brings back the chat.
+  **×** closes the editor. On smaller screens, **Chat** and **Editor** switch panes.
+- Open a file link or pick a file from **Changes** in the chat to review it on the left.
+  **Reference in chat** adds the saved file to the current draft when it belongs to
+  the chat's folder. Remove the chip with **×** or write a question alongside it.
+- A focused folder also limits open file tabs, Quick Open, text search, local changes
+  and history. Leaving focus restores hidden tabs. A link outside the folder offers
+  to leave focus before opening it.
+
 ## Chat while editing
+
+In standalone Edit mode, you can also open a conversation below a file.
 
 Press **⌘⌥Enter** on macOS or **Ctrl+Alt+Enter** on Windows and Linux to open chat beneath the current file or diff. Press it again to hide chat and return to the file. The **Chat** toolbar button does the same thing.
 
@@ -35,11 +60,40 @@ Drag the divider to resize the chat, or focus it and use the arrow keys. On a ph
 - **Delete** asks first and is permanent: the file does not go to a bin. A file git knows
   of can be brought back with git.
 - **Files**, **Search**, and **Changes** switch between the full tree, [search in files](#search-in-files),
-  and the changed file tree. The round arrow refreshes the selected view.
+  and the changed file tree. Git repositories also have **History** and **Pull requests**.
+  Hover over the icons for their labels. The round arrow refreshes the selected view.
 - **Focus on this folder** in a folder's **⋯** menu shows only that folder, as in Chat mode
   (see [Focus on one folder](chats.md#focus-on-one-folder)); the target button on its
   highlighted row brings the rest back. While focused, the file finder and search in files look only there.
 - Typing in the sidebar's search field finds files by name instead of showing the tree.
+
+## Git history
+
+Select **History** and choose a repository if several are available. The list starts
+at the checked-out commit. Search by subject, author or hash, or choose **View file
+history** from the **⋯** menu on a file to follow it across renames. Load older
+commits in groups of 50. For rare searches, **Search older commits** continues the
+search beyond the current batch.
+
+Select a commit and then a changed file for a unified or side-by-side diff. Merge
+commits compare against the first parent. Use **Open working file** to edit the file
+as it exists now. Browsing history is read-only and works offline.
+
+## GitHub pull requests
+
+Install GitHub CLI (`gh`) and run `gh auth login` as the account running the
+Clack server. With Docker these steps belong inside the container. Check access
+with `gh auth status`. Local editing and Git history work without the CLI.
+
+Open **Pull requests** to load open PRs, including drafts, for the selected repository.
+Clack uses the GitHub.com remote named `origin` when available, otherwise the first
+GitHub.com remote. The list covers the whole repository even when a subfolder is
+focused. Filter by title, number, author or branch.
+
+Select a PR to see its description, checks and changed files. Select a file to compare
+the patch. GitHub sometimes omits large or binary patches. **Open on GitHub** opens
+the full review, where you can comment, approve or merge. Clack never checks out the
+PR. All signed-in Clack clients use the server's GitHub access for this view.
 
 ## Reviewing changes
 

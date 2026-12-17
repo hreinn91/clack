@@ -11,7 +11,6 @@
   import FileTree from './FileTree.svelte';
   import ProviderMark from './ProviderMark.svelte';
   import { nameOf } from '../lib/children';
-  import { editHref, workspace } from '../lib/workspace.svelte';
 
   let { search, fuzzy }: { search: SidebarSearch; fuzzy: boolean } = $props();
 
@@ -66,7 +65,7 @@
   }
 
   // The sidebar's two modes: the chats, or (Edit mode) every file in the same folders.
-  const editMode = $derived(app.route.name === 'edit');
+  const editMode = $derived(app.editMode);
 
   /** The chats on screen: one, or two side by side. */
   const onScreen = $derived(new Set([app.left.id, app.right.id].filter((id): id is string => !!id)));
@@ -95,7 +94,7 @@
     app.openTab(id, true);
   }
   const LAST_CHAT_KEY = 'clack.lastChat';
-  let lastChat = localStorage.getItem(LAST_CHAT_KEY);
+  let lastChat = $state(localStorage.getItem(LAST_CHAT_KEY));
   $effect(() => {
     if (!app.sessionId) return;
     lastChat = app.sessionId;
@@ -106,16 +105,37 @@
     }
   });
 
+  const returnChat = $derived.by(() => {
+    if (app.editorChatId) return app.editorChatId;
+    if (!lastChat || app.emptyChat?.sessionId === lastChat) return lastChat;
+    return app.sessions.some((chat) => chat.sessionId === lastChat) ? lastChat : null;
+  });
+  const canSplit = $derived(app.route.name === 'session' || (app.route.name === 'edit' && !!returnChat));
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const splitTitle = $derived(!canSplit ? 'Open a chat to use the split editor'
+    : app.route.name === 'edit' ? 'Show the editor to the left of your last chat'
+    : `${app.editorBeside ? 'Close editor' : 'Open editor to the left of chat'} (${mac ? '⌘⌥Enter' : 'Ctrl+Alt+Enter'})`);
+
+  function toggleSplit() {
+    if (app.route.name === 'edit' && returnChat) app.openEditor(app.route.target, 'beside', returnChat);
+    else app.toggleEditor();
+  }
+
   /** Edit mode, on the file open last. */
   function toEdit() {
-    if (!editMode) location.hash = workspace.active ? editHref(workspace.active) : '#/edit';
+    if (app.editorBeside) app.editorSidebar = app.editorActive = true;
+    else if (!editMode) app.openEditor();
   }
 
   /** Chat mode, back in the chat open last (or the new-chat page). */
   function toChats() {
+    if (app.editorBeside) {
+      if (app.editorExpanded) app.openEditor(app.editor!.target, 'beside');
+      app.editorSidebar = app.editorActive = false;
+      return;
+    }
     if (!editMode) return;
-    const known = lastChat && (app.editorChatId === lastChat || app.sessions.some((chat) => chat.sessionId === lastChat));
-    location.hash = known ? `#/s/${lastChat}` : '#/new';
+    location.hash = returnChat ? `#/s/${returnChat}` : '#/new';
   }
 
   let opened = $state(savedOpen());
@@ -147,7 +167,7 @@
   }
 
   // In Edit mode the search field finds files by name: the chats are not filtered by it.
-  const query = $derived(app.route.name === 'edit' ? '' : app.search.trim());
+  const query = $derived(app.editMode ? '' : app.search.trim());
   const matchName = $derived(sidebarMatcher(query, fuzzy));
   /** Folders that are the top of a git repository, by path. */
   const repos = $derived(new Map(app.folders.filter((folder) => folder.repo).map((folder) => [folder.name, folder])));
@@ -733,6 +753,13 @@
         <span>Edit<span class="mode-word">{' mode'}</span></span>
       </button>
     </div>
+    <button type="button" class="layout-toggle" role="switch" aria-label="Editor to the left of chat"
+      aria-checked={app.editorBeside} disabled={!canSplit} title={splitTitle} onclick={toggleSplit}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="1.25" y="2.25" width="13.5" height="11.5" rx="1.75" />
+        <path d="M8.5 2.5v11M3.5 5.5h2.75m-2.75 2.4h1.75m-1.75 2.4h2.75" />
+      </svg>
+    </button>
   </div>
 
   {#if editMode}
@@ -987,14 +1014,14 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    margin: 2px 6px 10px;
+    margin: 2px 4px 10px;
     padding: 3px;
     border-radius: 9px;
     background: var(--chrome-hover);
-    container-type: inline-size;
   }
 
   .modes {
+    container-type: inline-size;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2px;
@@ -1042,7 +1069,12 @@
     color: var(--chrome-muted);
   }
 
-  .layout-toggle:hover,
+  .layout-toggle:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
+
+  .layout-toggle:enabled:hover,
   .layout-toggle[aria-checked='true'] {
     background: var(--chrome-selected);
     color: var(--chrome-strong);
@@ -1053,9 +1085,16 @@
     box-shadow: inset 0 -2px currentColor;
   }
 
-  @container (max-width: 215px) {
-    .modes button { padding: 0 4px; }
+  @container (max-width: 210px) {
+    .modes button { padding: 0 2px; gap: 3px; font-size: 13px; }
+  }
+
+  @container (max-width: 169px) {
     .modes .mode-word { display: none; }
+  }
+
+  @container (max-width: 113px) {
+    .modes button span { display: none; }
   }
 
   h2 {

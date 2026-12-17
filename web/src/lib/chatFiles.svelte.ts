@@ -90,16 +90,28 @@ class ChatFiles {
   show(path?: string, at?: { lines?: LineRange; find?: string }, chat = app.sessionId ?? undefined): void {
     if (!chat) return;
     const meta = (app.chatFor(chat) ?? app.left).meta;
-    if (app.route.name === 'edit' && path && meta) {
+    if (path && meta && (!path.endsWith('/') || app.editor)) {
       const file = meta.cwd + '/' + path.replace(/^\.\//, '').replace(/\/$/, '');
       if (!relativeChatFile(file, meta.cwd)) return;
       workspace.view = 'tree';
       if (path.endsWith('/')) {
+        if (!workspace.inScope(file)) return;
         workspace.reveal(file);
         workspace.toggle(file, true);
-      } else workspace.open(file, { line: at?.lines?.from });
+        app.editorSearch = '';
+        app.openEditor();
+        if (app.sidebarHidden) app.toggleSidebar(false);
+      } else {
+        app.chatFor(chat)?.closeChanges();
+        workspace.open(file, { line: at?.lines?.from, end: at?.lines?.to, find: at?.find, beside: app.route.name === 'session' ? chat : undefined });
+      }
       return;
     }
+    this.preview(path, at, chat);
+  }
+
+  /** Keep the chat's read-only preview available for line links and mentions. */
+  preview(path: string | undefined, at: { lines?: LineRange; find?: string } | undefined, chat: string) {
     if (chat !== this.chat) {
       this.list = null;
       this.status = null;

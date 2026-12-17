@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { GitChange, GitDiff } from '../../../shared/protocol';
+  import type { GitChange, GitDiff, RevisionFile, RevisionDiff } from '../../../shared/protocol';
   import { highlight, parseDiff } from '../lib/diff';
   import { INITIAL_CONTEXT, splitLines, visibleHunks, type ContextSizes } from '../lib/diffLayout';
   import type { DiffLine, Hunk } from '../lib/diff';
@@ -17,9 +17,11 @@
     onprev,
     onnext,
     load,
+    revision,
     onedit,
   }: {
-    change: GitChange;
+    change: GitChange | RevisionFile;
+    revision?: (whole: boolean, context: number) => Promise<RevisionDiff>;
     /** Where the diff comes from, outside a chat (the editor); by default the open chat's repository. */
     load?: (change: GitChange, whole: boolean, context: number) => Promise<GitDiff>;
     onedit?: () => void;
@@ -46,17 +48,17 @@
   }
   let loading = $state(true);
   let error = $state('');
-  let diff = $state.raw<GitDiff | null>(null);
+  let diff = $state.raw<RevisionDiff | null>(null);
   let hunks = $state.raw<Hunk[]>([]);
 
   /** New files and files in conflict are always shown whole: there is nothing around the changes to leave out. */
-  const always = $derived(change.area === 'untracked' || change.area === 'conflict');
+  const always = $derived(change.area === 'pull' || change.area === 'untracked' || change.area === 'conflict');
 
   // Refreshes of the same file keep its scroll position. A new file starts at the top.
   let shown = '';
   $effect(() => {
     // In the Files view, the chat whose files these are (either side); elsewhere the chat on the left.
-    const session = load ? 'editor' : (chatFiles.chat ?? app.sessionId);
+    const session = load || revision ? 'editor' : (chatFiles.chat ?? app.sessionId);
     if (!session) return;
     const file = change;
     const fetchDiff = load ?? ((change: GitChange, whole: boolean, context: number) => app.loadGitDiff(session, change, whole, context));
@@ -76,7 +78,8 @@
     error = '';
     async function read() {
       try {
-        const answer = await fetchDiff(file, showWhole, context);
+        const answer = file.area === 'commit' || file.area === 'pull'
+          ? await revision!(showWhole, context) : await fetchDiff(file as GitChange, showWhole, context);
         if (!current) return;
         const parsed = parseDiff(answer.diff);
         await highlight(parsed, file.path);
@@ -98,12 +101,14 @@
   const added = $derived(hunks.reduce((sum, h) => sum + h.lines.filter((l) => l.kind === 'add').length, 0));
   const removed = $derived(hunks.reduce((sum, h) => sum + h.lines.filter((l) => l.kind === 'del').length, 0));
 
-  const sections = $derived(visibleHunks(hunks, sizes, !!diff?.whole || always));
+  const sections = $derived(change.area === 'pull'
+    ? hunks.map(h => ({ lines: h.lines, before: '', after: '', context: h.header + ' ' + h.context }))
+    : visibleHunks(hunks, sizes, !!diff?.whole || always));
   // A conflict preview contains the working file with markers, not two snapshots.
   const comparable = $derived(change.area !== 'conflict');
   const sideBySide = $derived(split && comparable);
-  const beforeLabel = $derived(change.area === 'staged' ? 'Last commit' : change.area === 'unstaged' ? 'Index' : 'Before');
-  const afterLabel = $derived(change.area === 'staged' ? 'Staged' : 'Working copy');
+  const beforeLabel = $derived(change.area === 'pull' ? 'Base' : change.area === 'commit' ? 'Parent' : change.area === 'staged' ? 'Last commit' : change.area === 'unstaged' ? 'Index' : 'Before');
+  const afterLabel = $derived(change.area === 'pull' ? 'Head' : change.area === 'commit' ? 'Commit' : change.area === 'staged' ? 'Staged' : 'Working copy');
 </script>
 
 {#snippet side(line: DiffLine | undefined, before: boolean)}
@@ -120,7 +125,7 @@
         {#if change.from}<span class="dir">{change.from} → </span>{/if}<span class="dir">{change.path.slice(0, cut)}</span><strong>{change.path.slice(cut)}</strong>
       </p>
       <p class="meta">
-        <span class="badge {change.area}">{areaLabel[change.area]}</span>
+        <span class="badge {change.area}">{change.area === 'commit' ? 'Commit' : change.area === 'pull' ? 'Pull request' : areaLabel[change.area]}</span>
         {#if change.area !== 'untracked' && change.area !== 'conflict'}<span>{change.status}</span>{/if}
         {#if diff && !diff.binary && !diff.tooLarge}
           {#if added}<span class="plus">+{added}</span>{/if}

@@ -2,51 +2,66 @@
   import { holdResizing } from '../lib/resizing';
   import { NEW_CHAT } from '../lib/panes';
   import { app } from '../lib/state.svelte';
+  import Editor from './Editor.svelte';
   import Chat from './Chat.svelte';
   import ChatTabs from './ChatTabs.svelte';
   import NewChat from './NewChat.svelte';
 
-  // A chat's page: the tabs, and one chat, or two side by side with a
-  // divider between them that can be dragged (double-click resets it). The
-  // pane last clicked or typed in is the one in use: clicks in the sidebar,
-  // links and shortcuts go to it, and it is outlined while two are shown.
-  // Where the window is too narrow for two, one is shown and the tabs switch.
+  // The main chat stays mounted as the editor opens on its left or another
+  // chat opens on its right. Narrow windows show just the active pane.
 
   let { onmenu }: { onmenu: () => void } = $props();
 
-  /** Narrower than this, a chat is cramped: two need twice that, and the divider. */
-  const MIN_PANE = 380;
+  const MIN_CHAT = 380;
+  const MIN_EDITOR = 420;
   const RATIO_KEY = 'clack.splitRatio';
+  const EDITOR_RATIO_KEY = 'clack.editorRatio';
+  const DEFAULT_CHAT_SHARE = 0.45;
 
   let root = $state<HTMLElement>();
   let panesBox = $state<HTMLElement>();
   let width = $state(0);
-  let ratio = $state(savedRatio());
+  let chatRatio = $state(savedRatio(RATIO_KEY, 0.5));
+  // Keep the existing preference as the chat's share, even though it now sits on the right.
+  let chatShare = $state(savedRatio(EDITOR_RATIO_KEY, DEFAULT_CHAT_SHARE));
+  const editing = $derived(app.editorBeside);
+  const ratio = $derived(editing ? 1 - chatShare : chatRatio);
   let dragging = $state(false);
 
-  const split = $derived(!!app.panes.right);
-  const fits = $derived(width === 0 || width >= MIN_PANE * 2 + 8);
-  const sideBySide = $derived(split && fits);
-  const tabs = $derived(app.panes.ids.length >= 2 || split);
-  const inUse = $derived(app.paneInUse);
-  const showLeft = $derived(!split || sideBySide || inUse === 'left');
-  const showRight = $derived(split && (sideBySide || inUse === 'right'));
-  /** Each pane keeps at least MIN_PANE: the divider stops there. */
-  const shownRatio = $derived(width ? Math.min(1 - MIN_PANE / width, Math.max(MIN_PANE / width, ratio)) : ratio);
+  const split = $derived(editing || !!app.panes.right);
+  const minLeft = $derived(editing ? MIN_EDITOR : MIN_CHAT);
+  const fits = $derived(width === 0 || width >= minLeft + MIN_CHAT + 8);
+  const sideBySide = $derived(split && fits && !app.editorExpanded);
+  const tabPlacement = $derived.by(() => {
+    if (app.editorExpanded || (app.panes.ids.length < 2 && !app.panes.right)) return null;
+    return editing && sideBySide ? 'chat' : 'shared';
+  });
+  const inUse = $derived(editing
+    ? (app.editorExpanded || app.editorActive ? 'editor' : 'chat')
+    : (app.paneInUse === 'right' ? 'second' : 'chat'));
+  const showChat = $derived(!split || sideBySide || inUse === 'chat');
+  const showEditor = $derived(sideBySide || inUse === 'editor');
+  const showSecond = $derived(sideBySide || inUse === 'second');
+  // The divider position is always measured from the left edge.
+  const minRatio = $derived(width ? Math.max(0.1, minLeft / width) : 0.1);
+  // The divider's hit area overlaps the panes, leaving a one-pixel rule between them.
+  const maxRatio = $derived(width ? Math.min(0.9, 1 - (MIN_CHAT + 1) / width) : 0.9);
+  const shownRatio = $derived(Math.min(maxRatio, Math.max(minRatio, ratio)));
   /** A pane this narrow shows its header's chips without their words, leaving the title room. */
   const COMPACT = 880;
-  const leftCompact = $derived(sideBySide && width * shownRatio < COMPACT);
-  const rightCompact = $derived(sideBySide && width * (1 - shownRatio) < COMPACT);
+  const chatCompact = $derived(sideBySide && width * (editing ? 1 - shownRatio : shownRatio) < COMPACT);
 
-  function savedRatio(): number {
-    const saved = Number(localStorage.getItem(RATIO_KEY));
-    return saved > 0.1 && saved < 0.9 ? saved : 0.5;
+  function savedRatio(key: string, fallback: number): number {
+    const saved = Number(localStorage.getItem(key));
+    return saved >= 0.1 && saved <= 0.9 ? saved : fallback;
   }
 
   function saveRatio(next: number) {
-    ratio = Math.min(0.9, Math.max(0.1, next));
+    const value = Math.min(maxRatio, Math.max(minRatio, next));
+    if (editing) chatShare = 1 - value;
+    else chatRatio = value;
     try {
-      localStorage.setItem(RATIO_KEY, String(ratio));
+      localStorage.setItem(editing ? EDITOR_RATIO_KEY : RATIO_KEY, String(editing ? chatShare : chatRatio));
     } catch {
       // Not remembered this time; the divider still moves.
     }
@@ -74,75 +89,107 @@
     saveRatio((event.clientX - dragBox.left) / dragBox.width);
   }
 
+  function activate(pane: 'chat' | 'second' | 'editor') {
+    if (editing) app.editorActive = pane === 'editor';
+    else app.usePane(pane === 'second' ? 'right' : 'left');
+  }
+
+  function resetRatio() {
+    saveRatio(editing ? 1 - DEFAULT_CHAT_SHARE : 0.5);
+  }
+
   function dividerKey(event: KeyboardEvent) {
     const step = event.shiftKey ? 0.1 : 0.03;
     if (event.key === 'ArrowLeft') saveRatio(shownRatio - step);
     else if (event.key === 'ArrowRight') saveRatio(shownRatio + step);
-    else if (event.key === 'Home' || event.key === 'Enter') saveRatio(0.5);
+    else if (event.key === 'Home' || event.key === 'Enter') resetRatio();
     else return;
     event.preventDefault();
   }
 </script>
 
-<div class="chat-panes" class:tabbed={tabs} bind:this={root}>
-  {#if tabs}<ChatTabs />{/if}
+{#snippet divider()}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <div
+    class="divider"
+    role="separator"
+    aria-orientation="vertical"
+    aria-label={editing ? 'Resize chat and editor' : 'Resize the two chats'}
+    aria-valuemin={Math.round(minRatio * 100)}
+    aria-valuemax={Math.round(maxRatio * 100)}
+    aria-valuenow={Math.round(shownRatio * 100)}
+    title="Drag to resize. Double-click to reset."
+    tabindex="0"
+    onpointerdown={(event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+      dragBox = panesBox?.getBoundingClientRect();
+      dragging = true;
+    }}
+    onpointermove={drag}
+    onpointerup={() => (dragging = false)}
+    onpointercancel={() => (dragging = false)}
+    ondblclick={resetRatio}
+    onkeydown={dividerKey}
+  ></div>
+{/snippet}
+
+<div class="chat-panes" class:tabbed={tabPlacement === 'shared'} bind:this={root}>
+  {#if tabPlacement === 'shared'}<ChatTabs />{/if}
+  {#if editing && !fits && !app.editorExpanded}
+    <div class="switch" role="group" aria-label="Visible pane">
+      <button aria-pressed={showEditor} onclick={() => activate('editor')}>Editor</button>
+      <button aria-pressed={showChat} onclick={() => activate('chat')}>Chat</button>
+    </div>
+  {/if}
   <div class="panes" class:split={sideBySide} class:dragging bind:this={panesBox}>
+    {#if editing}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <section
+        class="pane editor"
+        style:flex-basis={sideBySide ? `${shownRatio * 100}%` : null}
+        class:inuse={sideBySide && inUse === 'editor'}
+        hidden={!showEditor}
+        aria-label={sideBySide ? 'Editor on the left' : 'Editor'}
+        onpointerdowncapture={() => activate('editor')}
+        onfocusin={() => activate('editor')}
+      >
+        <Editor {onmenu} />
+      </section>
+      {#if sideBySide}{@render divider()}{/if}
+    {/if}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <!-- Its width is set on the pane itself: a CSS variable on the panes would be inherited by every
-         element of both chats, which would all be styled again at each step of a drag. -->
     <section
       class="pane"
-      style:flex-basis={sideBySide ? `${shownRatio * 100}%` : null}
-      class:compact={leftCompact}
-      class:inuse={sideBySide && inUse === 'left'}
-      hidden={!showLeft}
-      aria-label={sideBySide ? 'Chat on the left' : undefined}
-      onpointerdowncapture={() => app.usePane('left')}
-      onfocusin={() => app.usePane('left')}
+      class:tabbed={tabPlacement === 'chat'}
+      style:flex-basis={sideBySide && !editing ? `${shownRatio * 100}%` : null}
+      class:compact={chatCompact}
+      class:inuse={sideBySide && inUse === 'chat'}
+      hidden={!showChat}
+      aria-label={sideBySide ? (editing ? 'Chat on the right' : 'Chat on the left') : undefined}
+      onpointerdowncapture={() => activate('chat')}
+      onfocusin={() => activate('chat')}
     >
-      <Chat session={app.left} {onmenu} />
+      {#if tabPlacement === 'chat'}<ChatTabs />{/if}
+      <Chat paneVisible={showChat} session={app.left} onmenu={editing && sideBySide ? undefined : onmenu} />
     </section>
-    {#if split}
-      {#if sideBySide}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-        <div
-          class="divider"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize the two chats"
-          aria-valuemin={10}
-          aria-valuemax={90}
-          aria-valuenow={Math.round(shownRatio * 100)}
-          title="Drag to resize. Double-click to make them even."
-          tabindex="0"
-          onpointerdown={(event) => {
-            if (event.button !== 0) return;
-            event.preventDefault();
-            (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-            dragBox = panesBox?.getBoundingClientRect();
-            dragging = true;
-          }}
-          onpointermove={drag}
-          onpointerup={() => (dragging = false)}
-          onpointercancel={() => (dragging = false)}
-          ondblclick={() => saveRatio(0.5)}
-          onkeydown={dividerKey}
-        ></div>
-      {/if}
+    {#if !editing && app.panes.right}
+      {#if sideBySide}{@render divider()}{/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <section
         class="pane"
-        class:compact={rightCompact}
-        class:inuse={sideBySide && inUse === 'right'}
-        hidden={!showRight}
+        class:compact={sideBySide && width * (1 - shownRatio) < COMPACT}
+        class:inuse={sideBySide && inUse === 'second'}
+        hidden={!showSecond}
         aria-label="Chat on the right"
-        onpointerdowncapture={() => app.usePane('right')}
-        onfocusin={() => app.usePane('right')}
+        onpointerdowncapture={() => activate('second')}
+        onfocusin={() => activate('second')}
       >
         {#if app.panes.right === NEW_CHAT}
           <NewChat into="beside" onclose={() => app.closeSplit()} />
         {:else}
-          <Chat session={app.right} {onmenu} />
+          <Chat paneVisible={showSecond} session={app.right} {onmenu} />
         {/if}
       </section>
     {/if}
@@ -150,6 +197,26 @@
 </div>
 
 <style>
+  .editor { container-type: inline-size; }
+  .switch {
+    display: flex;
+    gap: 3px;
+    margin: 5px 10px;
+    padding: 3px;
+    background: var(--hover);
+    border-radius: 8px;
+  }
+  .switch button {
+    flex: 1;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--muted);
+    padding: 5px;
+    font-weight: 600;
+  }
+  .switch button[aria-pressed='true'] { background: var(--bg); color: var(--text); }
+
   .chat-panes {
     display: flex;
     flex-direction: column;
@@ -158,8 +225,8 @@
     min-width: 0;
   }
 
-  /* The tabs are the top row now: they keep clear of a phone's notch, and the chat's header need not. */
-  .tabbed .pane :global(.pane-bar) {
+  /* Only headers below the tabs can leave the safe-area inset to the tab strip. */
+  .tabbed :global(.pane-bar) {
     padding-top: 6px;
   }
 
@@ -187,15 +254,9 @@
     flex-shrink: 0;
   }
 
-  /* The chat clicks and shortcuts go to, while two are shown. */
-  .pane.inuse::after {
-    content: '';
-    position: absolute;
-    inset: 0 0 auto;
-    height: 2px;
-    background: var(--accent);
-    pointer-events: none;
-    z-index: 5;
+  /* Keep the active pane marker on the header, below any chat tabs. */
+  .pane.inuse > :global(.pane-bar) {
+    box-shadow: inset 0 2px var(--accent);
   }
 
   .divider {

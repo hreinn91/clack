@@ -57,7 +57,7 @@
     { keys: ['←', '→'], what: 'On the chat tabs: move along them; Enter shows one, Delete closes it' },
     { keys: mac ? ['⌃', 'W'] : ['Alt', 'W'], what: `Close the chat tab in use (${mac ? '⌘W' : 'Ctrl+W'} stays the browser's, for closing Clack's own tab)` },
     { keys: [mod, 'P'], what: 'Open a file by its name, from any folder (Edit mode)' },
-    { keys: [mod, mac ? '⌥' : 'Alt', 'Enter'], what: 'Open or hide chat beneath the current file or diff in Edit mode' },
+    { keys: [mod, mac ? '⌥' : 'Alt', 'Enter'], what: 'Toggle the editor beside a chat, or chat below a file in standalone Edit mode' },
     { keys: [mod, shift, 'F'], what: 'Search in files: look for text in every folder (Edit mode)' },
     { keys: [mod, 'S'], what: 'In Edit mode: save now (files also save themselves as you type)' },
     { keys: [mod, shift, 'D'], what: 'Show or hide the sidebar' },
@@ -219,10 +219,9 @@
           The agent gets the file's contents with your message.
         </li>
         <li>
-          <strong>Files.</strong> Click a file mention or choose <strong>Open in Files</strong> on a tool call to read a file
-          alongside its folder tree. Choose <strong>Changes</strong> beside Files and Search to see only changed files and review their diffs. Type in the search field to find a
-          file. Click line numbers to pick lines (shift-click for more), then <strong>Mention</strong> them in your message or
-          copy a <strong>Link</strong> to them.
+          <strong>Files.</strong> Click a file link or choose <strong>Open in Files</strong> on a tool call to open the editor beside this chat.
+          Use <strong>Reference in chat</strong> to add the saved file to your draft.
+          Choose <strong>Preview and share lines</strong> in the file menu to link to specific lines.
         </li>
         <li>
           <strong>Steps or Raw.</strong> The <strong>⋮</strong> after the effort menu shows replies as a checklist of steps, with
@@ -266,7 +265,14 @@
           <strong>Edit mode.</strong> <strong>Edit mode</strong> above the sidebar's tree lists every file in your folders,
           hidden ones too, to open in tabs and edit; changes save themselves, and files an agent changes are read again.
           {mac ? '⌘P' : 'Ctrl+P'} opens a file by its name, {mac ? '⌘⇧F' : 'Ctrl+Shift+F'} looks for text in all of them.
-          <strong>Chat mode</strong> brings the chats back.
+          The split button just to the right of <strong>Edit mode</strong> opens the editor to the left of your chat.
+          In a chat, {mac ? '⌘⌥Enter' : 'Ctrl+Alt+Enter'} toggles this layout.
+          Switch the sidebar between <strong>Chat mode</strong> and <strong>Edit mode</strong> while both panes stay open.
+        </li>
+        <li>
+          <strong>Git.</strong> Use <strong>Changes</strong> to review local edits or <strong>History</strong> to browse commits and their diffs.
+          A file’s menu includes <strong>View file history</strong>. With GitHub CLI signed in on the server,
+          <strong>Pull requests</strong> shows all open PRs for the repository, including drafts, even with a folder in focus.
         </li>
         <li>
           <strong>Tabs, and two chats side by side.</strong> {mac ? '⌘' : 'Ctrl+'}-click a chat in the sidebar (or click it with the

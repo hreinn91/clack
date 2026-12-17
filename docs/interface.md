@@ -42,7 +42,9 @@ The window has these parts:
   Below it, **Chat mode | Edit mode** picks what the tree shows. **Chat mode** shows the
   folders under `data/sessions` as a tree, with each folder's chats listed under it;
   **Edit mode** shows every file in them, to open and edit in the main view (see
-  [Edit mode](editor.md)). The dot before a chat pulses while its agent is
+  [Edit mode](editor.md)). The split button to the right of **Edit mode** opens the
+  [editor to the left of your chat](editor.md#editor-beside-a-chat). While both panes
+  are open, the mode buttons switch just the sidebar. The dot before a chat pulses while its agent is
   working. See [Managing chats](chats.md#managing-chats). To work on one project, a
   folder's target button [focuses](chats.md#focus-on-one-folder) the tree on it. On the Notes page it shows
   your notes and prompt library, and on the Data page the data directory.

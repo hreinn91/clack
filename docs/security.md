@@ -68,6 +68,14 @@ It is a guard, not a sandbox. Shell commands still run as your user account:
 
 If people other than you will use the UI, treat it as giving them a shell on the server.
 
+### GitHub access
+
+The [pull request browser](editor.md#github-pull-requests) uses the GitHub CLI login
+on the Clack server. Anyone signed in to Clack can read PRs visible to that account
+for GitHub.com remotes of repositories in the workspace. Folder focus controls the
+interface and does not limit repository access. Use an account with appropriate
+repository permissions on shared servers.
+
 ### Terminals and files
 
 - A terminal on the data page is a shell running as your user account. It starts in the

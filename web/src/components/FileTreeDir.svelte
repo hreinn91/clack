@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { GitChange, WorkspaceEntry } from '../../../shared/protocol';
   import { copyText } from '../lib/clipboard';
+  import { gitBrowser } from '../lib/gitBrowser.svelte';
   import { app } from '../lib/state.svelte';
   import { workspace } from '../lib/workspace.svelte';
   import ActionMenu from './ActionMenu.svelte';
@@ -59,10 +60,12 @@
         { label: 'New folder…', run: () => { workspace.toggle(at, true); workspace.naming = { kind: 'dir', parent: at }; } },
         { label: 'Start a chat here', run: () => startChat(at) },
         { label: 'Focus on this folder', run: () => app.setFocus(workspace.folderOfPath(at)) },
+        ...(entry.repo ? gitBrowser.actions(at) : []),
         ...common,
       ];
     }
-    return [{ label: 'Keep open in a tab', run: () => workspace.open(at, { pin: true }) }, ...common];
+    const history = workspace.repoOf(at) ? [{ label: 'View file history', run: () => gitBrowser.fileHistory(at) }] : [];
+    return [...history, { label: 'Keep open in a tab', run: () => workspace.open(at, { pin: true }) }, ...common];
   }
 
   /** Right-click opens the row's ⋯ menu. */
@@ -88,7 +91,7 @@
         <FileTreeName kind="rename" parent={path} name={entry.name} folder={entry.kind === 'dir'} indent={indent(depth)} />
       {:else}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="row" class:active={workspace.active === at && app.route.name === 'edit'} class:dim oncontextmenu={menu}>
+        <div class="row" class:active={workspace.active === at && app.editMode} class:dim oncontextmenu={menu}>
           {#if entry.kind === 'dir'}
             {@const open = workspace.unfolded[at] === true}
             <button class="main" style:padding-left={indent(depth)} aria-expanded={open} title={at} onclick={() => workspace.toggle(at)}>

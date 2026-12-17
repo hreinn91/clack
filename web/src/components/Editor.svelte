@@ -2,9 +2,13 @@
   import { onMount, tick, untrack } from 'svelte';
   import { copyText } from '../lib/clipboard';
   import { fileSize } from '../lib/format';
+  import { chatFiles } from '../lib/chatFiles.svelte';
+  import { relativeChatFile } from '../lib/editorChats';
   import { app } from '../lib/state.svelte';
   import { baseName, editHref, isMarkdown, parentOf, workspace, type Tab } from '../lib/workspace.svelte';
   import { editChanges as review } from '../lib/editChanges.svelte';
+  import { gitBrowser as browser } from '../lib/gitBrowser.svelte';
+  import GitReview from './GitReview.svelte';
   import ActionMenu from './ActionMenu.svelte';
   import CodeField, { forget } from './CodeField.svelte';
   import FileDiff from './FileDiff.svelte';
@@ -18,7 +22,10 @@
   let { onmenu }: { onmenu: () => void } = $props();
 
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-  const tab = $derived(workspace.current);
+  const split = $derived(app.editorBeside);
+  const target = $derived(app.editor);
+  const blocked = $derived(target?.path && !workspace.inScope(target.path) ? target.path : null);
+  const tab = $derived(blocked ? null : workspace.current);
   const file = $derived(tab?.file ?? null);
   const markdown = $derived(!!tab && isMarkdown(tab.path));
   const change = $derived(tab ? workspace.changeOf(tab.path) : undefined);
@@ -31,6 +38,10 @@
   let reloaded = $state(false);
 
   const reviewing = $derived(!!review.location);
+  $effect(() => {
+    const key = browser.key;
+    return untrack(() => browser.watch(key));
+  });
   const position = $derived(review.selected ? review.entries.indexOf(review.selected) : -1);
   $effect(() => {
     if (!reviewing) return;
@@ -42,7 +53,7 @@
   let chatOpen = $state(false);
   let chatToggle = $state<HTMLButtonElement>();
   let code = $state<ReturnType<typeof CodeField>>();
-  const chatPath = $derived(reviewing
+  const chatPath = $derived(browser.location ? undefined : reviewing
     ? (review.selected && !review.selected.file.path.endsWith('/') ? review.selected.repo + '/' + review.selected.file.path : undefined)
     : tab?.path);
 
@@ -75,12 +86,13 @@
     if (entry) review.pick(entry.repo, entry.file);
   }
 
-  // The address says which file to show.
+  // The same file in another layout or beside a different chat keeps its scroll and selection.
+  const fileTarget = $derived(target && !target.changes && !target.git && !blocked ? target.target : undefined);
   $effect(() => {
-    const route = app.route;
-    if (route.name !== 'edit' || route.changes) return;
-    const { path, line } = route;
+    if (!fileTarget) return;
+    void workspace.focus;
     untrack(() => {
+      const { path, line } = target!;
       workspace.show(path, line);
       if (path) workspace.reveal(path);
     });
@@ -140,7 +152,7 @@
   /** Two open files with the same name: the folder they are in tells them apart. */
   function twin(other: Tab): string {
     const name = baseName(other.path);
-    return workspace.tabs.some((t) => t !== other && baseName(t.path) === name) ? baseName(parentOf(other.path)) : '';
+    return workspace.visibleTabs.some((t) => t !== other && baseName(t.path) === name) ? baseName(parentOf(other.path)) : '';
   }
 
   function saveState(current: Tab): { text: string; tone: '' | 'busy' | 'warn' | 'bad' } {
@@ -154,13 +166,16 @@
     return { text: 'Saved', tone: '' };
   }
 
+  const previewPath = $derived(split && tab ? relativeChatFile(tab.path, app.left.meta?.cwd) : undefined);
   const actions = $derived(
     tab
       ? [
+          ...(workspace.repoOf(tab.path) ? [{ label: 'View file history', run: () => browser.fileHistory(tab.path) }] : []),
+          ...(previewPath ? [{ label: 'Preview and share lines', run: () => chatFiles.preview(previewPath, undefined, app.left.id!) }] : []),
           { label: 'Copy path', run: () => void copyText(tab.path) },
           { label: 'Copy path from its folder', run: () => void copyText(tab.path.slice((workspace.rootOf(tab.path)?.path.length ?? -1) + 1)) },
           { label: 'Show in the tree', run: () => workspace.reveal(tab.path) },
-          { label: chatOpen ? 'Hide chat' : 'Open chat below file', run: toggleChat },
+          ...(split ? [] : [{ label: chatOpen ? 'Hide chat' : 'Open chat below file', run: toggleChat }]),
           { label: 'Rename…', run: () => { workspace.reveal(tab.path); workspace.naming = { kind: 'rename', path: tab.path }; } },
           { label: 'Delete…', run: () => (workspace.deleting = tab.path), danger: true },
         ]
@@ -177,13 +192,16 @@
     </svg>
   </button>
   <SidebarToggle />
-  {#if reviewing}
+  {#if browser.location}
+    <h1>{browser.history ? 'History' : 'Pull requests'}</h1>
+    {#if browser.repo}<p class="where" title={browser.repo}><bdi>{workspace.shown(browser.repo)}</bdi></p>{/if}
+  {:else if reviewing}
     <h1>Changes</h1>
     {#if review.selected}
       {@const entry = review.selected}
       <p class="where" title={entry.repo}><bdi>{workspace.shown(entry.repo)}</bdi></p>
       {#if entry.file.status !== 'deleted' && !entry.file.path.endsWith('/')}
-        <button class="head-btn" onclick={() => { workspace.view = 'tree'; app.search = ''; workspace.open(entry.repo + '/' + entry.file.path); }}>Open in Files</button>
+        <button class="head-btn" onclick={() => { workspace.view = 'tree'; app.editorSearch = ''; workspace.open(entry.repo + '/' + entry.file.path); }}>Open in Files</button>
       {/if}
     {/if}
   {:else if tab}
@@ -211,7 +229,33 @@
   {:else}
     <h1>Edit mode</h1>
   {/if}
-  {#if chatPath || chatOpen}
+  {#if split}
+    <div class="layout-actions">
+      {#if chatPath && relativeChatFile(chatPath, app.left.meta?.cwd)}
+        <button class="icon-btn" title="Reference in chat" aria-label="Reference in chat" onclick={() => {
+          if (app.editorExpanded) app.openEditor(target!.target, 'beside');
+          app.editorActive = false;
+          app.left.referenceFile?.(chatPath!);
+        }}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 3h12v8H7l-4 3v-3H2zM5.5 7h5M8 4.5v5"/>
+          </svg>
+        </button>
+      {/if}
+      {#if app.editorExpanded}
+        <button class="head-btn" onclick={() => app.openEditor(target!.target, 'beside')}>Restore split</button>
+      {:else}
+        <button class="icon-btn" aria-label="Expand editor" title="Expand editor" onclick={() => app.openEditor(target!.target, 'full')}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/>
+          </svg>
+        </button>
+      {/if}
+      <button class="icon-btn" aria-label="Close editor" title="Close editor" onclick={() => app.toggleEditor()}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg>
+      </button>
+    </div>
+  {:else if chatPath || chatOpen}
     <button class="head-btn" bind:this={chatToggle} aria-expanded={chatOpen} aria-controls={chatOpen ? 'editor-chat' : undefined}
       aria-keyshortcuts={mac ? 'Meta+Alt+Enter' : 'Control+Alt+Enter'}
       title={`${chatOpen ? 'Hide chat' : 'Open chat below this file'} (${mac ? '⌘⌥Enter' : 'Ctrl+Alt+Enter'})`} onclick={toggleChat}>
@@ -221,9 +265,9 @@
   {/if}
 </header>
 
-{#if workspace.tabs.length && !reviewing}
+{#if workspace.visibleTabs.length && !reviewing && !browser.location}
   <div class="tabs" role="tablist" aria-label="Open files">
-    {#each workspace.tabs as other (other.id)}
+    {#each workspace.visibleTabs as other (other.id)}
       {@const active = other.id === tab?.id}
       {@const dirty = workspace.dirty(other)}
       <div class="tab" class:active class:preview={other.preview} class:dirty>
@@ -231,7 +275,7 @@
           role="tab"
           aria-selected={active}
           title={`${workspace.shown(other.path)}${other.preview ? '\nPreview: double-click to keep it open' : ''}`}
-          onclick={() => (location.hash = editHref(other.path))}
+          onclick={() => app.openEditor(editHref(other.path))}
           ondblclick={() => workspace.pin(other.path)}
           onauxclick={(event) => {
             if (event.button === 1) close(other);
@@ -250,7 +294,9 @@
 {/if}
 
 <div class="body">
-  {#if reviewing}
+  {#if browser.location}
+    <GitReview />
+  {:else if reviewing}
     {#if review.selected}
       {@const entry = review.selected}
       {#key JSON.stringify([entry.repo, entry.file.path, entry.file.area])}
@@ -262,6 +308,12 @@
     {:else}
       <div class="empty" role="status"><p>{review.message}</p></div>
     {/if}
+  {:else if blocked && workspace.rootsLoaded}
+    <div class="empty">
+      <h2>Outside the focused folder</h2>
+      <p>{workspace.shown(blocked)}</p>
+      <button class="btn" onclick={() => app.setFocus(null)}>Leave focus and open file</button>
+    </div>
   {:else if !tab}
     <div class="empty">
       <svg width="40" height="40" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linejoin="round" aria-hidden="true">
@@ -332,7 +384,7 @@
   {/if}
 </div>
 
-{#if !reviewing && tab && file?.kind === 'text'}
+{#if !reviewing && !browser.location && tab && file?.kind === 'text'}
   <footer class="status">
     <span>Ln {cursor.line}, Col {cursor.column}</span>
     <span>{file.eol === 'crlf' ? 'CRLF' : 'LF'}</span>
@@ -341,9 +393,23 @@
   </footer>
 {/if}
 
-<EditorChat path={chatPath} open={chatOpen} onclose={closeChat} />
+{#if !split}<EditorChat path={chatPath} open={chatOpen} onclose={closeChat} />{/if}
 
 <style>
+  .layout-actions { display: flex; align-items: center; margin-left: auto; flex: none; }
+  @container (max-width: 720px) {
+    .pane-bar { gap: 5px; padding-inline: 8px; }
+    .file-icon, .where, .state:not(.warn, .bad, .busy) { display: none; }
+    .layout-actions .icon-btn { width: 26px; }
+  }
+
+  @container (max-width: 470px) {
+    .pane-bar { flex-wrap: wrap; }
+    .pane-bar h1 { flex: 1 1 80px; }
+    .pane-bar .head-btn { font-size: 11px; }
+    .pane-bar .layout-actions { margin-left: auto; }
+  }
+
   .file-icon {
     flex: none;
     color: var(--muted);

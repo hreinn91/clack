@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { workspace } from '../lib/workspace.svelte';
 
   // Search in files, in the sidebar in Edit mode: text (or a regular
@@ -26,6 +26,12 @@
     clearTimeout(timer);
     timer = setTimeout(() => void workspace.runSearch(), delay);
   }
+
+  $effect(() => {
+    void workspace.focus;
+    untrack(() => { if (search.query.trim()) soon(); });
+    return () => clearTimeout(timer);
+  });
 
   const total = $derived(search.results.reduce((sum, result) => sum + result.matches.length, 0));
 

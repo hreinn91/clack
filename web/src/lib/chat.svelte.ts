@@ -37,7 +37,9 @@ export interface ChatHost {
   readonly usages: Partial<Record<Provider, PlanUsage>>;
   readonly focus: string | null;
   readonly sidebarHidden: boolean;
-  search: string;
+  readonly editorChatId: string | null;
+  editorSearch: string;
+  openEditor(target: string, mode: 'current' | 'beside', chat?: string): void;
   toggleSidebar(hidden?: boolean): void;
   uploadDataPath(path: string): string | undefined;
   /** A request came back 401: the page shows the sign-in form again. */
@@ -56,6 +58,7 @@ export class ChatSession {
   /** The chat this pane shows; null for none. */
   id = $state<string | null>(null);
   /** Mounted composer for this pane. A side panel must target its own chat. */
+  referenceFile?: (path: string) => void;
   insertPlan?: (chatId: string, text: string) => string | undefined;
   meta = $state<SessionMeta | null>(null);
   items = $state<Item[]>([]);
@@ -308,9 +311,12 @@ export class ChatSession {
 
   openChanges(file?: GitChange): void {
     if (!this.meta) return;
-    this.#host.search = '';
+    this.closeChanges();
+    this.#host.editorSearch = '';
     if (this.#host.sidebarHidden) this.#host.toggleSidebar(false);
-    location.hash = changesHref({ folder: this.meta.cwd, file: file?.path, area: file?.area });
+    const target = changesHref({ folder: this.meta.cwd, file: file?.path, area: file?.area });
+    if (this.#host.editorChatId) this.#host.openEditor(target, 'current');
+    else this.#host.openEditor(target, 'beside', this.id ?? undefined);
   }
 
   closeChanges(): void {

@@ -16,14 +16,16 @@
     if (!workspace.quickOpen) return;
     query = '';
     files = null;
-    void workspace.allFiles().then((all) => (files = all));
+    let current = true;
+    void workspace.allFiles().then((all) => { if (current) files = all; });
+    return () => { current = false; };
   });
 
   /** The best matches; with nothing typed, the files open in tabs. */
   const entries = $derived.by(() => {
     if (!files) return [];
     const typed = query.trim();
-    if (!typed) return workspace.tabs.map((tab) => ({ path: tab.path, shown: workspace.shown(tab.path), positions: [] as number[] }));
+    if (!typed) return workspace.visibleTabs.map((tab) => ({ path: tab.path, shown: workspace.shown(tab.path), positions: [] as number[] }));
     const found: { path: string; shown: string; positions: number[]; score: number }[] = [];
     for (const path of files) {
       const shown = workspace.shown(path);
@@ -49,6 +51,7 @@
   function choose(path: string | undefined, pin = true) {
     if (!path) return;
     workspace.quickOpen = false;
+    workspace.view = 'tree';
     workspace.open(path, { pin });
   }
 

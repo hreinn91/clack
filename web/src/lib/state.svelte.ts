@@ -32,7 +32,7 @@ import type {
   TerminalInfo,
   Upload,
 } from '../../../shared/protocol';
-import type { ChangesLocation } from './gitChanges';
+import { editorAddress, parseEditorAddress, type EditorLocation } from './editorRoute';
 import { api, ApiError } from './api';
 import { isOutside, within } from './format';
 import { drafts } from './drafts.svelte';
@@ -53,7 +53,7 @@ function readChatVisits(): string[] {
 export type Route =
   | { name: 'new'; folder?: string; elsewhere?: boolean }
   /** A chat, and the one beside it when two are shown (a chat id, or 'new' for the folder chooser). */
-  | { name: 'session'; id: string; beside?: string }
+  | { name: 'session'; id: string; beside?: string; editor?: EditorLocation }
   /** The chat window with no chat in it, once the last one is closed; until another is picked. */
   | { name: 'empty' }
   | { name: 'debug'; tab: 'log' }
@@ -69,7 +69,7 @@ export type Route =
   /** A note, by its path; '' for the notes overview. */
   | { name: 'notes'; collection: NoteCollection; path: string }
   /** Edit mode: a file in a folder Clack manages, by its absolute path, with a line to show. */
-  | { name: 'edit'; path?: string; line?: number; changes?: ChangesLocation };
+  | ({ name: 'edit' } & EditorLocation);
 
 /** A link to a file in a chat's folder (see chatFiles.link), waiting for the chat to open. */
 export type FileLink = { chat: string; path: string; lines?: { from: number; to: number } };
@@ -97,20 +97,9 @@ function parseRoute(): Route {
     history.replaceState(null, '', `${location.pathname}${location.search}#/s/${file[1]}`);
     return { name: 'session', id: file[1]! };
   }
-  const edit = location.hash.match(/^#\/edit(?:\?(.*))?$/);
-  if (edit) {
-    const query = new URLSearchParams(edit[1] ?? '');
-    if (query.get('view') === 'changes') {
-      return { name: 'edit', changes: {
-        folder: query.get('folder') || undefined, file: query.get('file') || undefined, area: query.get('area') || undefined,
-      } };
-    }
-    const path = query.get('path') ?? '';
-    const line = Number(query.get('line'));
-    // An absolute path that does not step up; the server checks it is in a folder Clack manages.
-    const plain = path.startsWith('/') && !path.split('/').some((part) => part === '..' || part === '.');
-    return plain ? { name: 'edit', path, ...(line > 0 ? { line } : {}) } : { name: 'edit' };
-  }
+  const editor = parseEditorAddress(location.hash);
+  if (editor) return editor.restore
+    ? { name: 'session', id: editor.restore, editor } : { name: 'edit', ...editor };
   // Only one debug view so far, so #/debug lands on it too.
   if (/^#\/debug(\/log)?$/.test(location.hash)) return { name: 'debug', tab: 'log' };
   if (location.hash === '#/data') return { name: 'data' };
@@ -238,7 +227,39 @@ class AppState {
   /** When the person's own picture was saved, to ask for the new one after a change; undefined with no picture. */
   avatar = $state<number | undefined>();
   /** Typed into the search field: narrows the chats and folders in the sidebar. */
-  search = $state('');
+  #search = $state('');
+  editorSearch = $state('');
+  get search() { return this.editMode ? this.editorSearch : this.#search; }
+  set search(value: string) {
+    if (this.editMode) this.editorSearch = value;
+    else this.#search = value;
+  }
+  editorSidebar = $state(true);
+  editorActive = $state(true);
+  get editor() {
+    return this.route.name === 'edit' ? this.route : this.route.name === 'session' ? this.route.editor : undefined;
+  }
+  get editorBeside() { return this.route.name === 'session' && !!this.route.editor; }
+  get editorExpanded() { return !!this.editor?.expanded; }
+  get editMode() { return this.route.name === 'edit' || (this.editorBeside && this.editorSidebar); }
+
+  // The split editor never occupies a chat tab or subscribes to a second chat.
+  openEditor(target = '#/edit', mode: 'current' | 'beside' | 'full' = 'current', chat?: string): void {
+    const beside = mode === 'beside' || (mode === 'current' && this.editorBeside && !this.editorExpanded);
+    const id = chat ?? this.editor?.restore ?? (beside ? this.chatInUse.id : undefined);
+    this.editorSidebar = this.editorActive = true;
+    if (mode === 'beside' && !this.editorExpanded) {
+      if (artifacts.panelOpen) artifacts.closePanel();
+      if (this.route.name !== 'edit') this.editorSearch = '';
+      if (this.sidebarHidden) this.toggleSidebar(false);
+    }
+    location.hash = editorAddress(target, id ?? undefined, !beside);
+  }
+
+  toggleEditor(): void {
+    if (this.editorBeside) this.#setPanes(this.panes, 'push', false);
+    else if (this.route.name === 'session') this.openEditor('#/edit', 'beside', this.chatInUse.id ?? this.route.id);
+  }
   /** Whether the page is on screen (not a hidden tab or a locked phone): a reply only counts as read then. */
   visible = $state(document.visibilityState === 'visible');
   /** How much of each provider's plan limits is used, by provider. Empty until the first answer. */
@@ -1103,6 +1124,7 @@ class AppState {
 
   /** Shows a chat in the pane in use: what a click on it, or a link to it, does. */
   showChat(id: string): void {
+    this.editorActive = false;
     this.#setPanes(panes.show(this.panes, id), 'push');
   }
 
@@ -1156,7 +1178,7 @@ class AppState {
    * New tabs, and what is on screen. `push` and `replace` write the address
    * (marked as the tabs' own, see #onRouteChange); `none` leaves it.
    */
-  #setPanes(next: Panes, write: 'push' | 'replace' | 'none'): void {
+  #setPanes(next: Panes, write: 'push' | 'replace' | 'none', retainEditor = true): void {
     this.panes = next;
     try {
       localStorage.setItem(TABS_KEY, JSON.stringify(next));
@@ -1164,7 +1186,8 @@ class AppState {
       // Not remembered this time; the tabs still change.
     }
     if (write !== 'none') {
-      const hash = panes.address(next);
+      const hash = retainEditor && this.editorBeside && next.left && !next.right
+        ? editorAddress(this.editor!.target, next.left, this.editorExpanded && this.editorActive) : panes.address(next);
       if (hash !== location.hash || history.state?.clack !== TABS_STATE.clack) {
         history[write === 'push' && hash !== location.hash ? 'pushState' : 'replaceState'](TABS_STATE, '', `${location.pathname}${location.search}${hash}`);
       }
@@ -1176,6 +1199,8 @@ class AppState {
   /** The chats on screen follow the page: the tabs' left and right on a chat's page, the Edit-mode chat in Edit mode. */
   #syncPanes(): void {
     if (this.route.name === 'session') {
+      // Close the right subscription before opening that chat on the left.
+      if (this.right.id && this.right.id === this.panes.left && !this.panes.right) this.right.show(null);
       this.left.show(this.panes.left);
       this.right.show(this.panes.right && this.panes.right !== panes.NEW_CHAT ? this.panes.right : null);
     } else {
@@ -1288,6 +1313,7 @@ class AppState {
    * would, and the address is put right.
    */
   #onRouteChange(): void {
+    const previous = this.route;
     this.route = parseRoute();
     if (this.route.name !== 'edit') this.editorChatId = null;
     if (this.route.name !== 'new') this.newChatInto = null;
@@ -1295,7 +1321,11 @@ class AppState {
     const route = this.route;
     if (route.name === 'session') {
       const theirs = history.state?.clack === TABS_STATE.clack;
-      if (!theirs && !route.beside) return this.#setPanes(panes.show(this.panes, route.id), 'replace');
+      if (!theirs && !route.beside && !route.editor) {
+        if (previous.name === 'session' && previous.editor) route.editor = previous.editor;
+        this.editorActive = false;
+        return this.#setPanes(panes.show(this.panes, route.id), 'replace');
+      }
       this.#setPanes(panes.fromAddress(this.panes, route.id, route.beside ?? null), theirs ? 'none' : 'replace');
       return;
     }

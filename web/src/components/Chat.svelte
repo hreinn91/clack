@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { chatFileLink } from '../lib/editorChats';
+  import { chatFiles } from '../lib/chatFiles.svelte';
   import SidebarToggle from './SidebarToggle.svelte';
   import { flushSync, tick, untrack } from 'svelte';
   import ChatPlan from './ChatPlan.svelte';
@@ -29,7 +31,8 @@
   import { getChat, setChat } from '../lib/chatContext';
   import type { ChatSession } from '../lib/chat.svelte';
 
-  let { onmenu, embedded = false, editorFile, session }: {
+  let { onmenu, embedded = false, editorFile, session, paneVisible = true }: {
+    paneVisible?: boolean;
     onmenu?: () => void;
     embedded?: boolean;
     editorFile?: string;
@@ -311,8 +314,18 @@
     return parts.join('\n\n');
   }
 
+  function openLocalLink(event: MouseEvent) {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || !chat.meta || !chat.id) return;
+    const link = event.target instanceof Element && event.target.closest('.md a[href]');
+    if (!link) return;
+    const target = chatFileLink(link.getAttribute('href') ?? '', chat.meta.cwd);
+    if (!target) return;
+    event.preventDefault();
+    chatFiles.show(target.path, { lines: target.lines }, chat.id);
+  }
+
   function onscroll() {
-    if (!scroller) return;
+    if (!scroller?.clientHeight) return;
     fromEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
     // Back at the end, new output is followed again. Away from it, only when the person went there: the browser
     // moves the view by itself as a chat opens or renders, and that does not mean they left the end.
@@ -370,6 +383,7 @@
     if (!view || !content) return;
     let height = view.clientHeight;
     const observer = new ResizeObserver(() => {
+      if (!view.clientHeight) return;
       if (follow) view.scrollTop = view.scrollHeight;
       else if (view.clientHeight !== height) view.scrollTop = view.scrollHeight - view.clientHeight - fromEnd;
       height = view.clientHeight;
@@ -383,7 +397,7 @@
   // A finished reply counts as read once its chat is open and on screen: it then leaves the Active list.
   $effect(() => {
     const id = chat.id;
-    if (!id || !app.visible || chat.meta?.sessionId !== id) return;
+    if (!paneVisible || !id || !app.visible || chat.meta?.sessionId !== id) return;
     if (app.sessions.find((chat) => chat.sessionId === id)?.activity === 'done') chat.seen(id);
   });
 
@@ -403,6 +417,7 @@
 
 <svelte:window
   onkeydown={(event) => {
+    if (!paneVisible) return;
     // Scrolling with the keys, outside a field being typed in.
     const target = event.target as HTMLElement | null;
     if (SCROLL_KEYS.has(event.key) && !target?.closest?.('input, textarea, select, [contenteditable]')) {
@@ -414,12 +429,14 @@
 
 {#if !embedded}
 <header class="pane-bar">
-  <button class="icon-btn menu" aria-label="Open menu" onclick={onmenu}>
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-      <path d="M3 5.5h14M3 10h14M3 14.5h14" />
-    </svg>
-  </button>
-  <SidebarToggle />
+  {#if onmenu}
+    <button class="icon-btn menu" aria-label="Open menu" onclick={onmenu}>
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M3 5.5h14M3 10h14M3 14.5h14" />
+      </svg>
+    </button>
+    <SidebarToggle />
+  {/if}
   {#if folder}<Avatar kind="folder" label={folderName} size={24} />{/if}
   {#if renaming}
     <input
@@ -513,8 +530,16 @@
         <path d="M4 4l8 8M12 4l-8 8" />
       </svg>
     </button>
-  {:else if app.route.name === 'session' && !app.panes.right}
-    <button class="icon-btn pane-btn" aria-label="Open a chat beside this one" title="Open a chat beside this one (or ⌥-click a chat in the sidebar)" onclick={() => (app.paletteOpen = 'beside')}>
+  {:else if app.panes.right}
+    <button class="icon-btn pane-btn" title="Open editor on left" aria-label="Open editor on left" onclick={() => app.openEditor('#/edit', 'beside', chat.id ?? undefined)}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10.5 2.5l3 3-7.5 7.5H3v-3z" /><path d="M9 4l3 3" />
+      </svg>
+    </button>
+  {:else if app.route.name === 'session'}
+    <button class="icon-btn pane-btn" aria-label="Open beside this chat"
+      title={app.editorBeside ? 'Close the editor or open another chat' : 'Open the editor on the left or another chat on the right'}
+      onclick={() => (app.paletteOpen = 'beside')}>
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
         <rect x="1.75" y="2.5" width="12.5" height="11" rx="2" />
         <path d="M8 2.5v11" />
@@ -561,10 +586,11 @@
 <div class="workspace">
 <div class="conversation" class:covered={planOpen && latest} inert={planOpen && !!latest}>
 <ChatFind bind:this={finder} {scroller} {thread} paused={planOpen && !!latest} />
-<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 <div
   class="scroll"
   data-conversation={chat.id}
+  onclick={openLocalLink}
   bind:this={scroller}
   {onscroll}
   onwheel={(event) => {
@@ -941,6 +967,18 @@
     border-radius: 6px;
     background: var(--danger-soft);
     color: var(--danger);
+  }
+
+  :global(.pane.compact) .pane-bar {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding-inline: 10px;
+  }
+  :global(.pane.compact) .where {
+    order: 1;
+    flex: 1 0 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
 
   /* Give the title and its controls one row, and the chat metadata a second. */

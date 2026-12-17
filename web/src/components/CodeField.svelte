@@ -127,11 +127,22 @@
 
   // A line to show (from a search result, or a link).
   $effect(() => {
-    const line = tab.line;
+    let line = tab.line;
     const live = view;
-    if (!lib || !live || !line || shown?.id !== tab.id) return;
-    lib.goToLine(live, line);
-    tab.line = undefined;
+    if (!lib || !live || shown?.id !== tab.id) return;
+    let end = tab.end;
+    if (tab.find && !line) {
+      const find = tab.find.replace(/\r\n/g, '\n').trimEnd();
+      const offset = find ? tab.text.indexOf(find) : -1;
+      if (offset >= 0) {
+        line = tab.text.slice(0, offset).split('\n').length;
+        end = line + find.split('\n').length - 1;
+      }
+    }
+    tab.find = undefined;
+    if (!line) return;
+    lib.goToLine(live, line, end);
+    tab.line = tab.end = undefined;
     live.focus();
   });
 

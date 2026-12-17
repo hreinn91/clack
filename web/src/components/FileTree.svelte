@@ -3,6 +3,8 @@
   import { copyText } from '../lib/clipboard';
   import { folderPlace } from '../lib/format';
   import { app } from '../lib/state.svelte';
+  import GitList from './GitList.svelte';
+  import { gitBrowser as browser } from '../lib/gitBrowser.svelte';
   import ChangeTree from './ChangeTree.svelte';
   import { changesHref } from '../lib/gitChanges';
   import { editChanges as review } from '../lib/editChanges.svelte';
@@ -26,6 +28,7 @@
   let refreshing = $state(false);
 
   async function refresh() {
+    if (browser.location) { browser.refresh(); return; }
     refreshing = true;
     if (review.location) {
       await app.loadFolders();
@@ -36,27 +39,26 @@
 
   function switchView(view: 'tree' | 'search') {
     workspace.view = view;
-    if (review.location) {
+    if (review.location || browser.location) {
       app.search = '';
-      location.hash = workspace.active ? editHref(workspace.active) : '#/edit';
+      app.openEditor(workspace.current ? editHref(workspace.current.path) : '#/edit');
     }
   }
 
+  const view = $derived(browser.location?.view ?? (review.location ? 'changes' : workspace.view));
   // ---- focus mode: only the focused folder (app.focus) and what is inside it ----
-  const focusPath = $derived(app.focus === null ? null : workspace.pathOfFolder(app.focus));
+  const focusPath = $derived(workspace.focus);
   /** The root the focused folder is in; without one (an old focus, or the folders not read yet) every root shows. */
   const focusRoot = $derived(focusPath ? workspace.rootOf(focusPath) : undefined);
   const focused = $derived(focusPath && focusRoot ? focusPath : null);
-  $effect(() => {
-    workspace.focus = focused;
-  });
+
   $effect(() => {
     if (focused && !workspace.listings[focused] && !workspace.listingErrors[focused]) void workspace.list(focused);
   });
 
   // ---- finding a file by name (the sidebar's search field) ----
   const query = $derived(app.search.trim());
-  const searching = $derived(!!query && !review.location);
+  const searching = $derived(!!query && !review.location && !browser.location);
   let files = $state.raw<string[]>([]);
   let loadingFiles = $state(false);
   $effect(() => {
@@ -102,6 +104,7 @@
       { label: 'New folder…', run: () => { workspace.toggle(path, true); workspace.naming = { kind: 'dir', parent: path }; } },
       ...(sessions ? [] : [{ label: 'Start a chat here', run: () => void app.newSession(path) }]),
       { label: 'Focus on this folder', run: () => app.setFocus(workspace.folderOfPath(path)) },
+      ...browser.actions(path),
       { label: 'Copy path', run: () => void copyText(path) },
     ];
   }
@@ -145,29 +148,41 @@
 {/snippet}
 
 <div class="views" role="tablist" aria-label="Edit mode">
-  <button role="tab" aria-selected={!review.location && workspace.view === 'tree'} onclick={() => switchView('tree')}>
+  <button role="tab" aria-label="Files" title="Files" aria-selected={view === 'tree'} onclick={() => switchView('tree')}>
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
       <path d="M3.5 1.75h5.5l3.5 3.5v9h-9z" /><path d="M9 1.75v3.5h3.5" />
     </svg>
-    Files
+    <span>Files</span>
   </button>
-  <button role="tab" aria-selected={!review.location && workspace.view === 'search'} title="Look for text in the files (⌘⇧F)" onclick={() => switchView('search')}>
+  <button role="tab" aria-label="Search" aria-selected={view === 'search'} title="Look for text in the files (⌘⇧F)" onclick={() => switchView('search')}>
     <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
       <circle cx="9" cy="9" r="5.5" /><path d="M13.2 13.2 17 17" />
     </svg>
-    Search
+    <span>Search</span>
   </button>
-  <button role="tab" aria-selected={!!review.location} title="Review uncommitted changes" onclick={() => {
-    if (!review.location) { app.search = ''; location.hash = changesHref(); }
+  <button role="tab" aria-label="Changes" aria-selected={!!review.location} title="Review uncommitted changes" onclick={() => {
+    if (!review.location) { app.search = ''; app.openEditor(changesHref()); }
   }}>
     <!-- Git's own picture of changes: a branch off the line of commits. -->
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
       <circle cx="4.5" cy="3.5" r="1.6" /><circle cx="4.5" cy="12.5" r="1.6" /><circle cx="11.5" cy="5" r="1.6" />
       <path d="M4.5 5.1v5.8M11.5 6.6c0 2.7-2.4 3.7-5.6 4.6" />
     </svg>
-    Changes
+    <span>Changes</span>
   </button>
-  <button class="refresh" aria-label="Look again for changes on disk" title="Look again for changes on disk" disabled={refreshing || (!!review.location && review.loading)} onclick={() => void refresh()}>
+  {#if browser.repositories.length || browser.location}
+    <button role="tab" aria-label="History" title="Git history" aria-selected={view === 'history'} onclick={() => browser.open('history')}>
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M2 7a6 6 0 1 1 1 4M2 3.5V7h3.5M8 5v3l2 1.5"/>
+      </svg><span>History</span>
+    </button>
+    <button role="tab" aria-label="Pull requests" title="GitHub pull requests" aria-selected={view === 'pulls'} onclick={() => browser.open('pulls')}>
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="4" cy="3" r="2"/><circle cx="4" cy="13" r="2"/><circle cx="12" cy="13" r="2"/><path d="M4 5v6M12 11V5Q12 3 10 3H8M10 1 8 3l2 2"/>
+      </svg><span class="long">Pull requests</span><span class="short">PRs</span>
+    </button>
+  {/if}
+  <button class="refresh" aria-label="Refresh" title="Refresh" disabled={refreshing || (!!browser.location && browser.loading) || (!!review.location && review.loading)} onclick={() => void refresh()}>
     <svg class:spin={refreshing} width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" />
     </svg>
@@ -181,7 +196,10 @@
   </p>
 {/if}
 
-{#if review.location}
+{#if browser.location}
+  {#if focused && focusRoot}{@render focusedRow(focused, focusRoot.sessions && focused === focusRoot.path, false)}{/if}
+  <GitList />
+{:else if review.location}
   {#if focused && focusRoot}{@render focusedRow(focused, focusRoot.sessions && focused === focusRoot.path, false)}{/if}
   <ChangeTree />
 {:else if query}
@@ -304,8 +322,20 @@
     color: var(--chrome-strong);
   }
 
-  @container (max-width: 250px) {
-    .views button[role='tab'] svg { display: none; }
+  .views span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .views button[role='tab'] svg { flex: none; }
+  .views span.short { display: none; }
+  @container (min-width: 221px) and (max-width: 279px) {
+    .views button[aria-selected='true'] span.long { display: none; }
+    .views button[aria-selected='true'] span.short { display: inline; }
+  }
+  @container (max-width: 415px) {
+    .views button[aria-selected='false'] span { display: none; }
+    .views button[role='tab'] { padding-inline: 5px; justify-content: center; flex: 1 0 auto; }
+    .views button[aria-selected='true'] { flex-shrink: 1; min-width: 25px; }
+  }
+  @container (max-width: 220px) {
+    .views button[role='tab'] span { display: none; }
   }
 
   .views {
@@ -320,8 +350,8 @@
   .views button[role='tab'] {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    height: 26px;
+    gap: 4px;
+    height: 30px;
     padding: 0 5px;
     border: 0;
     border-radius: 0;

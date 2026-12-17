@@ -107,7 +107,13 @@
     const box = field;
     if (!id || !box) return;
     chatFiles.composers.set(id, box);
+    chat.referenceFile = (path) => {
+      if (chat.id !== id || !relativeChatFile(path, chat.meta?.cwd)) return;
+      pinnedFile = path;
+      void tick().then(() => box.focus());
+    };
     return () => {
+      chat.referenceFile = undefined;
       if (chatFiles.composers.get(id) === box) chatFiles.composers.delete(id);
     };
   });

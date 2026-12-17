@@ -6,14 +6,14 @@ import { app } from './state.svelte';
 import { baseName, workspace } from './workspace.svelte';
 
 class EditChanges {
-  location = $derived(app.route.name === 'edit' ? app.route.changes : undefined);
+  location = $derived(app.editor?.changes);
   focus = $derived(app.focus === null ? null : workspace.pathOfFolder(app.focus));
   statuses = $state.raw<WorkspaceGit[]>([]);
   errors = $state.raw<string[]>([]);
   loading = $state(false);
   refresh?: () => void;
   // Keep the open editor available for Undo after reverting its last change.
-  #selectionKey = $derived(JSON.stringify([this.location, app.focus, app.search.trim()]));
+  #selectionKey = $derived(JSON.stringify([this.location, app.focus, app.editorSearch.trim()]));
   #held = $state.raw<{ key: string; repo: string; file: GitChange } | null>(null);
   keep(repo: string, file: GitChange) {
     this.#held = { key: this.#selectionKey, repo, file };
@@ -36,7 +36,7 @@ class EditChanges {
   sourcesKey = $derived(JSON.stringify(this.sources));
 
   groups = $derived.by(() => {
-    const query = app.search.trim().toLowerCase();
+    const query = app.editorSearch.trim().toLowerCase();
     const focus = this.focus;
     if (app.focus !== null && !focus) return [];
     return this.statuses.map(status => {
@@ -60,7 +60,7 @@ class EditChanges {
   message = $derived.by(() => {
     if (this.loading) return 'Reading changes…';
     if (this.errors.length) return this.errors.join('\n');
-    if (app.search.trim()) return 'No changed files match your filter.';
+    if (app.editorSearch.trim()) return 'No changed files match your filter.';
     if (this.statuses.some(status => status.truncated)) return 'No matching files in the reported changes.';
     if (app.focus !== null) return 'No changes in the focused folder.';
     return this.statuses.length ? 'Working tree is clean.' : 'No Git repositories in this view.';
@@ -69,7 +69,7 @@ class EditChanges {
   pick(repo: string, file: GitChange) {
     const folder = this.location?.folder;
     app.drawerOpen = false;
-    location.hash = changesHref({ folder, file: folder ? file.path : `${repo}/${file.path}`, area: file.area });
+    app.openEditor(changesHref({ folder, file: folder ? file.path : `${repo}/${file.path}`, area: file.area }));
   }
 
   /** Refresh while visible. Ignore late replies when the scope or page changes. */

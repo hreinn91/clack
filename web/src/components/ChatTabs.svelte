@@ -14,6 +14,7 @@
   // on the right, and Delete closes it.
 
   let strip = $state<HTMLElement>();
+  let rowWidth = $state(0);
   /** Closes the tab in use: not ⌘W, which is the browser's own. */
   const closeKeys = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌃W' : 'Alt+W';
 
@@ -72,11 +73,17 @@
 
   /** The tab Tab lands on: the chat in use, or the left one while the right side is the folder chooser. */
   const focusable = $derived(inUse === 'right' && right && app.panes.ids.includes(right) ? right : left);
+
+  // Opening or resizing the editor can push the active tab beyond the visible row.
+  $effect(() => {
+    if (!rowWidth || !focusable) return;
+    strip?.querySelector('.tab.inuse')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div class="chat-tabs" role="toolbar" tabindex="-1" aria-label="Chat tabs" aria-orientation="horizontal" bind:this={strip} {onkeydown}>
-  <div class="row">
+  <div class="row" bind:clientWidth={rowWidth}>
     {#each app.panes.ids as id (id)}
       {@const chat = summary(id)}
       {@const avatar = app.chatFor(id)?.persona ?? chat?.persona}
@@ -131,27 +138,30 @@
         </button>
       </div>
     {/each}
-    <button class="add" tabindex={focusable ? -1 : 0} aria-label="Open a chat in a new tab" title="Open a chat in a new tab" onclick={() => (app.paletteOpen = 'tab')}>
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-        <path d="M8 3v10M3 8h10" />
-      </svg>
-    </button>
   </div>
+  <button class="add" tabindex={focusable ? -1 : 0} aria-label="Open a chat in a new tab" title="Open a chat in a new tab" onclick={() => (app.paletteOpen = 'tab')}>
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+      <path d="M8 3v10M3 8h10" />
+    </svg>
+  </button>
 </div>
 
 <style>
   .chat-tabs {
+    display: flex;
     flex: none;
+    padding: calc(4px + env(safe-area-inset-top)) 8px 0 0;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
   }
 
   .row {
     display: flex;
-    align-items: stretch;
+    min-width: 0;
     gap: 2px;
-    padding: calc(4px + env(safe-area-inset-top)) 8px 0;
+    padding: 0 2px 0 8px;
     overflow-x: auto;
+    scroll-padding-inline: 8px 2px;
     scrollbar-width: none;
   }
 
@@ -163,12 +173,17 @@
     position: relative;
     display: flex;
     align-items: center;
-    flex: 0 1 220px;
+    width: 220px;
     min-width: 90px;
     border: 1px solid transparent;
     border-bottom: none;
     border-radius: 8px 8px 0 0;
     color: var(--muted);
+  }
+
+  /* In the split editor, keep space for a readable title beside the avatar. */
+  :global(.pane) .tab {
+    min-width: 128px;
   }
 
   .tab:hover {

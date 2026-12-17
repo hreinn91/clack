@@ -325,6 +325,8 @@
   }
   .review-link:hover { background: var(--hover); }
 
+  :global(.pane.compact) .chip .plus, :global(.pane.compact) .chip .minus { display: none; }
+
   @media (max-width: 600px) {
     .chip .plus, .chip .minus { display: none; }
   }

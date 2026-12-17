@@ -28,7 +28,7 @@ function gitBytes(root: string, args: string[]): Promise<Buffer> {
   });
 }
 
-async function git(root: string, args: string[]): Promise<string> {
+export async function git(root: string, args: string[]): Promise<string> {
   return (await gitBytes(root, args)).toString('utf8');
 }
 
@@ -80,13 +80,14 @@ const STATUS: Record<string, GitChange['status']> = {
 };
 
 /** Lines added and removed per path, from `git diff --numstat -z`. */
-function numstat(out: string): Map<string, { added?: number; deleted?: number; binary?: boolean }> {
+export function numstat(out: string): Map<string, { added?: number; deleted?: number; binary?: boolean }> {
   const counts = new Map<string, { added?: number; deleted?: number; binary?: boolean }>();
   const parts = out.split('\0');
   for (let i = 0; i < parts.length; i++) {
     const entry = parts[i]!;
     if (!entry) continue;
-    const [added, deleted, path] = entry.split('\t');
+    const [added, deleted, ...name] = entry.split('\t');
+    const path = name.join('\t');
     // A rename leaves the path empty and gives the old and new paths as the next two entries.
     const target = path ? path : parts[(i += 2)];
     if (!target) continue;
@@ -199,12 +200,12 @@ export async function gitStatus(cwd: string, focus?: string): Promise<GitStatus 
 }
 
 /** More than this and a diff is cut short. */
-const MAX_DIFF_CHARS = 1_000_000;
+export const MAX_DIFF_CHARS = 1_000_000;
 /** A new or conflicted file bigger than this is not shown in full. */
 const MAX_FILE_BYTES = 1024 * 1024;
 
 /** The part of a diff from its first hunk on: the file headers are said elsewhere. */
-function hunks(diff: string): string {
+export function hunks(diff: string): string {
   const at = diff.indexOf('\n@@');
   return at === -1 ? (diff.startsWith('@@') ? diff : '') : diff.slice(at + 1);
 }

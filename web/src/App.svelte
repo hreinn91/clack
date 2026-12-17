@@ -65,7 +65,7 @@
     const link = app.fileLink;
     if (!link || app.chatFor(link.chat)?.meta?.sessionId !== link.chat) return;
     app.fileLink = null;
-    chatFiles.show(link.path, link.lines ? { lines: link.lines } : undefined);
+    untrack(() => chatFiles.show(link.path, link.lines ? { lines: link.lines } : undefined, link.chat));
   });
 
   // The Files view belongs to one chat: that chat leaving the screen, or going to a page, closes it.
@@ -187,37 +187,54 @@
       // Look for text in every file: Edit mode's search, in the sidebar.
       event.preventDefault();
       workspace.view = 'search';
-      app.search = '';
-      if (app.route.name !== 'edit' || app.route.changes) location.hash = workspace.active ? editHref(workspace.active) : '#/edit';
+      app.editorSearch = '';
+      app.openEditor(workspace.current ? editHref(workspace.current.path) : '#/edit', app.route.name === 'session' ? 'beside' : 'current');
       if (app.sidebarHidden) app.toggleSidebar(false);
     } else if (event.code === 'Space' && event.shiftKey && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
       // Voice input: a tap starts recording and another stops it; held, it records until let go.
       // The chat in use: the one last clicked or typed in, when two are side by side.
       const id = app.chatInUse.id;
       if (!app.voiceEnabled || !id) return;
+      if (app.editorBeside && app.editorActive) return;
       if (app.route.name === 'edit' && !(event.target instanceof Element && event.target.closest('#editor-chat'))) return;
       event.preventDefault();
       if (!event.repeat) voice.press(id);
     } else if (key === 'w' && !event.shiftKey && (mac ? event.ctrlKey && !event.metaKey && !event.altKey : event.altKey && !event.ctrlKey && !event.metaKey)) {
       // Closes the chat tab in use. ⌘W (Ctrl+W) closes the browser's own tab, and a page cannot have it: so ⌃W, or Alt+W away from a Mac.
-      if (app.route.name !== 'session') return;
+      if (app.route.name !== 'session' || (app.editorBeside && app.editorActive)) return;
       event.preventDefault();
       if (!event.repeat) app.closeTabInUse();
-    } else if (key === 's' && !event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey) && app.route.name === 'edit') {
+    } else if (key === 's' && !event.shiftKey && !event.altKey && (event.metaKey || event.ctrlKey) && app.editor) {
       // Saving happens by itself; this saves now, wherever the keyboard is in Edit mode.
       event.preventDefault();
-      if (workspace.active) void workspace.saveNow(workspace.active);
+      if (workspace.current) void workspace.saveNow(workspace.current.path);
     }
   }
 
-  onMount(() => void app.init());
+  function editorShortcut(event: KeyboardEvent) {
+    if (app.route.name !== 'session' || !app.authed || chatFiles.open || event.key !== 'Enter' || !event.altKey ||
+      event.shiftKey || event.isComposing || event.defaultPrevented || !(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) return;
+    if (document.querySelector('[aria-modal="true"]') || (event.target instanceof Element && event.target.closest('.xterm, [role="menu"], [role="dialog"]'))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) app.toggleEditor();
+  }
 
-  // Picking a chat or a file on a phone should reveal it, not leave the drawer covering it.
+  onMount(() => void app.init());
   $effect(() => {
-    const route = app.route;
+    void workspace.focus;
+    untrack(() => workspace.resetSearch());
+  });
+
+  // Show the tree on entering a review on a phone, never when resizing or restoring a split.
+  let previousReview: string | undefined;
+  $effect(() => {
+    void app.route;
     app.fileLoading;
     app.terminalId;
-    app.drawerOpen = phone && route.name === 'edit' && !!route.changes && !route.changes.file;
+    const review = app.editor?.git || (app.editor?.changes && !app.editor.changes.file) ? app.editor.target : undefined;
+    app.drawerOpen = !!review && review !== previousReview && untrack(() => phone);
+    previousReview = review;
   });
 </script>
 
@@ -232,6 +249,7 @@
 {/snippet}
 
 <svelte:window
+  onkeydowncapture={editorShortcut}
   onkeydown={shortcut}
   onkeyup={(event) => {
     // Letting go of the voice shortcut. On a Mac, Space's own release may not come while ⌘ is still down, so any of its keys counts.

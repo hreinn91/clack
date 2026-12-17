@@ -323,10 +323,11 @@ export function replaceText(view: EditorView, text: string): void {
   view.scrollDOM.scrollTop = scroll;
 }
 
-/** Puts the cursor at the start of a line and brings it into the middle of the view. */
-export function goToLine(view: EditorView, line: number): void {
+/** Jump to a line or select an explicit range from a chat link. */
+export function goToLine(view: EditorView, line: number, end?: number): void {
   const at = view.state.doc.line(Math.min(Math.max(1, line), view.state.doc.lines));
-  view.dispatch({ selection: { anchor: at.from }, effects: EditorView.scrollIntoView(at.from, { y: 'center' }) });
+  const head = end && end >= line ? view.state.doc.line(Math.min(end, view.state.doc.lines)).to : at.from;
+  view.dispatch({ selection: { anchor: at.from, head }, effects: EditorView.scrollIntoView(at.from, { y: 'center' }) });
 }
 
 export { EditorView };

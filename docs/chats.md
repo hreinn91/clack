@@ -503,7 +503,7 @@ all its lines as added. Binary files show **binary**. With more than eight files
 at the top filters them, fuzzy like the sidebar's search. Select a file to open its diff,
 or choose **Review all changes**.
 
-Both actions open **Edit mode → Changes** for the chat’s repository. Folder focus limits both the dropdown and the review to files inside the focused folder.
+Both actions open [**Edit mode → Changes** beside the chat](editor.md#editor-beside-a-chat) for the chat’s repository. Folder focus limits both the dropdown and the review to files inside the focused folder.
 The sidebar groups changed files by folder in a collapsible tree. If a file
 has both staged and unstaged edits, select **Staged** or **Not staged** to see the
 corresponding diff. Filter by path (including a renamed file’s old path) or use the
@@ -523,12 +523,18 @@ The snapshot shows removed and added lines with their old and new line numbers a
 theme’s code colours. The review opens on the changed lines. Choose **Side by side** to align the two versions.
 Expand context above or below a change, or choose **Whole file**. New files show every line as added. For files
 in conflict, the diff highlights Git’s conflict markers. Binary files and files over
-1 MB show a notice. **Chat mode** in the sidebar returns to the conversation.
+1 MB show a notice. **Chat mode** brings back the chat tree. **×** closes the split editor.
 
 ## Files
 
-Click a file mention in a chat or choose **Open in Files** on a tool call to read
-the file. The Files view shows the folder tree on the left and the selected file on the right.
+Click a file mention, a local Markdown link or **Open in Files** on a tool call to open
+the [editor beside the chat](editor.md#editor-beside-a-chat). Links with line numbers,
+such as `web/src/App.svelte#L10-L14`, take you to those lines. **Reference in chat**
+adds a removable file reference to your draft.
+
+For the read-only Files view, open the editor's **⋯** menu and choose **Preview and
+share lines**. This view shows the chat's folder tree on the left and the selected
+file on the right.
 
 ![The Files view: the folder's tree on the left with a changed file marked M, and the file on the right with two lines picked, beside Mention and Link](images/screenshot-files.png)
 
@@ -555,7 +561,7 @@ the file. The Files view shows the folder tree on the left and the selected file
   any device signed in to this Clack) opens the chat, then the file, with the lines
   picked and in view.
 - **From the chat.** A tool call that read or changed a file (Read, Edit, Write, or a
-  Codex patch) has **Open in Files**, which opens that file here: at the line a Read
+  Codex patch) has **Open in Files**, which opens that file in the editor at the line a Read
   started at, or with the lines an edit wrote picked.
 - **What is listed.** In a Git repository, the files Git lists: those it ignores (such
   as `node_modules` or `.env`, if `.gitignore` says so) are left out. Tick **Show files
@@ -589,7 +595,7 @@ in quotes, `@"docs/my notes.md"`. The list follows `.gitignore` like the
 When the message is sent, **Claude** reads each mentioned file and gets its contents
 with your message, as in Claude Code's own terminal; a mentioned folder is listed. A
 very long file is cut short. **Codex and Antigravity** get the paths and read the files as needed. In the conversation, the mentions in your messages are links: a file opens in
-the Files view, a folder shows its files there. An `@name` that is not a path (no `/`
+the editor. A folder opens its file list. An `@name` that is not a path (no `/`
 or `.` in it) is left as it is, and so is an email address.
 
 ## Pasting long text

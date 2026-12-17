@@ -348,12 +348,17 @@ export async function workspaceGit(path: unknown, focus?: unknown): Promise<Work
   return { repo: repo.root, branch: gitBranch(repo.root), changes: status.changes, truncated: status.truncated, ahead: status.ahead, behind: status.behind };
 }
 
-/** One file's changes in its repository, for the diff view. */
-export async function workspaceDiff(repo: unknown, change: { path: unknown; from?: unknown; area: unknown; context?: unknown }, whole: boolean): Promise<GitDiff> {
+/** Only repositories inside the same workspace boundary as the file tree. */
+export async function workspaceRepo(repo: unknown): Promise<string> {
   const { target } = await existing(repo);
   const found = gitRepo(target);
   if (!found || found.root !== target) throw new FileError(400, 'That is not the top of a git repository.');
-  return gitFileDiff(target, change, whole);
+  return target;
+}
+
+/** One file's changes in its repository, for the diff view. */
+export async function workspaceDiff(repo: unknown, change: { path: unknown; from?: unknown; area: unknown; context?: unknown }, whole: boolean): Promise<GitDiff> {
+  return gitFileDiff(await workspaceRepo(repo), change, whole);
 }
 
 

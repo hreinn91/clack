@@ -17,7 +17,7 @@
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   const mode: Into = app.paletteOpen === 'tab' || app.paletteOpen === 'beside' ? app.paletteOpen : 'go';
   const forChats = mode !== 'go';
-  const title = mode === 'beside' ? 'Open a chat beside this one' : mode === 'tab' ? 'Open a chat in a new tab' : 'Go to a chat';
+  const title = mode === 'beside' ? 'Open beside this chat' : mode === 'tab' ? 'Open a chat in a new tab' : 'Go to a chat';
 
   function openChat(id: string, into: Into) {
     if (into === 'beside') app.openBeside(id);
@@ -60,6 +60,11 @@
     const matches = (text: string) => words.every((word) => text.toLowerCase().includes(word));
     const out: Entry[] = [];
 
+    const editorLabel = app.editorBeside ? 'Close editor' : 'Open editor on left';
+    if (mode === 'beside' && matches(editorLabel + ' files edit mode')) {
+      out.push({ id: 'editor', kind: 'page', label: editorLabel,
+        hint: mac ? '⌘⌥Enter' : 'Ctrl+Alt+Enter', run: () => app.toggleEditor() });
+    }
     if (!words.length) {
       out.push({
         id: 'new',

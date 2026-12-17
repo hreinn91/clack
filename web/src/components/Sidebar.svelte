@@ -15,11 +15,12 @@
   const onNotes = $derived(app.route.name === 'notes');
   const onArtifacts = $derived(app.route.name === 'artifacts');
   const query = $derived(app.search.trim().toLowerCase());
-  const reviewing = $derived(app.route.name === 'edit' && !!app.route.changes);
-  const hint = $derived(onData ? 'Filter files' : onNotes ? 'Filter notes and prompts' : onArtifacts ? 'Filter artifacts' : reviewing ? 'Filter changed files' : app.route.name === 'edit' ? 'Find a file by its name' : 'Filter chats and folders');
+  const reviewing = $derived(app.editMode && !!app.editor?.changes);
+  const git = $derived(app.editMode && app.editor?.git?.view);
+  const hint = $derived(git === 'history' ? 'Search commits' : git === 'pulls' ? 'Filter pull requests' : onData ? 'Filter files' : onNotes ? 'Filter notes and prompts' : onArtifacts ? 'Filter artifacts' : reviewing ? 'Filter changed files' : app.editMode ? 'Find a file by its name' : 'Filter chats and folders');
   const named = (node: NoteNode): boolean => node.title.toLowerCase().includes(query) || node.children.some(named);
   const search = new SidebarSearch();
-  const finder = $derived(app.route.name === 'edit' && !reviewing);
+  const finder = $derived(app.editMode && !reviewing && !git);
   let fuzzy = $state(false);
   let filterInput: HTMLInputElement;
   // Both libraries start unfolded, the prompts as well as the notes; folding one keeps it folded while Clack is open.
@@ -103,7 +104,7 @@
         }
       }}
     />
-    {#if !finder && !reviewing && !onData && !onNotes && !onArtifacts}
+    {#if !finder && !git && !reviewing && !onData && !onNotes && !onArtifacts}
       <button type="button" class="fuzzy" aria-label="Fuzzy matching (fzf)" aria-pressed={fuzzy}
         title={fuzzy ? 'Switch to exact text matching' : 'Enable fuzzy matching (fzf)'}
         onclick={() => { fuzzy = !fuzzy; filterInput.focus(); }}>fzf</button>

@@ -36,6 +36,8 @@ import { config, tokenFile } from './config.ts';
 import { listPlans, removePlan, savedPlan } from './planLibrary.ts';
 import { deviceById, devicesBus, flushDevices, listDevices, removeDevice, renameDevice } from './devices.ts';
 import type { Device } from './devices.ts';
+import { commitDetail, commitDiff, historyPage } from './gitReview.ts';
+import { listPulls, pullDetail, pullFiles } from './pulls.ts';
 import { FileError, listChatFiles, listDir, openChatImage, openImage, previewChatFile, previewFile } from './files.ts';
 import {
   SaveConflict,
@@ -661,6 +663,12 @@ app.get('/api/workspace/search', async (req) => {
   return searchFiles(query.path, query.q, { caseSensitive: query.case === '1', regex: query.regex === '1' });
 });
 app.get('/api/workspace/git', async (req) => workspaceGit(workspaceQuery(req).path, workspaceQuery(req).focus));
+app.get('/api/workspace/git/history', async req => historyPage(workspaceQuery(req)));
+app.get('/api/workspace/git/commit', async req => commitDetail(workspaceQuery(req)));
+app.get('/api/workspace/git/commit/diff', async req => commitDiff(workspaceQuery(req)));
+app.get('/api/workspace/git/pulls', async req => listPulls(workspaceQuery(req)));
+app.get('/api/workspace/git/pull', async req => pullDetail(workspaceQuery(req)));
+app.get('/api/workspace/git/pull/files', async req => pullFiles(workspaceQuery(req)));
 app.get('/api/workspace/git/base', async (req) => {
   const { repo, path, area, from } = workspaceQuery(req);
   return workspaceReviewBase(repo, path, area, from);

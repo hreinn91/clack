@@ -295,6 +295,23 @@ export type GitDiff = {
   whole: boolean;
 };
 
+/** Read-only reviews have no index or working-copy actions. */
+export type RevisionFile = Omit<GitChange, 'area'> & { area: 'commit' | 'pull'; patch?: string };
+export type RevisionDiff = Omit<GitDiff, 'area'>;
+export type GitCommit = { sha: string; author: string; at: number; subject: string; path?: string };
+export type GitHistory = { commits: GitCommit[]; next?: number };
+export type CommitDetail = { message: string; files: RevisionFile[]; parent?: string };
+export type PullRequest = {
+  number: number; title: string; author: string; draft: boolean; at: number;
+  head: string; base: string; url: string;
+};
+export type PullPage = { remote: string; pulls: PullRequest[]; next?: number };
+export type PullDetail = {
+  body: string; changedFiles: number;
+  checks?: { name: string; status: string }[];
+};
+export type PullFiles = { files: RevisionFile[]; next?: number };
+
 /** The full picture behind GitSummary, for the list under the chat's title. */
 export type GitStatus = GitSummary & {
   /** The repository's top folder, from data/sessions. */

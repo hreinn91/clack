@@ -20,3 +20,17 @@ export function chatsForFile(path: string, root: string, sessions: SessionSummar
     (ranks.get(a.chat.sessionId) ?? ranks.size) - (ranks.get(b.chat.sessionId) ?? ranks.size) ||
     b.chat.lastModified - a.chat.lastModified).map(entry => entry.chat);
 }
+
+/** Markdown file links in a reply. Only intercept paths inside this chat's folder. */
+export function chatFileLink(href: string, cwd: string) {
+  if (!href || href.startsWith('#') || href.startsWith('//') || href.includes('?')) return;
+  let path: string;
+  try { path = decodeURIComponent(href); } catch { return; }
+  const lines = /(?:#L|:)([1-9]\d*)(?:-L?([1-9]\d*)|:\d+)?$/i.exec(path);
+  if (lines) path = path.slice(0, lines.index);
+  if (path.includes('#') || /[\0\\]/.test(path) || /^[a-z][a-z\d+.-]*:/i.test(path)) return;
+  if (!path.startsWith('/')) path = cwd + '/' + path.replace(/^\.\//, '');
+  const file = relativeChatFile(path, cwd);
+  if (!file) return;
+  return { path: file, lines: lines ? { from: Number(lines[1]), to: Number(lines[2] ?? lines[1]) } : undefined };
+}

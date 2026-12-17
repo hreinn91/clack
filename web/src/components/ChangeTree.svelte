@@ -49,7 +49,9 @@
 
 <nav class="changes" aria-label="Changed file tree" bind:this={tree}>
   {#if review.location?.folder}
-    <a class="scope" href={changesHref()}>Show workspace changes</a>
+    <a class="scope" href={changesHref()} onclick={event => {
+      if (!event.metaKey && !event.ctrlKey) { event.preventDefault(); app.openEditor(changesHref()); }
+    }}>Show workspace changes</a>
   {/if}
   {#each review.groups as group (group.repo)}
     {#if !group.focusedRoot}

@@ -1,4 +1,6 @@
 import type { GitChange, GitDiff, WorkspaceFile, WorkspaceGit, WorkspaceListing, WorkspaceRoot, WorkspaceSearch } from '../../../shared/protocol';
+import { app } from './state.svelte';
+import { within } from './format';
 import { api, ApiError } from './api';
 
 // Edit mode: the files in data/sessions and in the folders added from this
@@ -31,6 +33,8 @@ export type Tab = {
   version: number;
   /** A line to show, once. */
   line?: number;
+  find?: string;
+  end?: number;
   /** For Markdown: the plain source instead of the formatted text. */
   source?: boolean;
   /** The file changed on disk and was read again just now, for the header to say so. */
@@ -94,7 +98,12 @@ class Workspace {
   error = $state('');
   quickOpen = $state(false);
   /** The folder the sidebar is focused on (app.focus), by its whole path; null for every folder. Search in files looks only in it. */
-  focus = $state<string | null>(null);
+  get focus() { return app.focus === null ? null : this.pathOfFolder(app.focus); }
+  inScope(path: string) {
+    return app.focus === null || (!!this.focus && within(path, this.focus));
+  }
+  get visibleTabs() { return this.tabs.filter(tab => this.inScope(tab.path)); }
+  #searchId = 0;
   search = $state({
     query: '',
     caseSensitive: false,
@@ -130,7 +139,7 @@ class Workspace {
   }
 
   get current(): Tab | null {
-    return this.tabs.find((tab) => tab.path === this.active) ?? null;
+    return this.visibleTabs.find((tab) => tab.path === this.active) ?? null;
   }
 
   tab(path: string): Tab | undefined {
@@ -289,28 +298,37 @@ class Workspace {
    * the preview tab, which the next such click replaces; a double click, or
    * editing it, keeps the tab.
    */
-  open(path: string, options: { pin?: boolean; line?: number } = {}): void {
+  open(path: string, options: { pin?: boolean; line?: number; end?: number; find?: string; beside?: string } = {}): void {
+    const target = editHref(path, options.line);
+    if (!this.inScope(path)) {
+      app.openEditor(target, options.beside ? 'beside' : 'current', options.beside);
+      return;
+    }
     const tab = this.tab(path);
     if (!tab) {
       const blank = this.#blank(path, !options.pin);
-      const preview = this.tabs.findIndex((other) => other.preview && !this.dirty(other));
+      const preview = this.tabs.findIndex((other) => other.preview && this.inScope(other.path) && !this.dirty(other));
       const at = this.tabs.findIndex((other) => other.path === this.active);
       if (!options.pin && preview >= 0) this.tabs[preview] = blank;
       else this.tabs.splice(at >= 0 ? at + 1 : this.tabs.length, 0, blank);
     } else if (options.pin) {
       tab.preview = false;
     }
-    location.hash = editHref(path, options.line);
+    const opened = this.tab(path)!;
+    opened.find = options.find;
+    opened.end = options.end;
+    if (path === this.current?.path && options.line) opened.line = options.line;
+    app.openEditor(target, options.beside ? 'beside' : 'current', options.beside);
   }
 
   /** The address says which file: it gets a tab (if it has none) and is shown. */
   show(path: string | undefined, line?: number): void {
     if (!path) {
-      if (!this.active && this.tabs.length) this.active = this.tabs[0]!.path;
+      if (!this.current && this.visibleTabs.length) this.active = this.visibleTabs[0]!.path;
     } else {
       if (!this.tab(path)) {
         const blank = this.#blank(path, true);
-        const preview = this.tabs.findIndex((other) => other.preview && !this.dirty(other));
+        const preview = this.tabs.findIndex((other) => other.preview && this.inScope(other.path) && !this.dirty(other));
         if (preview >= 0) this.tabs[preview] = blank;
         else this.tabs.push(blank);
       }
@@ -346,12 +364,14 @@ class Workspace {
     const tab = this.tab(path);
     if (!tab) return;
     await this.saveNow(path);
+    if (this.dirty(tab) && !tab.gone) return;
+    const visibleAt = this.visibleTabs.indexOf(tab);
     const at = this.tabs.indexOf(tab);
     this.tabs.splice(at, 1);
     if (this.active === path) {
-      const next = this.tabs[at] ?? this.tabs[at - 1] ?? null;
+      const next = this.visibleTabs[visibleAt] ?? this.visibleTabs[visibleAt - 1] ?? null;
       this.active = next?.path ?? null;
-      location.hash = next ? editHref(next.path) : '#/edit';
+      app.openEditor(next ? editHref(next.path) : '#/edit');
     }
     this.#remember();
   }
@@ -563,7 +583,7 @@ class Workspace {
     store(OPEN_KEY, this.unfolded);
     this.#remember();
     await this.list(parentOf(path));
-    if (this.active) location.hash = editHref(this.active);
+    if (this.current) app.openEditor(editHref(this.current.path));
     return true;
   }
 
@@ -580,8 +600,8 @@ class Workspace {
     for (const tab of this.tabs.filter((tab) => gone(tab.path))) clearTimeout(this.#saveTimers.get(tab.path));
     this.tabs = this.tabs.filter((tab) => !gone(tab.path));
     if (this.active && gone(this.active)) {
-      this.active = this.tabs[0]?.path ?? null;
-      location.hash = this.active ? editHref(this.active) : '#/edit';
+      this.active = this.visibleTabs[0]?.path ?? null;
+      app.openEditor(this.active ? editHref(this.active) : '#/edit');
     }
     this.#remember();
     await this.list(parentOf(path));
@@ -592,32 +612,39 @@ class Workspace {
 
   // ---- quick open and search ------------------------------------------------------------
 
-  /** Every file of every root, as absolute paths, for quick open. */
+  /** Index only the focused folder when there is one, including for Quick Open. */
   async allFiles(): Promise<string[]> {
     if (!this.rootsLoaded) await this.loadRoots();
+    const scope = this.focus;
+    const paths = scope ? [scope] : this.roots.filter(root => !root.missing).map(root => root.path);
     const lists = await Promise.all(
-      this.roots
-        .filter((root) => !root.missing)
-        .map(async (root) => {
-          const cached = this.#index.get(root.path);
-          if (cached && Date.now() - cached.at < INDEX_FRESH_MS) return cached.files;
-          try {
-            const { files } = await api<{ files: string[] }>(`/api/workspace/files?path=${encodeURIComponent(root.path)}`);
-            const absolute = files.map((file) => `${root.path}/${file}`);
-            this.#index.set(root.path, { files: absolute, at: Date.now() });
-            return absolute;
-          } catch {
-            return [];
-          }
-        }),
+      paths.map(async (path) => {
+        const cached = this.#index.get(path);
+        if (cached && Date.now() - cached.at < INDEX_FRESH_MS) return cached.files;
+        try {
+          const { files } = await api<{ files: string[] }>(`/api/workspace/files?path=${encodeURIComponent(path)}`);
+          const absolute = files.map((file) => `${path}/${file}`);
+          this.#index.set(path, { files: absolute, at: Date.now() });
+          return absolute;
+        } catch {
+          return [];
+        }
+      }),
     );
-    return lists.flat();
+    return lists.flat().filter(path => this.inScope(path));
+  }
+
+  resetSearch(): void {
+    this.#searchId++;
+    Object.assign(this.search, { done: '', results: [], loading: false, error: '', scope: '' });
   }
 
   async runSearch(): Promise<void> {
+    const request = ++this.#searchId;
     const search = this.search;
     const query = search.query;
-    if (!query.trim()) {
+    if (!query.trim() || (app.focus !== null && !this.focus)) {
+      search.loading = false;
       search.results = [];
       search.done = '';
       return;
@@ -636,14 +663,15 @@ class Workspace {
         truncated ||= found.truncated;
       }
       // A newer search may have started meanwhile; only the latest shows.
-      if (search.query !== query) return;
+      if (request !== this.#searchId || search.query !== query) return;
       search.results = results;
       search.truncated = truncated;
       search.done = query;
     } catch (err) {
+      if (request !== this.#searchId) return;
       search.error = err instanceof Error ? err.message : 'The search did not work.';
     } finally {
-      search.loading = false;
+      if (request === this.#searchId) search.loading = false;
     }
   }
 }
