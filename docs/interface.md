@@ -99,6 +99,11 @@ The sidebar can be resized and put away to leave the conversation more room:
 
 The width and whether the sidebar is hidden are remembered per browser.
 
+Where scrollbars always show (Windows, Linux, or a Mac set to show them or with a mouse
+plugged in), the sidebar's scrollbars stay out of sight until the pointer is over the
+sidebar or the keyboard is used in it. Their room is kept, so nothing moves when they
+appear. Where scrollbars only show while scrolling, as on most Macs, nothing changes.
+
 On a phone the rail and sidebar slide in from the left with the menu button at the start
 of the page's header, search field and all.
 

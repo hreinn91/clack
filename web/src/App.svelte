@@ -465,6 +465,40 @@
     background-attachment: var(--photo-attach, scroll);
   }
 
+  /*
+   * Scrollbars that always take room (lib/scrollbars.ts): in the sidebar they keep their room, so
+   * nothing moves, but show only while it is pointed at or used from the keyboard, as a Mac's do
+   * only while scrolling. The colour is inherited by every list inside. WebKit without
+   * scrollbar-color (Linux's webview) draws its own instead.
+   */
+  :global(:root.classic-scrollbars) .panel {
+    scrollbar-color: transparent transparent;
+  }
+
+  :global(:root.classic-scrollbars) .panel:hover,
+  :global(:root.classic-scrollbars) .panel:has(:global(:focus-visible)) {
+    scrollbar-color: color-mix(in srgb, var(--chrome-text) 38%, transparent) transparent;
+  }
+
+  @supports not (scrollbar-color: auto) {
+    :global(:root.classic-scrollbars) .panel :global(::-webkit-scrollbar) {
+      width: 12px;
+      height: 12px;
+      background: transparent;
+    }
+
+    :global(:root.classic-scrollbars) .panel :global(::-webkit-scrollbar-thumb) {
+      border: 3px solid transparent;
+      border-radius: 6px;
+      background: transparent padding-box;
+    }
+
+    :global(:root.classic-scrollbars) .panel:hover :global(::-webkit-scrollbar-thumb),
+    :global(:root.classic-scrollbars) .panel:has(:global(:focus-visible)) :global(::-webkit-scrollbar-thumb) {
+      background-color: color-mix(in srgb, var(--chrome-text) 38%, transparent);
+    }
+  }
+
   /* Sliding shut clips the sidebar rather than squeezing its text. */
   .panel > :global(.side) {
     min-width: 180px;

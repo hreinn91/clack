@@ -11,6 +11,7 @@ import './lib/theme.svelte';
 import { installCodeCopy } from './lib/codeCopy';
 import { installLinkTitles } from './lib/linkTitles';
 import { installWindowResizing } from './lib/resizing';
+import { installScrollbarKind } from './lib/scrollbars';
 import App from './App.svelte';
 
 // Code blocks in replies, notes and artifacts get a copy button.
@@ -23,4 +24,6 @@ installLinkTitles();
 if (/\bChrome\/\d/.test(navigator.userAgent)) document.documentElement.classList.add('skip-offscreen');
 // Every browser skips them while the window is being resized (see lib/resizing.ts).
 installWindowResizing();
+// Scrollbars that always show (Windows, Linux, a Mac with a mouse) stay out of sight in the sidebar until it is pointed at.
+installScrollbarKind();
 mount(App, { target: document.getElementById('app')! });
