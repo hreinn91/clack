@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { FolderInfo } from '../../../shared/protocol';
-  import { ago, folderPath } from '../lib/format';
+  import { ago, folderPath, folderPlace, isOutside } from '../lib/format';
   import { fuzzyMatch } from '../lib/fuzzy';
   import { app } from '../lib/state.svelte';
 
   // A search box over every folder under data/sessions, fuzzy like fzf: type
   // a few letters of a path ("wca" for work/client-a) and pick with the arrow
   // keys and Enter, or the pointer. A name that matches nothing can be made.
+  // Each row leads with the folder's own name; where it is follows, shortened
+  // from the left when there is no room, with the home folder as ~.
 
   let {
     current,
@@ -30,8 +32,8 @@
     onpick: (path: string, created: boolean) => void;
   } = $props();
 
-  type Piece = { text: string; hit: boolean; parent: boolean };
-  type Row = { path: string; pieces: Piece[]; meta: string; isNew: boolean; here: boolean };
+  type Piece = { text: string; hit: boolean };
+  type Row = { path: string; name: Piece[]; where: Piece[]; meta: string; isNew: boolean; here: boolean };
 
   // svelte-ignore state_referenced_locally
   let query = $state(initial);
@@ -47,26 +49,37 @@
     return map;
   });
 
-  /** The path cut into runs: letters that matched stand out, and the part before the last "/" steps back. */
-  function pieces(path: string, positions: number[]): Piece[] {
-    const hits = new Set(positions);
-    const parentEnd = path.lastIndexOf('/') + 1;
+  /** A folder as it is shown and searched: "work/client-a", or "~/code/site" for one outside data/sessions. */
+  function shown(folder: string): string {
+    return isOutside(folder) ? folderPlace(folder, app.home) : folder;
+  }
+
+  /** Text cut into runs, the letters that matched standing out; `from` is where it starts in the whole path. */
+  function runs(text: string, hits: ReadonlySet<number>, from: number): Piece[] {
     const out: Piece[] = [];
-    for (let i = 0; i < path.length; i++) {
-      const hit = hits.has(i);
-      const parent = i < parentEnd;
+    for (let i = 0; i < text.length; i++) {
+      const hit = hits.has(from + i);
       const last = out.at(-1);
-      if (last && last.hit === hit && last.parent === parent) last.text += path[i];
-      else out.push({ text: path[i]!, hit, parent });
+      if (last && last.hit === hit) last.text += text[i];
+      else out.push({ text: text[i]!, hit });
     }
     return out;
+  }
+
+  /** The shown path split into the folder's own name and the place it is in ("~/code"), each with its matches. */
+  function split(path: string, positions: number[]): Pick<Row, 'name' | 'where'> {
+    const hits = new Set(positions);
+    const cut = path.lastIndexOf('/');
+    // The root itself ("/" or "~"), when the folder is right in it.
+    const place = cut <= 0 ? path.slice(0, cut + 1) : path.slice(0, cut);
+    return { name: runs(path.slice(cut + 1), hits, cut + 1), where: runs(place, hits, 0) };
   }
 
   function row(folder: FolderInfo, positions: number[]): Row {
     const chats = counts.get(folder.name) ?? 0;
     return {
       path: folder.name,
-      pieces: pieces(folder.name, positions),
+      ...split(shown(folder.name), positions),
       meta: chats ? `${chats} chat${chats === 1 ? '' : 's'}` : ago(folder.modified),
       isNew: false,
       here: folder.name === current,
@@ -77,14 +90,14 @@
     const typed = query.trim();
     if (!typed) return app.pickableFolders.slice(0, LIMIT).map((folder) => row(folder, []));
     const matches = app.folders
-      .map((folder) => ({ folder, match: fuzzyMatch(typed, folder.name) }))
+      .map((folder) => ({ folder, match: fuzzyMatch(typed, shown(folder.name)) }))
       .filter((entry) => entry.match !== null)
       .sort((a, b) => b.match!.score - a.match!.score || b.folder.modified - a.folder.modified)
       .slice(0, LIMIT);
     const ranked = matches.map((entry) => row(entry.folder, entry.match!.positions));
     const slug = folderPath(typed);
     if (allowCreate && slug && !app.folders.some((folder) => folder.name === slug)) {
-      const create: Row = { path: slug, pieces: pieces(slug, []), meta: 'New folder', isNew: true, here: false };
+      const create: Row = { path: slug, ...split(slug, []), meta: 'New folder', isNew: true, here: false };
       // A good match has its letters in runs or at the starts of words (about 3 points a letter or more).
       // Without one, the typed name is more likely a new folder, so making it comes first.
       const strong = (matches[0]?.match!.score ?? 0) >= typed.replace(/\s+/g, '').length * 3;
@@ -171,13 +184,17 @@
             <path d="M8 13H3c-.7 0-1.25-.55-1.25-1.25v-7.5C1.75 3.55 2.3 3 3 3h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25V8" />
             <path d="M12 10v4.5M9.75 12.25h4.5" />
           </svg>
-          <span class="path"><span class="verb">Create</span> {entry.path}</span>
+          <span class="path"><span class="verb">Create</span> <span class="name">{entry.path}</span></span>
         {:else}
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
             <path d="M1.75 4.25c0-.7.55-1.25 1.25-1.25h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25v5.75c0 .7-.55 1.25-1.25 1.25H3c-.7 0-1.25-.55-1.25-1.25z" />
           </svg>
-          <span class="path">
-            {#each entry.pieces as piece, i (i)}<span class:hit={piece.hit} class:parent={piece.parent}>{piece.text}</span>{/each}
+          <span class="path" title={shown(entry.path)}>
+            <span class="name">{#each entry.name as piece, i (i)}<span class:hit={piece.hit}>{piece.text}</span>{/each}</span>
+            {#if entry.where.length}
+              <!-- Shortened from the left, so the end of the place, next to the name, stays. -->
+              <span class="where"><bdi>{#each entry.where as piece, i (i)}<span class:hit={piece.hit}>{piece.text}</span>{/each}</bdi></span>
+            {/if}
           </span>
         {/if}
         <span class="meta">
@@ -237,10 +254,17 @@
     font: 15px var(--mono);
   }
 
+  input::placeholder {
+    font-family: var(--font);
+  }
+
   ul {
     display: grid;
+    /* One column no wider than the list: a long path is cut short, not the row pushed past the edge. */
+    grid-template-columns: minmax(0, 1fr);
     gap: 1px;
-    max-height: min(320px, 45dvh);
+    /* As tall as the window allows, so most folders are in view at once. */
+    max-height: clamp(200px, calc(100dvh - 400px), 480px);
     margin: 0;
     padding: 4px;
     overflow-y: auto;
@@ -286,14 +310,36 @@
   .path {
     flex: 1;
     min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
     overflow: hidden;
     white-space: nowrap;
-    text-overflow: ellipsis;
     font: 14px var(--mono);
   }
 
-  .parent {
+  .name {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+  }
+
+  .where {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* Cut from the left: "…/repos" rather than "/Users/…". */
+    direction: rtl;
+    text-align: left;
     color: var(--muted);
+    font-size: 12.5px;
+  }
+
+  .where bdi {
+    direction: ltr;
   }
 
   .hit {

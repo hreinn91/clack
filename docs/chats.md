@@ -231,9 +231,11 @@ every folder again. Nothing else is added to the sidebar.
 - **Rename:** click the title at the top of a chat, or use **Rename…** in a chat's
   **⋯** menu (in the sidebar row, or at the top right of the chat).
 - **Change folder:** click the folder in the message box, or **Change folder…** in the
-  menu. A search box finds any folder under `data/sessions`, fuzzy like fzf: the letters
-  you type must appear in order, gaps allowed, so `wca` finds `work/client-a`; spaces
-  separate words that must all match. Pick with the arrow keys and Enter, or click. A
+  menu. A search box finds any folder under `data/sessions`, or in the folders you added
+  from this computer, fuzzy like fzf: the letters you type must appear in order, gaps
+  allowed, so `wca` finds `work/client-a`; spaces separate words that must all match. Each
+  folder is listed by its own name, with where it is after it in gray (your home folder
+  is `~`, so `~/code` finds the folders in it). Pick with the arrow keys and Enter, or click. A
   name that is not a folder yet is offered as **Create**. The agent works there from the
   next message and keeps the conversation so far. No files are moved: what the chat made or was given earlier stays in the old
   folder, and pictures attached before the move are shown by name only.

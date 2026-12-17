@@ -151,7 +151,7 @@
 
 {#if dialog}
   {@const session = dialog.session}
-  <Modal title={dialog.kind === 'rename' ? 'Rename chat' : dialog.kind === 'move' ? 'Change folder' : dialog.kind === 'archive' ? 'Archive chat' : dialog.session.imported ? 'Remove from Clack' : 'Delete chat'} onclose={close}>
+  <Modal title={dialog.kind === 'rename' ? 'Rename chat' : dialog.kind === 'move' ? 'Change folder' : dialog.kind === 'archive' ? 'Archive chat' : dialog.session.imported ? 'Remove from Clack' : 'Delete chat'} onclose={close} top={dialog.kind === 'move'} width={dialog.kind === 'move' ? 640 : undefined}>
     <form onsubmit={submit}>
       {#if dialog.kind === 'rename'}
         <h2>Rename chat</h2>
@@ -159,7 +159,7 @@
       {:else if dialog.kind === 'move'}
         <h2>Change folder</h2>
         <p>
-          <strong>{session.title}</strong> works in <code>{session.folder}</code>. Find another folder, or type a new name
+          <strong>{session.title}</strong> works in <code>{folderPlace(session.folder, app.home)}</code>. Find another folder, or type a new name
           to create one. {providerName(app.provider)} works there from the next message; no files are moved.
         </p>
         <FolderFinder
