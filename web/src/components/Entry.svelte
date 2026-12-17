@@ -3,7 +3,6 @@
   import { isImagePath, isOutside, splitAttachments } from '../lib/format';
   import { app } from '../lib/state.svelte';
   import { chatFiles } from '../lib/chatFiles.svelte';
-  import { splitMentions } from '../lib/mentions';
   import Markdown from './Markdown.svelte';
   import ToolCard from './ToolCard.svelte';
   import ArtifactCard from './ArtifactCard.svelte';
@@ -36,6 +35,12 @@
   /** The picture open in the viewer, by its place among them. */
   let viewing = $state<number | null>(null);
   const touch = matchMedia('(pointer: coarse)').matches;
+
+  /** A file or folder mentioned with @ (a button in the message's Markdown) opens in the Files view. */
+  function openMention(event: MouseEvent) {
+    const mention = (event.target as Element | null)?.closest<HTMLElement>('button.mention')?.dataset.mention;
+    if (mention) chatFiles.show(mention, undefined, chat.id ?? undefined);
+  }
   const fileName = (path: string) => path.split('/').pop() ?? path;
 </script>
 
@@ -54,11 +59,10 @@
 
 {#if item.kind === 'user' && typed}
   {#if typed.text}
-    <!-- Mentions (@path) are links to the file in the Files view; a folder opens the view filtered to it. -->
-    <div class="typed">{#each splitMentions(typed.text) as part, i (i)}{#if 'mention' in part}<button
-            class="mention"
-            title={part.mention.endsWith('/') ? `Show the files in ${part.mention}` : `Open ${part.mention} in Files`}
-            onclick={() => chatFiles.show(part.mention, undefined, chat.id ?? undefined)}>@{part.mention}</button>{:else}{part.text}{/if}{/each}</div>
+    <!-- What was typed, as Markdown. Mentions (@path) are buttons to the file in the Files view; a folder opens the view filtered to it.
+         The buttons are keyboard buttons of their own: this only hears their clicks. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="typed" onclick={openMention}><Markdown text={typed.text} typed /></div>
   {/if}
   {#if typed.paths.length}
     <ul class="files" aria-label="Attached files">
@@ -123,12 +127,11 @@
 
 <style>
   .typed {
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
   /* A file or folder mentioned with @: opens it in the Files view. */
-  .mention {
+  .typed :global(.mention) {
     display: inline;
     padding: 0 4px;
     border: 0;
@@ -140,7 +143,7 @@
     cursor: pointer;
   }
 
-  .mention:hover {
+  .typed :global(.mention:hover) {
     text-decoration: underline;
   }
 

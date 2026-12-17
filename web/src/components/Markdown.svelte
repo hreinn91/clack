@@ -5,7 +5,8 @@
 
   // `streaming`: a reply still arriving, so diagrams wait until it is whole.
   // `arriving`: the text is still growing (a plan being written), and drawn as `streaming` is.
-  let { text, streaming = false, arriving = false }: { text: string; streaming?: boolean; arriving?: boolean } = $props();
+  // `typed`: a message someone sent: HTML in it shows as typed, and @mentions are buttons (lib/markdown.ts).
+  let { text, streaming = false, arriving = false, typed = false }: { text: string; streaming?: boolean; arriving?: boolean; typed?: boolean } = $props();
 
   /**
    * While the text is still arriving it is drawn about 30 times a second, with
@@ -63,7 +64,7 @@
     const source = throttled ? shown : text;
     const remember = !drawn && !throttled;
     drawn = true;
-    return renderMarkdown(source, { remember });
+    return renderMarkdown(source, { remember, typed });
   });
   let body = $state<HTMLElement>();
 

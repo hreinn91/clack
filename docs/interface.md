@@ -77,7 +77,9 @@ The window has these parts:
   is in a git repository, `on` and the branch, with a `*` when something is not
   committed. Clack detects repositories under `data/sessions` and in added project folders. Click the folder to [change the folder](chats.md#managing-chats), or the branch to [switch branch](editor.md#switching-branch) once the agent has finished.
 - **Conversation:** messages are stacked on the left, each with a picture, a name and
-  the time. Yours carry your name. Claude's carry the model and the effort it ran at,
+  the time. Yours carry your name, and their Markdown shows formatted, as replies' does:
+  headings, bold, lists, code and code blocks, quotes and links. HTML in a message you
+  sent (`Array<string>`, a pasted `<div>`) shows as you typed it. Claude's carry the model and the effort it ran at,
   such as **Fable 5.2 High**, so a chat that switched model or effort part-way shows
   who wrote what. Everything Claude did in one turn (thinking, tool calls, text) sits
   under a single name.

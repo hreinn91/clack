@@ -599,7 +599,7 @@ in quotes, `@"docs/my notes.md"`. The list follows `.gitignore` like the
 When the message is sent, **Claude** reads each mentioned file and gets its contents
 with your message, as in Claude Code's own terminal; a mentioned folder is listed. A
 very long file is cut short. **Codex and Antigravity** get the paths and read the files as needed. In the conversation, the mentions in your messages are links: a file opens in
-the editor. A folder opens its file list. An `@name` that is not a path (no `/`
+the editor. Inside code (`` `…` `` or a code block) an `@` is left as written. A folder opens its file list. An `@name` that is not a path (no `/`
 or `.` in it) is left as it is, and so is an email address.
 
 ## Pasting long text
