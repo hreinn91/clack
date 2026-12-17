@@ -17,7 +17,7 @@
   const query = $derived(app.search.trim().toLowerCase());
   const reviewing = $derived(app.editMode && !!app.editor?.changes);
   const git = $derived(app.editMode && app.editor?.git?.view);
-  const hint = $derived(git === 'history' ? 'Search commits' : git === 'pulls' ? 'Filter pull requests' : onData ? 'Filter files' : onNotes ? 'Filter notes and prompts' : onArtifacts ? 'Filter artifacts' : reviewing ? 'Filter changed files' : app.editMode ? 'Find a file by its name' : 'Filter chats and folders');
+  const hint = $derived(git === 'pulls' ? 'Filter pull requests' : onData ? 'Filter files' : onNotes ? 'Filter notes and prompts' : onArtifacts ? 'Filter artifacts' : reviewing ? 'Filter changed files' : app.editMode ? 'Find a file by its name' : 'Filter chats and folders');
   const named = (node: NoteNode): boolean => node.title.toLowerCase().includes(query) || node.children.some(named);
   const search = new SidebarSearch();
   const finder = $derived(app.editMode && !reviewing && !git);

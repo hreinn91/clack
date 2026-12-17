@@ -75,7 +75,7 @@ The window has these parts:
   ⌘B / Ctrl+B and ⌘I / Ctrl+I make the selection bold or italic. Beside the send button, where the
   chat works is written like a shell prompt: the folder (deep ones shortened to their last two parts) and, when the folder
   is in a git repository, `on` and the branch, with a `*` when something is not
-  committed. Clack detects repositories under `data/sessions` and in added project folders. Click it to [change the folder](chats.md#managing-chats).
+  committed. Clack detects repositories under `data/sessions` and in added project folders. Click the folder to [change the folder](chats.md#managing-chats), or the branch to [switch branch](editor.md#switching-branch) once the agent has finished.
 - **Conversation:** messages are stacked on the left, each with a picture, a name and
   the time. Yours carry your name. Claude's carry the model and the effort it ran at,
   such as **Fable 5.2 High**, so a chat that switched model or effort part-way shows

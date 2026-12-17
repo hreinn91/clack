@@ -37,6 +37,7 @@ import { listPlans, removePlan, savedPlan } from './planLibrary.ts';
 import { deviceById, devicesBus, flushDevices, listDevices, removeDevice, renameDevice } from './devices.ts';
 import type { Device } from './devices.ts';
 import { commitDetail, commitDiff, historyPage } from './gitReview.ts';
+import { gitRefs, switchRef } from './gitBranches.ts';
 import { listPulls, pullDetail, pullFiles } from './pulls.ts';
 import { FileError, listChatFiles, listDir, openChatImage, openImage, previewChatFile, previewFile } from './files.ts';
 import {
@@ -664,6 +665,12 @@ app.get('/api/workspace/search', async (req) => {
 });
 app.get('/api/workspace/git', async (req) => workspaceGit(workspaceQuery(req).path, workspaceQuery(req).focus));
 app.get('/api/workspace/git/history', async req => historyPage(workspaceQuery(req)));
+// The branches, remote branches and tags the repository a folder is in can switch to, and switching.
+app.get('/api/workspace/git/refs', async req => gitRefs(workspaceQuery(req).path));
+app.post('/api/workspace/git/switch', async (req) => {
+  const body = (req.body ?? {}) as { path?: unknown; kind?: unknown; name?: unknown };
+  return switchRef(body.path, body.kind, body.name);
+});
 app.get('/api/workspace/git/commit', async req => commitDetail(workspaceQuery(req)));
 app.get('/api/workspace/git/commit/diff', async req => commitDiff(workspaceQuery(req)));
 app.get('/api/workspace/git/pulls', async req => listPulls(workspaceQuery(req)));

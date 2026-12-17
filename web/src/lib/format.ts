@@ -175,6 +175,16 @@ export function until(timestamp: number, now = Date.now()): string {
   return hours % 24 ? `in ${days} d ${hours % 24} h` : `in ${days} ${days === 1 ? 'day' : 'days'}`;
 }
 
+/** When a commit was made, short, as IDEs list them: "Today 15:23", "Yesterday 09:02", "Dec 14, 15:23", "Dec 14, 2025". */
+export function commitDate(timestamp: number, now = Date.now()): string {
+  const date = new Date(timestamp);
+  const time = date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  if (dayKey(timestamp) === dayKey(now)) return `Today ${time}`;
+  if (dayKey(timestamp) === dayKey(now - 86_400_000)) return `Yesterday ${time}`;
+  const day = date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return date.getFullYear() === new Date(now).getFullYear() ? `${day}, ${time}` : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 /** The day and time of a moment, short: "today 14:30", "Sun 02:00". */
 export function when(timestamp: number): string {
   const date = new Date(timestamp);

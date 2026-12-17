@@ -32,6 +32,28 @@ export async function git(root: string, args: string[]): Promise<string> {
   return (await gitBytes(root, args)).toString('utf8');
 }
 
+/**
+ * For the one call that changes a repository: switching branch. It may take
+ * longer than a read, and when git refuses, its own words say why. Switching
+ * runs the repository's checkout hooks and filters (git-lfs, say) as
+ * `git switch` in a terminal would: those are set up on this computer, never
+ * by what was cloned.
+ */
+export function gitChange(root: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(
+      'git',
+      [...SAFE, '-C', root, ...args],
+      { encoding: 'utf8', timeout: 120_000, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } },
+      (err, stdout, stderr) => {
+        if (!err) return resolve(stdout);
+        const said = stderr.split('\n').map((line) => line.replace(/^(error|fatal|hint): ?/, '').trim()).filter(Boolean).join(' ');
+        reject(new Error(said || err.message));
+      },
+    );
+  });
+}
+
 /** The text before the working-copy edits. Null means a text comparison is unavailable. */
 export async function gitReviewBase(repo: string, path: string, area: GitChange['area'], from?: string): Promise<string | null> {
   // Git filters and encodings can give the checkout a different representation than the stored blob.

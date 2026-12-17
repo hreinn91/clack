@@ -60,7 +60,8 @@ Drag the divider to resize the chat, or focus it and use the arrow keys. On a ph
 - **Delete** asks first and is permanent: the file does not go to a bin. A file git knows
   of can be brought back with git.
 - **Files**, **Search**, and **Changes** switch between the full tree, [search in files](#search-in-files),
-  and the changed file tree. Git repositories also have **History** and **Pull requests**.
+  and the changed file tree. Git repositories also have **Pull requests**, and **History**
+  (commits on a line), which shows or folds the [Git history](#git-history) under the editor.
   Hover over the icons for their labels. The round arrow refreshes the selected view.
 - **Focus on this folder** in a folder's **⋯** menu shows only that folder, as in Chat mode
   (see [Focus on one folder](chats.md#focus-on-one-folder)); the target button on its
@@ -69,15 +70,51 @@ Drag the divider to resize the chat, or focus it and use the arrow keys. On a ph
 
 ## Git history
 
-Select **History** and choose a repository if several are available. The list starts
-at the checked-out commit. Search by subject, author or hash, or choose **View file
-history** from the **⋯** menu on a file to follow it across renames. Load older
-commits in groups of 50. For rare searches, **Search older commits** continues the
-search beyond the current batch.
+The **Git history** panel runs along the bottom of the editor, as in IDEs. Click its bar
+(or **History** in the sidebar) to unfold or fold it, and drag its top edge to make it
+taller. It remembers both in this browser. Folded, only the bar shows.
 
-Select a commit and then a changed file for a unified or side-by-side diff. Merge
-commits compare against the first parent. Use **Open working file** to edit the file
-as it exists now. Browsing history is read-only and works offline.
+- The list is the history of the branch checked out, newest first: a graph of lanes on
+  the left (a branch merged in has a lane and colour of its own), then each commit's
+  branches and tags, its message, author and date (**Today 15:23**, **Yesterday 09:02**,
+  **Dec 14, 15:23**, or **Dec 14, 2025** for earlier years). The branch checked out is
+  filled in, and its commit has a ring. Remote branches are dashed, and tags have a tag.
+  Branches that are not merged into the one checked out are not listed: switch to them
+  to see theirs.
+- Older commits load as you scroll, 50 at a time.
+- Choose a repository in the bar if several are open. The repository of the file being
+  edited is chosen at first.
+- **Search commits** finds commits by message, author or hash. **Search older commits**
+  goes on past the latest batch. **View file history** in a file's **⋯** menu shows only
+  the commits that changed it, across renames; the file's name in the bar clears that.
+  While a folder is [focused](#the-file-tree), only commits that changed something in it are
+  listed. Filtered lists have no lanes, as commits are missing between those shown.
+- Click a commit to open it in the editor's place: its message, then its changed files. Pick
+  a file for a unified or side-by-side diff. ↑ and ↓ move through the commits. Merge commits
+  compare against the first parent. **Open working file** edits the file as it is now.
+  **Back to** the file (or a click on a tab, or opening another file) returns to the files.
+- Browsing history is read-only and works offline.
+
+## Switching branch
+
+Click the branch in the history panel's bar, in the line at the foot of a file, on a
+focused folder's row, or in the message box of a chat (see
+[Reviewing changes](chats.md#reviewing-changes)). **Switch branch** lists the repository's
+branches, its remotes' branches and its tags, the newest first, with each one's latest
+commit. Type to find one. ↑↓ and Enter, or a click, switch to it:
+
+- A branch is checked out.
+- A remote's branch (`origin/feature/x`) checks out the local branch of the same name
+  (`feature/x`), and creates one that follows it if there is none yet.
+- A tag checks out its commit on its own, with no branch (a detached HEAD). The branch then
+  reads as the start of the commit's hash.
+
+Switching waits until nothing is uncommitted in the files git tracks, staged or not. The
+dialog says how many files have changes: commit or stash them first. New files git does not
+track yet are fine, unless the switch would write over one, and then git's message says
+so. It also waits while a chat's agent is working in the repository, as the files would
+change under it. Hooks and filters run as they do in a terminal. Afterwards the tree, the
+open files, the history and the chats working there show the new branch.
 
 ## GitHub pull requests
 
@@ -137,7 +174,7 @@ Binary files, deleted files, and files that cannot be edited keep their diff pre
   kept.
 - A file keeps its line endings: one with Windows line endings (CRLF) is saved with them.
   The line at the foot shows the cursor's line and column, the line endings, the size and
-  the git branch.
+  the git branch; click the branch to [switch to another](#switching-branch).
 - Markdown files open **Formatted**: headings, bold, lists, code and quotes look as they
   read, and the Markdown signs show only on the line you are editing, as in the message
   box. **Source** in the header shows all the signs. Enter in a list starts the next item.

@@ -5,6 +5,9 @@
   import { app } from '../lib/state.svelte';
   import GitList from './GitList.svelte';
   import { gitBrowser as browser } from '../lib/gitBrowser.svelte';
+  import { gitLog } from '../lib/gitLog.svelte';
+  import { branchPicker } from '../lib/branchPicker.svelte';
+  import GitHistoryIcon from './GitHistoryIcon.svelte';
   import ChangeTree from './ChangeTree.svelte';
   import { changesHref } from '../lib/gitChanges';
   import { editChanges as review } from '../lib/editChanges.svelte';
@@ -104,7 +107,7 @@
       { label: 'New folder…', run: () => { workspace.toggle(path, true); workspace.naming = { kind: 'dir', parent: path }; } },
       ...(sessions ? [] : [{ label: 'Start a chat here', run: () => void app.newSession(path) }]),
       { label: 'Focus on this folder', run: () => app.setFocus(workspace.folderOfPath(path)) },
-      ...browser.actions(path),
+      ...gitLog.actions(path),
       { label: 'Copy path', run: () => void copyText(path) },
     ];
   }
@@ -120,10 +123,10 @@
         <path d="M1.75 4.25c0-.7.55-1.25 1.25-1.25h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25v5.75c0 .7-.55 1.25-1.25 1.25H3c-.7 0-1.25-.55-1.25-1.25z" />
       </svg>
       {#if branch}
-        <span class="branch-badge" title={`Git branch ${branch}`}>
+        <button class="branch-badge" title={`Git branch ${branch}. Click to switch to another branch or tag.`} onclick={() => branchPicker.open(focused)}>
           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="5.5" r="1.75"/><path d="M4.5 5.25v5.5M11.5 7.25c0 2.5-2.5 3-6 3.75"/></svg>
           <span>{branch}</span>
-        </span>
+        </button>
       {/if}
       {#if sessions}
         <span class="label"><span class="pre">data/</span>sessions</span>
@@ -171,10 +174,10 @@
     <span>Changes</span>
   </button>
   {#if browser.repositories.length || browser.location}
-    <button role="tab" aria-label="History" title="Git history" aria-selected={view === 'history'} onclick={() => browser.open('history')}>
-      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M2 7a6 6 0 1 1 1 4M2 3.5V7h3.5M8 5v3l2 1.5"/>
-      </svg><span>History</span>
+    <!-- Not a view of the sidebar: the history is a panel under the editor, shown or folded from here too. -->
+    <button class="toggle" aria-label="Git history" title={gitLog.open ? 'Fold the Git history under the editor' : 'Show the Git history under the editor'}
+      aria-pressed={gitLog.open} onclick={() => (gitLog.open ? (gitLog.open = false) : gitLog.show())}>
+      <GitHistoryIcon /><span>History</span>
     </button>
     <button role="tab" aria-label="Pull requests" title="GitHub pull requests" aria-selected={view === 'pulls'} onclick={() => browser.open('pulls')}>
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
@@ -369,6 +372,29 @@
 
   .views button[role='tab']:hover:not([aria-selected='true']) {
     color: var(--chrome-strong);
+  }
+
+  /* History is not a tab: it shows or folds the panel under the editor, lit while shown. */
+  .views .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--chrome-muted);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .views .toggle :global(svg) { flex: none; }
+  .views .toggle:hover { color: var(--chrome-strong); }
+  .views .toggle[aria-pressed='true'] { color: var(--chrome-strong); background: var(--chrome-tile); }
+  @container (max-width: 415px) {
+    .views .toggle span { display: none; }
+    .views .toggle { flex: 1 0 auto; justify-content: center; padding-inline: 5px; }
   }
 
   .refresh {

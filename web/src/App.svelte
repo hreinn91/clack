@@ -5,6 +5,7 @@
   import FilesPane from './components/FilesPane.svelte';
   import { chatFiles } from './lib/chatFiles.svelte';
   import ChatDialogs from './components/ChatDialogs.svelte';
+  import BranchPicker from './components/BranchPicker.svelte';
   import Editor from './components/Editor.svelte';
   import WorkspaceDialogs from './components/WorkspaceDialogs.svelte';
   import { editHref, workspace } from './lib/workspace.svelte';
@@ -341,6 +342,7 @@
   </div>
   <ChatDialogs />
   <WorkspaceDialogs />
+  <BranchPicker />
   {#each Object.values(libraries) as library (library.collection)}<NoteDialogs notes={library} />{/each}
   {#if app.paletteOpen}<Palette />{/if}
 {/if}

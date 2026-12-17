@@ -3,11 +3,14 @@
   import type { CommitDetail, PullDetail, PullFiles, RevisionDiff, RevisionFile } from '../../../shared/protocol';
   import { api } from '../lib/api';
   import { copyText } from '../lib/clipboard';
-  import { gitBrowser as browser } from '../lib/gitBrowser.svelte';
+  import { gitBrowser, type RevisionSource } from '../lib/gitBrowser.svelte';
   import { app } from '../lib/state.svelte';
   import { workspace } from '../lib/workspace.svelte';
   import FileDiff from './FileDiff.svelte';
   import Markdown from './Markdown.svelte';
+
+  // A commit picked in the history panel, or a pull request picked in the sidebar.
+  let { source: browser = gitBrowser }: { source?: RevisionSource } = $props();
 
   const row = $derived(browser.selected);
   const repo = $derived(browser.repo);

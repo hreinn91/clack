@@ -12,7 +12,7 @@ from your browser, phone or desktop app while the agents run on your server.
 - Fork a chat to take it another way, or let an agent spread work over sub sessions, one per repository, that report back to it; you approve them first. [Sub sessions and forks](docs/chats.md#sub-sessions-and-forks)
 - Find anything said in a chat with ⌘F: every match marked, a list of them by message, and marks along the scrollbar. [Finding text in a chat](docs/chats.md#finding-text-in-a-chat)
 - Browse and read the files in a chat's folder, with each file's changes a tab away; pick lines to link to them or mention them in your message. [Files](docs/chats.md#files)
-- [Edit files beside a chat](docs/editor.md), search the project, review Git history and browse open GitHub pull requests. File tabs save automatically.
+- [Edit files beside a chat](docs/editor.md), search the project, browse Git history with its commit graph under the editor, switch branches and tags, and browse open GitHub pull requests. File tabs save automatically.
 - Follow a live plan, approve the next step, or hand a saved plan to another model in a different chat. [Plans and progress](docs/chats.md#saved-plans)
 - Read each reply as a short checklist of steps with the details folded, or switch to the raw view. [Steps and Raw](docs/chats.md#steps-and-raw)
 - Write messages with Markdown formatted as you type, the signs showing only on the line you are editing; make the message box as tall as you like. [The interface](docs/interface.md)
@@ -160,7 +160,7 @@ lives where, the settings, what the image holds, and using your SSH keys in it.
 | Page | What is in it |
 | --- | --- |
 | [The interface](docs/interface.md) | The window and sidebar, the Data page with its file tree and terminals, and the themes (saved themes, background pictures) |
-| [Edit mode](docs/editor.md) | Split editor, file tree, tabs, autosave, Git changes, commit history, pull requests and search |
+| [Edit mode](docs/editor.md) | Split editor, file tree, tabs, autosave, Git changes, commit history and graph, branch switching, pull requests and search |
 | [Chats and folders](docs/chats.md) | Where chats work, managing chats and folders, model and effort, the Steps and Raw views, context, background work, plans, reviewing changes, reading the folder's files, @ mentions, attachments |
 | [Agents](docs/agents.md) | Sign-in, permissions and switching between Claude Code, Codex and Antigravity |
 | [Artifacts](docs/artifacts.md) | What agents make for you beside the chat: kinds, versions, the Artifacts page, and how pages are sealed off |

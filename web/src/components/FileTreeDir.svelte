@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { GitChange, WorkspaceEntry } from '../../../shared/protocol';
   import { copyText } from '../lib/clipboard';
-  import { gitBrowser } from '../lib/gitBrowser.svelte';
+  import { gitLog } from '../lib/gitLog.svelte';
   import { app } from '../lib/state.svelte';
   import { workspace } from '../lib/workspace.svelte';
   import ActionMenu from './ActionMenu.svelte';
@@ -60,11 +60,11 @@
         { label: 'New folder…', run: () => { workspace.toggle(at, true); workspace.naming = { kind: 'dir', parent: at }; } },
         { label: 'Start a chat here', run: () => startChat(at) },
         { label: 'Focus on this folder', run: () => app.setFocus(workspace.folderOfPath(at)) },
-        ...(entry.repo ? gitBrowser.actions(at) : []),
+        ...(entry.repo ? gitLog.actions(at) : []),
         ...common,
       ];
     }
-    const history = workspace.repoOf(at) ? [{ label: 'View file history', run: () => gitBrowser.fileHistory(at) }] : [];
+    const history = workspace.repoOf(at) ? [{ label: 'View file history', run: () => gitLog.fileHistory(at) }] : [];
     return [...history, { label: 'Keep open in a tab', run: () => workspace.open(at, { pin: true }) }, ...common];
   }
 

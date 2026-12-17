@@ -8,7 +8,12 @@
   import { baseName, editHref, isMarkdown, parentOf, workspace, type Tab } from '../lib/workspace.svelte';
   import { editChanges as review } from '../lib/editChanges.svelte';
   import { gitBrowser as browser } from '../lib/gitBrowser.svelte';
+  import { gitLog } from '../lib/gitLog.svelte';
+  import { branchPicker } from '../lib/branchPicker.svelte';
+  import { editorAddress } from '../lib/editorRoute';
   import GitReview from './GitReview.svelte';
+  import GitLogPanel from './GitLogPanel.svelte';
+  import GitHistoryIcon from './GitHistoryIcon.svelte';
   import ActionMenu from './ActionMenu.svelte';
   import CodeField, { forget } from './CodeField.svelte';
   import FileDiff from './FileDiff.svelte';
@@ -42,6 +47,29 @@
     const key = browser.key;
     return untrack(() => browser.watch(key));
   });
+  /** A commit picked in the history panel, shown in the file's place. */
+  const commit = $derived(!reviewing && !browser.location ? gitLog.selected : undefined);
+
+  // The history used to be a view of its own (view=history): such an address opens the panel instead.
+  $effect(() => {
+    const old = target?.git?.view === 'history' ? target : undefined;
+    if (!old) return;
+    untrack(() => {
+      gitLog.show(old.git!.repo, old.git!.file);
+      location.replace(editorAddress('#/edit', old.restore, old.expanded));
+    });
+  });
+
+  // Back from the commit to the files once another file is opened, or Changes or Pull requests are.
+  let openings = workspace.openings;
+  $effect(() => {
+    if (workspace.openings === openings) return;
+    openings = workspace.openings;
+    untrack(() => gitLog.leave());
+  });
+  $effect(() => {
+    if (reviewing || browser.location) untrack(() => gitLog.leave());
+  });
   const position = $derived(review.selected ? review.entries.indexOf(review.selected) : -1);
   $effect(() => {
     if (!reviewing) return;
@@ -53,7 +81,7 @@
   let chatOpen = $state(false);
   let chatToggle = $state<HTMLButtonElement>();
   let code = $state<ReturnType<typeof CodeField>>();
-  const chatPath = $derived(browser.location ? undefined : reviewing
+  const chatPath = $derived(browser.location || commit ? undefined : reviewing
     ? (review.selected && !review.selected.file.path.endsWith('/') ? review.selected.repo + '/' + review.selected.file.path : undefined)
     : tab?.path);
 
@@ -88,6 +116,13 @@
 
   // The same file in another layout or beside a different chat keeps its scroll and selection.
   const fileTarget = $derived(target && !target.changes && !target.git && !blocked ? target.target : undefined);
+  /** A commit picked in Changes or Pull requests brings the files back (gitLog.pick): only another file afterwards closes it. */
+  let lastTarget: string | undefined;
+  $effect(() => {
+    const before = lastTarget;
+    lastTarget = fileTarget;
+    if (before && fileTarget && before !== fileTarget) untrack(() => gitLog.leave());
+  });
   $effect(() => {
     if (!fileTarget) return;
     void workspace.focus;
@@ -170,7 +205,7 @@
   const actions = $derived(
     tab
       ? [
-          ...(workspace.repoOf(tab.path) ? [{ label: 'View file history', run: () => browser.fileHistory(tab.path) }] : []),
+          ...(workspace.repoOf(tab.path) ? [{ label: 'View file history', run: () => gitLog.fileHistory(tab.path) }] : []),
           ...(previewPath ? [{ label: 'Preview and share lines', run: () => chatFiles.preview(previewPath, undefined, app.left.id!) }] : []),
           { label: 'Copy path', run: () => void copyText(tab.path) },
           { label: 'Copy path from its folder', run: () => void copyText(tab.path.slice((workspace.rootOf(tab.path)?.path.length ?? -1) + 1)) },
@@ -204,6 +239,13 @@
         <button class="head-btn" onclick={() => { workspace.view = 'tree'; app.editorSearch = ''; workspace.open(entry.repo + '/' + entry.file.path); }}>Open in Files</button>
       {/if}
     {/if}
+  {:else if commit}
+    <span class="file-icon"><GitHistoryIcon size={18} /></span>
+    <h1>History</h1>
+    {#if gitLog.repo}<p class="where" title={gitLog.repo}><bdi>{workspace.shown(gitLog.repo)}</bdi></p>{/if}
+    <button class="head-btn" title={tab ? `Close the commit and go back to ${baseName(tab.path)}` : 'Close the commit'} onclick={() => gitLog.leave()}>
+      {tab ? `Back to ${baseName(tab.path)}` : 'Close commit'}
+    </button>
   {:else if tab}
     {@const shown = saveState(tab)}
     <svg class="file-icon" width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true">
@@ -268,14 +310,14 @@
 {#if workspace.visibleTabs.length && !reviewing && !browser.location}
   <div class="tabs" role="tablist" aria-label="Open files">
     {#each workspace.visibleTabs as other (other.id)}
-      {@const active = other.id === tab?.id}
+      {@const active = other.id === tab?.id && !commit}
       {@const dirty = workspace.dirty(other)}
       <div class="tab" class:active class:preview={other.preview} class:dirty>
         <button
           role="tab"
           aria-selected={active}
           title={`${workspace.shown(other.path)}${other.preview ? '\nPreview: double-click to keep it open' : ''}`}
-          onclick={() => app.openEditor(editHref(other.path))}
+          onclick={() => { gitLog.leave(); app.openEditor(editHref(other.path)); }}
           ondblclick={() => workspace.pin(other.path)}
           onauxclick={(event) => {
             if (event.button === 1) close(other);
@@ -308,6 +350,8 @@
     {:else}
       <div class="empty" role="status"><p>{review.message}</p></div>
     {/if}
+  {:else if commit}
+    <GitReview source={gitLog} />
   {:else if blocked && workspace.rootsLoaded}
     <div class="empty">
       <h2>Outside the focused folder</h2>
@@ -384,16 +428,19 @@
   {/if}
 </div>
 
-{#if !reviewing && !browser.location && tab && file?.kind === 'text'}
+{#if !reviewing && !browser.location && !commit && tab && file?.kind === 'text'}
   <footer class="status">
     <span>Ln {cursor.line}, Col {cursor.column}</span>
     <span>{file.eol === 'crlf' ? 'CRLF' : 'LF'}</span>
     <span>{fileSize(file.size)}</span>
-    {#if workspace.repoOf(tab.path)?.branch}<span class="branch">{workspace.repoOf(tab.path)?.branch}</span>{/if}
+    {#if workspace.repoOf(tab.path)?.branch}
+      <button class="branch" title="Switch to another branch or tag" onclick={() => branchPicker.open(tab.path)}>{workspace.repoOf(tab.path)?.branch}</button>
+    {/if}
   </footer>
 {/if}
 
 {#if !split}<EditorChat path={chatPath} open={chatOpen} onclose={closeChat} />{/if}
+{#if browser.repositories.length}<GitLogPanel />{/if}
 
 <style>
   .layout-actions { display: flex; align-items: center; margin-left: auto; flex: none; }
@@ -728,6 +775,21 @@
     color: var(--muted);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+  }
+
+  .branch {
+    margin: -3px 0;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+
+  .branch:hover {
+    background: var(--hover);
+    color: var(--text);
   }
 
   .branch::before {

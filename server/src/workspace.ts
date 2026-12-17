@@ -348,6 +348,14 @@ export async function workspaceGit(path: unknown, focus?: unknown): Promise<Work
   return { repo: repo.root, branch: gitBranch(repo.root), changes: status.changes, truncated: status.truncated, ahead: status.ahead, behind: status.behind };
 }
 
+/** The repository a file or folder is in (its top folder), inside the file tree's boundary. */
+export async function workspaceRepoOf(path: unknown): Promise<string> {
+  const { target } = await existing(path);
+  const found = gitRepo(target);
+  if (!found) throw new FileError(400, 'That folder is not in a git repository.');
+  return found.root;
+}
+
 /** Only repositories inside the same workspace boundary as the file tree. */
 export async function workspaceRepo(repo: unknown): Promise<string> {
   const { target } = await existing(repo);

@@ -890,6 +890,12 @@ export class LiveSession implements RunHost {
     this.lookAtGitSoon(delay);
   }
 
+  /** The repository it works in is on another branch now: the branch it shows, and what is changed, are read again. */
+  branchSwitched(): void {
+    this.emitMeta();
+    this.lookAtGitSoon(0);
+  }
+
   resnapshot(): void {
     const snapshot = this.snapshot();
     for (const listener of this.listeners) listener(snapshot);
@@ -984,6 +990,17 @@ export function liveSession(chatId: string): LiveSession | undefined {
 /** How many chats' agents are writing a reply right now. */
 export function runningChats(): LiveSession[] {
   return [...live.values()].filter((session) => session.state === 'running');
+}
+
+/** A chat whose agent is at work in a folder (replying, or waiting on a question), if there is one. */
+export function chatWorkingIn(dir: string): LiveSession | undefined {
+  return [...live.values()].find((session) => insideDir(session.cwd, dir) && (session.state === 'running' || session.hasPending));
+}
+
+/** A repository switched branch: the chats in it show the new one. */
+export function branchSwitchedIn(repo: string): void {
+  for (const session of live.values()) if (insideDir(session.cwd, repo)) session.branchSwitched();
+  bus.emit('sessions_changed');
 }
 
 /** Returns the session if it is already in memory, otherwise loads its transcript from disk. */

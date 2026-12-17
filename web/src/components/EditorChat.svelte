@@ -70,8 +70,11 @@
     height = Math.min(78, Math.max(25, percent));
   }
 
-  /** The space the chat shares with the file, measured as a drag starts: measuring at each step would lay the page out again. */
-  let bounds: DOMRect | undefined;
+  /**
+   * The space the chat shares with the file, and where the chat ends (the history panel may be under it),
+   * measured as a drag starts: measuring at each step would lay the page out again.
+   */
+  let bounds: { height: number; bottom: number } | undefined;
   /** Ends the page's resizing (lib/resizing.ts) when the drag does. */
   let releaseResizing: (() => void) | undefined;
   onDestroy(() => releaseResizing?.());
@@ -90,7 +93,8 @@
         if (event.button !== 0) return;
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
-        bounds = panel?.parentElement?.getBoundingClientRect();
+        const space = panel?.parentElement?.getBoundingClientRect();
+        bounds = space && panel ? { height: space.height, bottom: panel.getBoundingClientRect().bottom } : undefined;
         dragging = true;
         releaseResizing = holdResizing();
       }} onpointermove={resize} onlostpointercapture={() => {

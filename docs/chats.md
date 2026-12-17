@@ -492,7 +492,9 @@ Deleting a chat leaves its saved plans available until you delete them separatel
 **Changes** beside those controls appears when the chat's folder is inside a Git repository under `data/sessions`
 or within a project folder added to Clack. With everything committed it reads **No changes** and does
 nothing. With uncommitted changes it shows how many files and how many lines were
-added and removed, and the branch in the message box gets a `*`. Click **Changes** to
+added and removed, and the branch in the message box gets a `*`. Click that branch to
+[switch to another branch or tag](editor.md#switching-branch) once the agent has finished
+and nothing is uncommitted. Click **Changes** to
 see every changed file while staying in the chat. The dropdown shows the branch and
 totals, then all the files, folder by folder: each folder with its lines added and
 removed (staying in sight at the top while its files scroll by), each file on one line

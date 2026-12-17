@@ -86,6 +86,8 @@ class Workspace {
   unfolded = $state<Record<string, boolean>>(load(OPEN_KEY, {}));
   /** git's status, by repository top folder. */
   git = $state<Record<string, WorkspaceGit>>({});
+  /** Counts the files opened by hand, the same one again too: a commit shown in the editor's place gives way (Editor.svelte). */
+  openings = $state(0);
   tabs = $state<Tab[]>([]);
   active = $state<string | null>(null);
   /** The sidebar in Edit mode: the file tree, or search in files. */
@@ -299,6 +301,7 @@ class Workspace {
    * editing it, keeps the tab.
    */
   open(path: string, options: { pin?: boolean; line?: number; end?: number; find?: string; beside?: string } = {}): void {
+    this.openings++;
     const target = editHref(path, options.line);
     if (!this.inScope(path)) {
       app.openEditor(target, options.beside ? 'beside' : 'current', options.beside);

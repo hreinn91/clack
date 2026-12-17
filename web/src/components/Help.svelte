@@ -270,8 +270,10 @@
           Switch the sidebar between <strong>Chat mode</strong> and <strong>Edit mode</strong> while both panes stay open.
         </li>
         <li>
-          <strong>Git.</strong> Use <strong>Changes</strong> to review local edits or <strong>History</strong> to browse commits and their diffs.
-          A file’s menu includes <strong>View file history</strong>. With GitHub CLI signed in on the server,
+          <strong>Git.</strong> Use <strong>Changes</strong> to review local edits. The <strong>Git history</strong> panel under the
+          editor (or <strong>History</strong> in the sidebar) lists the branch's commits with their graph; click one to see its changes.
+          A file’s menu includes <strong>View file history</strong>. Click a branch (in the panel, the editor's foot or under a chat) to
+          switch to another branch or tag when nothing is uncommitted. With GitHub CLI signed in on the server,
           <strong>Pull requests</strong> shows all open PRs for the repository, including drafts, even with a folder in focus.
         </li>
         <li>

@@ -298,8 +298,44 @@ export type GitDiff = {
 /** Read-only reviews have no index or working-copy actions. */
 export type RevisionFile = Omit<GitChange, 'area'> & { area: 'commit' | 'pull'; patch?: string };
 export type RevisionDiff = Omit<GitDiff, 'area'>;
-export type GitCommit = { sha: string; author: string; at: number; subject: string; path?: string };
+export type GitCommit = {
+  sha: string; author: string; at: number; subject: string; path?: string;
+  /** The commits it was made on: none for the first, two or more for a merge. */
+  parents?: string[];
+  /** Branches and tags pointing at it. `head` is the branch checked out (or HEAD itself, detached). */
+  refs?: { kind: 'head' | 'branch' | 'remote' | 'tag'; name: string }[];
+};
 export type GitHistory = { commits: GitCommit[]; next?: number };
+
+/** A branch, a remote's branch or a tag, to switch to. */
+export type GitRef = {
+  kind: 'branch' | 'remote' | 'tag';
+  /** "main", "origin/main", "v1.2". */
+  name: string;
+  /** The commit it points at. */
+  sha: string;
+  /** When that commit (or the tag) was made, ms since 1970. */
+  at: number;
+  subject: string;
+  /** For a branch: the remote branch it follows. */
+  upstream?: string;
+};
+
+/** What a repository can switch to, and whether it can now. */
+export type GitRefs = {
+  repo: string;
+  /** The branch checked out; missing when HEAD is on a commit of its own (a tag, say). */
+  branch?: string;
+  /** The commit checked out; empty before the first commit. */
+  head: string;
+  /** Files git tracks with uncommitted changes, staged or not. A switch waits until there are none. */
+  changed: number;
+  /** The chat whose agent is working in the repository: a switch would change the files under it. */
+  busy?: string;
+  refs: GitRef[];
+  /** More refs than are listed. */
+  truncated: boolean;
+};
 export type CommitDetail = { message: string; files: RevisionFile[]; parent?: string };
 export type PullRequest = {
   number: number; title: string; author: string; draft: boolean; at: number;
