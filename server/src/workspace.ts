@@ -345,7 +345,7 @@ export async function workspaceGit(path: unknown, focus?: unknown): Promise<Work
   if (!repo) return null;
   const status = await gitStatus(repo.root, typeof focus === 'string' && isAbsolute(focus) ? focus : undefined);
   if (!status) return null;
-  return { repo: repo.root, branch: gitBranch(repo.root), changes: status.changes, truncated: status.truncated, ahead: status.ahead, behind: status.behind };
+  return { repo: repo.root, head: status.head, branch: gitBranch(repo.root), changes: status.changes, truncated: status.truncated, ahead: status.ahead, behind: status.behind };
 }
 
 /** The repository a file or folder is in (its top folder), inside the file tree's boundary. */

@@ -46,9 +46,11 @@ export function keepPlan(snapshot: string, provider: Provider, plan: PlanItem, s
     const saved: Entry | null = JSON.parse(readFileSync(pathFor(id), 'utf8'));
     cards.set(id, saved?.card ?? null);
   }
-  if (cards.get(id) === null || (importedAt !== undefined && cards.has(id))) return;
+  const previous = cards.get(id);
+  if (previous === null || (importedAt !== undefined && cards.has(id))) return;
   const card: PlanCard = {
     id, ...source, provider, model: plan.model, updated: importedAt ?? Date.now(), ...summarize(plan),
+    ...(previous?.renamed ? { title: previous.title, renamed: true } : {}),
     written: !!plan.markdown?.trim(),
     total: plan.steps.length,
     completed: plan.steps.filter(step => step.status === 'completed').length,
@@ -69,6 +71,22 @@ async function entryFor(id: string): Promise<Entry | null> {
 
 export async function savedPlan(id: string): Promise<PlanItem | undefined> {
   return (await entryFor(id))?.plan;
+}
+
+/** Keep the read and write together so a live update or deletion cannot slip between them. */
+export function renamePlan(id: string, name: unknown): PlanCard | undefined {
+  const title = typeof name === 'string' ? name.trim() : '';
+  if (!title || title.length > 120 || /[\x00-\x1f\x7f]/.test(title)) {
+    throw new RangeError('Enter a single-line plan name of up to 120 characters.');
+  }
+  if (!valid.test(id) || !existsSync(pathFor(id))) return;
+  const entry: Entry | null = JSON.parse(readFileSync(pathFor(id), 'utf8'));
+  if (!entry) return;
+  entry.card.title = title;
+  entry.card.renamed = true;
+  write(id, entry);
+  plansBus.emit('changed', id);
+  return entry.card;
 }
 
 export async function removePlan(id: string): Promise<boolean> {

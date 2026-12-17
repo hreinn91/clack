@@ -476,6 +476,11 @@ Open **📋 Plans** in any chat header to browse saved plans across the server.
 Search by title, excerpt, model, chat or folder, or choose **This chat**. Select
 a card to read it beside the conversation. Updates during one turn share a card.
 
+Use the pencil on a card or in its preview to rename a plan or checklist. You can
+also focus a card and press **F2**. Press **Enter** to save or **Esc** to cancel.
+The new name appears in Plans and search for everyone on the server. It stays
+when the agent updates the plan. The original text and the copy you insert stay intact.
+
 To hand a plan to another model, open the destination chat and choose the model.
 Choose **+ → Insert a plan**, preview the card and click **Insert plan**.
 You can also insert directly from the side panel. The editable copy goes at the

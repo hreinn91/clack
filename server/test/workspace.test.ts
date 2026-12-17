@@ -120,6 +120,7 @@ test('review compares the working copy with the index or HEAD and scopes status 
   assert.deepEqual(await ws.workspaceReviewBase(repo, path, 'staged'), { original: 'original\n' });
   assert.deepEqual(await ws.workspaceReviewBase(repo, 'src-old/other.txt', 'untracked'), { original: '' });
   const focused = await ws.workspaceGit(repo, join(repo, 'src'));
+  assert.equal(focused?.head, execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim());
   assert.deepEqual(focused?.changes.map(c => [c.path, c.area]), [[path, 'staged'], [path, 'unstaged']]);
   assert.equal((await ws.workspaceGit(repo, elsewhere))?.changes.length, 0);
   symlinkSync(join(repo, path), join(repo, 'link'));

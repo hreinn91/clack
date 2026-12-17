@@ -22,6 +22,7 @@ import { languages } from '@codemirror/language-data';
 import { getChunks, getOriginalDoc, unifiedMergeView, type Chunk } from '@codemirror/merge';
 import { tags } from '@lezer/highlight';
 import { continueMarkdownList, markdownLivePreview } from './markdownEditor';
+export { gitGutter } from './gitLines';
 
 // The editor in Edit mode: one file at a time in view, each open file with
 // a state of its own (its undo history, cursor and folds), swapped in as its
@@ -65,6 +66,17 @@ const look = EditorView.theme({
   '&:not(.cm-focused) .cm-activeLine': { backgroundColor: 'transparent' },
   '&:not(.cm-focused) .cm-activeLineGutter': { color: 'inherit', opacity: '0.75' },
   '.cm-foldGutter .cm-gutterElement': { padding: '0 4px', cursor: 'pointer' },
+  // Use the existing gutter space so loading a baseline never shifts the code.
+  '.cm-gitGutter': { width: '0', overflow: 'visible' },
+  '.cm-gitGutter .cm-gutterElement': { position: 'relative', zIndex: '1' },
+  '.cm-gitGutter span': { position: 'absolute', left: '6px', top: '0', width: '3px', height: '100%' },
+  '.cm-git-added': { background: 'var(--git-added-text)' },
+  '.cm-git-modified': { background: 'var(--series-1)' },
+  '.cm-gitGutter .cm-git-deleted, .cm-gitGutter .cm-git-deletedAfter': {
+    width: '7px', height: '9px', left: '5px', background: 'var(--danger)', clipPath: 'polygon(0 0, 100% 50%, 0 100%)',
+    transform: 'translateY(-50%)',
+  },
+  '.cm-gitGutter .cm-git-deletedAfter': { top: '100%' },
   '&.cm-focused .cm-cursor': { borderLeftColor: 'var(--text)', borderLeftWidth: '2px' },
   '.cm-selectionBackground': { backgroundColor: tint('var(--accent)', 20) },
   '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground': { backgroundColor: tint('var(--accent)', 32) },

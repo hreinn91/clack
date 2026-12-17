@@ -496,11 +496,26 @@ class Workspace {
     const look = () => {
       if (document.visibilityState === 'visible') void this.check();
     };
+    // A commit can change the editor's baseline without changing a file's mtime.
+    const refreshGit = () => {
+      if (document.visibilityState !== 'visible' || !this.current) return;
+      const repo = this.repoOf(this.current.path);
+      if (repo) void this.loadGit(repo.repo);
+    };
+    // A full status scan can be expensive in large repositories. While the
+    // editor stays focused, poll only for files with outstanding changes.
+    const gitPoll = setInterval(() => {
+      if (this.current && this.changeOf(this.current.path)) refreshGit();
+    }, 20_000);
+    refreshGit();
     this.#poll = setInterval(look, POLL_MS);
     window.addEventListener('focus', look);
+    window.addEventListener('focus', refreshGit);
     return () => {
+      clearInterval(gitPoll);
       if (this.#poll) clearInterval(this.#poll);
       window.removeEventListener('focus', look);
+      window.removeEventListener('focus', refreshGit);
     };
   }
 

@@ -62,6 +62,8 @@ export type PlanItem = Stamp & PlanContent & { kind: 'plan'; id: string };
 export type PlanCard = {
   id: string;
   title: string;
+  /** A library name chosen by a user, independent of the original plan text. */
+  renamed?: boolean;
   excerpt: string;
   written: boolean;
   completed: number;
@@ -352,6 +354,8 @@ export type PullFiles = { files: RevisionFile[]; next?: number };
 export type GitStatus = GitSummary & {
   /** The repository's top folder, from data/sessions. */
   root: string;
+  /** HEAD object id, for invalidating comparisons even on the same branch. */
+  head?: string;
   branch?: string;
   upstream?: string;
   ahead?: number;
@@ -754,6 +758,7 @@ export type WorkspaceSearch = {
 
 /** The uncommitted changes in one git repository, for colouring the tree. */
 export type WorkspaceGit = {
+  head?: string;
   truncated?: boolean;
   ahead?: number;
   behind?: number;

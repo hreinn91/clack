@@ -172,6 +172,11 @@ Binary files, deleted files, and files that cannot be edited keep their diff pre
   cursors (**⌘-click**), find and replace (**⌘F**), and go to line (**⌘⌥G** /
   **Ctrl+Alt+G**). **Tab** indents; the file's own indentation (tabs, 2 or 4 spaces) is
   kept.
+- In Git repositories, thin bars beside the line numbers show additions in green
+  and edits in blue. A red triangle marks where lines were deleted. The markers
+  compare the current text with the last commit, including staged changes and
+  what you just typed. They stay after autosave. For Markdown, choose **Source**
+  to see the line numbers and markers.
 - A file keeps its line endings: one with Windows line endings (CRLF) is saved with them.
   The line at the foot shows the cursor's line and column, the line endings, the size and
   the git branch; click the branch to [switch to another](#switching-branch).

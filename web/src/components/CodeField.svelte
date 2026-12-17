@@ -14,9 +14,10 @@
 </script>
 
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type * as Editor from '../lib/codeEditor';
-  import { workspace, type Tab } from '../lib/workspace.svelte';
+  import { api } from '../lib/api';
+  import { baseName, isMarkdown, parentOf, workspace, type Tab } from '../lib/workspace.svelte';
 
   // The editor for a text file (see lib/codeEditor), fetched the first time
   // a file is opened. One view; each tab's own state is swapped in.
@@ -152,14 +153,53 @@
     if (lib && live && shown?.id === tab.id) live.dispatch({ effects: lib.slots.format.reconfigure(lib.formatFor(tab.path, on)) });
   });
 
+  // Use the same HEAD comparison as staged review, including the old path
+  // of a rename. A clean file already has the committed text in memory.
+  const markerSource = $derived.by(() => {
+    if (git || compare !== null || tab.gone || tab.file?.readOnly || (formatted && isMarkdown(tab.path))) return null;
+    const repo = workspace.repoOf(tab.path);
+    if (!repo) return null;
+    const path = tab.path.slice(repo.repo.length + 1);
+    const entry = workspace.listings[parentOf(tab.path)]?.entries.find(row => row.name === baseName(tab.path));
+    if (entry?.ignored || entry?.link || path.split('/').includes('.git')) return null;
+    const change = workspace.changeOf(tab.path);
+    if (change?.binary || change?.area === 'conflict') return null;
+    if (!change && !repo.truncated) return 'disk';
+    const query = new URLSearchParams({ repo: repo.repo, path, area: 'staged', ...(change?.from ? { from: change.from } : {}) });
+    return `/api/workspace/git/base?${query}`;
+  });
+  const head = $derived(workspace.repoOf(tab.path)?.head);
+
   $effect(() => {
     const original = compare;
     const live = view;
-    if (!lib || !live || shown?.id !== tab.id) return;
+    const editor = lib;
+    const id = tab.id;
+    if (!editor || !live || shown?.id !== id) return;
+    const slot = editor.slots.compare;
     // Uninstall the previous baseline, including one cached in this tab’s EditorState.
     // CodeMirror keeps existing state fields when reconfiguring an installed extension.
-    live.dispatch({ effects: lib.slots.compare.reconfigure([]) });
-    if (original !== null) live.dispatch({ effects: lib.slots.compare.reconfigure(git ? lib.compareGit(original) : lib.compareWith(original)) });
+    live.dispatch({ effects: slot.reconfigure([]) });
+    if (original !== null) {
+      live.dispatch({ effects: slot.reconfigure(git ? editor.compareGit(original) : editor.compareWith(original)) });
+      return;
+    }
+    const source = markerSource;
+    if (!source) return;
+    void head;
+    if (source === 'disk') {
+      // Capture once. Autosaving a keystroke must not move this baseline.
+      const text = untrack(() => tab.file?.text);
+      if (text !== undefined) live.dispatch({ effects: slot.reconfigure(editor.gitGutter(text)) });
+      return;
+    }
+    let active = true;
+    void api<{ original: string | null }>(source).then(({ original }) => {
+      if (active && shown?.id === id && original !== null) {
+        live.dispatch({ effects: slot.reconfigure(editor.gitGutter(original)) });
+      }
+    }).catch(() => { /* An unavailable Git baseline must never block editing. */ });
+    return () => { active = false; };
   });
 
   $effect(() => {

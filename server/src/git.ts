@@ -167,7 +167,8 @@ export async function gitStatus(cwd: string, focus?: string): Promise<GitStatus 
     if (entry.startsWith('# ')) {
       const [, key, ...rest] = entry.split(' ');
       const value = rest.join(' ');
-      if (key === 'branch.head' && value !== '(detached)') status.branch = value;
+      if (key === 'branch.oid' && value !== '(initial)') status.head = value;
+      else if (key === 'branch.head' && value !== '(detached)') status.branch = value;
       else if (key === 'branch.upstream') status.upstream = value;
       else if (key === 'branch.ab') {
         const ab = value.match(/^\+(\d+) -(\d+)$/);

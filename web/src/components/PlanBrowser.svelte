@@ -9,7 +9,7 @@
   import Modal from './Modal.svelte';
   import ProviderMark from './ProviderMark.svelte';
 
-  // The sidebar manages the library. The picker only previews and inserts.
+  // Both views allow naming a plan. Deletion is confined to the sidebar.
   let { chatId, oninsert, onclose }: {
     chatId: string;
     oninsert: (body: string) => string | undefined;
@@ -23,6 +23,11 @@
   let selected = $state('');
   const current = $derived(cards?.find(card => card.id === selected));
   let preview = $state.raw<PlanItem>();
+  let renaming = $state('');
+  let name = $state('');
+  let nameInput = $state<HTMLInputElement>();
+  let saving = $state(false);
+  let renameError = $state('');
   let removing = $state<PlanCard>();
   let deleting = $state(false);
   let deleteError = $state('');
@@ -47,6 +52,11 @@
     });
   });
 
+  // Changing a filter can hide the card and its inline form.
+  $effect(() => {
+    if (renaming && !selected && !matches.some(card => card.id === renaming)) renaming = '';
+  });
+
   // Observe only while visible. Late responses cannot overwrite newer cards.
   $effect(() => {
     app.plansRevision;
@@ -56,6 +66,10 @@
       if (cancelled) return;
       cards = list;
       loadError = '';
+      if (renaming && !list.some(card => card.id === renaming)) {
+        renaming = '';
+        error = 'This plan was deleted.';
+      }
       if (selected && !list.some(card => card.id === selected)) {
         selected = '';
         error = 'This plan was deleted.';
@@ -86,6 +100,7 @@
   });
 
   async function choose(card: PlanCard) {
+    renaming = '';
     selected = card.id;
     await tick();
     backButton?.focus();
@@ -101,6 +116,20 @@
 
   function keys(event: KeyboardEvent) {
     if (event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.key === 'Escape' && renaming) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!saving) void finishRename();
+      return;
+    }
+    if (event.key === 'F2' && !renaming) {
+      const card = current ?? matches.find(item => item.id === (event.target as HTMLElement).dataset.card);
+      if (card) {
+        event.preventDefault();
+        void startRename(card);
+      }
+      return;
+    }
     if (event.key === 'Escape' && (selected || onclose)) {
       event.stopPropagation();
       if (selected) void back();
@@ -121,6 +150,40 @@
     (rows[Math.min(next, rows.length - 1)] ?? search)?.focus();
   }
 
+  async function startRename(card: PlanCard) {
+    renaming = card.id;
+    name = card.title;
+    renameError = '';
+    await tick();
+    nameInput?.focus();
+    nameInput?.select();
+  }
+
+  async function finishRename() {
+    const id = renaming;
+    renaming = '';
+    await tick();
+    (backButton ?? results?.querySelector<HTMLButtonElement>(`[data-card="${id}"]`) ?? search)?.focus();
+  }
+
+  async function rename(event: SubmitEvent) {
+    event.preventDefault();
+    if (!name.trim() || saving || !renaming) return;
+    const id = renaming;
+    saving = true;
+    renameError = '';
+    try {
+      const saved = await api<PlanCard>(`/api/plans/${id}`, { title: name.trim() }, 'PATCH');
+      // Progress may have changed while the name was being saved.
+      cards = cards?.map(card => card.id === id ? { ...card, title: saved.title, renamed: true } : card);
+      if (renaming === id) await finishRename();
+    } catch (err) {
+      renameError = err instanceof Error ? err.message : 'Could not rename the plan.';
+    } finally {
+      saving = false;
+    }
+  }
+
   async function remove(card: PlanCard) {
     deleting = true;
     try {
@@ -139,13 +202,36 @@
   }
 </script>
 
-{#snippet trash(card: PlanCard)}
-  <button class="icon-btn trash" aria-label={`Delete ${card.title}`} title="Delete from Plans"
-    onclick={() => { deleteError = ''; removing = card; }}>
-    <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M3 5h14M7 5V3h6v2M5 5l1 12h8l1-12M8.5 8v6m3-6v6" />
-    </svg>
-  </button>
+{#snippet actions(card: PlanCard)}
+  <div class="actions">
+    <button class="icon-btn" aria-label={`Rename ${card.title}`} title="Rename plan (F2)" disabled={saving} onclick={() => startRename(card)}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10.5 2.5l3 3-7.5 7.5H3v-3zM9 4l3 3" />
+      </svg>
+    </button>
+    {#if onclose}
+      <button class="icon-btn trash" aria-label={`Delete ${card.title}`} title="Delete from Plans"
+        onclick={() => { deleteError = ''; removing = card; }}>
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 5h14M7 5V3h6v2M5 5l1 12h8l1-12M8.5 8v6m3-6v6" />
+        </svg>
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet nameForm()}
+  <form class="card rename" onsubmit={rename}>
+    <label>
+      <input bind:this={nameInput} bind:value={name} maxlength="120" aria-label="Plan name" placeholder="Plan name" autocomplete="off" disabled={saving} />
+    </label>
+    <small>Changes the name in Plans for everyone. The original text stays the same.</small>
+    {#if renameError}<small role="alert">{renameError}</small>{/if}
+    <div>
+      <button type="button" class="btn ghost" disabled={saving} onclick={finishRename}>Cancel</button>
+      <button type="submit" class="btn primary" disabled={saving || !name.trim()}>{saving ? 'Saving…' : 'Save name'}</button>
+    </div>
+  </form>
 {/snippet}
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (keyboard navigation for the controls inside) -->
@@ -162,11 +248,16 @@
     <p class="notice" role="alert">{loadError} <button class="btn" onclick={() => retry++}>Retry</button></p>
   {/if}
   {#if current}
-    <div class="detail">
-      <button class="back" bind:this={backButton} onclick={back}>← All plans</button>
-      <span class="source" title={current.chatTitle}>{current.chatTitle ?? current.folder ?? author(current)}</span>
-      {#if onclose}{@render trash(current)}{/if}
-    </div>
+    {#if renaming === current.id}
+      {@render nameForm()}
+    {:else}
+      {@const label = current.renamed ? current.title : current.chatTitle ?? current.folder ?? author(current)}
+      <div class="detail">
+        <button class="back" bind:this={backButton} onclick={back}>← All plans</button>
+        <span class="source" title={label}>{label}</span>
+        {@render actions(current)}
+      </div>
+    {/if}
     <div class="preview">
       <div class="meta">
         <ProviderMark provider={current.provider} /> {author(current)} · {fullDate(current.updated)}
@@ -181,7 +272,7 @@
     {#if error}<p class="notice" role="alert">{error}</p>{/if}
     <footer>
       <span>{#if destination && onclose}<strong>Into {destination}</strong>{/if}Edit the copy and add instructions before sending.</span>
-      <button class="btn primary" bind:this={insertButton} disabled={!preview}
+      <button class="btn primary" bind:this={insertButton} disabled={!preview || !!renaming}
         onclick={() => { if (preview) error = oninsert(planText(preview)) ?? ''; }}>Insert plan</button>
     </footer>
   {:else}
@@ -213,22 +304,26 @@
       {/if}
       {#each matches as card (card.id)}
         <article>
-          <button class="card" data-card={card.id} onclick={() => choose(card)}>
-            <span class="top">
-              <span class="model"><ProviderMark provider={card.provider} /> {author(card)}</span>
-              <span title={fullDate(card.updated)}>{dayLabel(card.updated)}</span>
-            </span>
-            <strong>{card.title}</strong>
-            {#if card.excerpt}<span class="excerpt">{card.excerpt}</span>{/if}
-            <span class="bottom">
-              <span class="source" title={[card.folder, card.chatTitle].filter(Boolean).join(' / ')}>
-                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5h12v9H7l-4 3v-3H2z"/></svg>
-                {card.chatId === chatId ? 'This chat' : card.chatTitle ?? card.folder ?? 'Earlier chat'}
+          {#if renaming === card.id}
+            {@render nameForm()}
+          {:else}
+            <button class="card" data-card={card.id} onclick={() => choose(card)}>
+              <span class="top">
+                <span class="model"><ProviderMark provider={card.provider} /> {author(card)}</span>
+                <span title={fullDate(card.updated)}>{dayLabel(card.updated)}</span>
               </span>
-              {#if card.total}<span class="count">{card.completed}/{card.total} done</span>{/if}
-            </span>
-          </button>
-          {#if onclose}{@render trash(card)}{/if}
+              <strong>{card.title}</strong>
+              {#if card.excerpt}<span class="excerpt">{card.excerpt}</span>{/if}
+              <span class="bottom">
+                <span class="source" title={[card.folder, card.chatTitle].filter(Boolean).join(' / ')}>
+                  <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M2 2.5h12v9H7l-4 3v-3H2z"/></svg>
+                  {card.chatId === chatId ? 'This chat' : card.chatTitle ?? card.folder ?? 'Earlier chat'}
+                </span>
+                {#if card.total}<span class="count">{card.completed}/{card.total} done</span>{/if}
+              </span>
+            </button>
+            {@render actions(card)}
+          {/if}
         </article>
       {/each}
     </div>
@@ -286,8 +381,8 @@
   }
   .card:hover, .card:focus-visible { border-color: var(--accent); box-shadow: 0 2px 6px var(--accent-soft); }
   .top, .bottom, .meta { color: var(--muted); font-size: 12px; }
-  .top { gap: 10px; }
-  .panel .top { padding-right: 28px; }
+  .top { gap: 10px; padding-right: 26px; flex-wrap: wrap; }
+  .panel .top { padding-right: 56px; }
   .model { display: inline-flex; gap: 4px; align-items: center; font-weight: 700; color: var(--text); }
   .model :global(svg), .meta :global(svg) { color: var(--accent); }
   .source svg, .meta :global(svg) { vertical-align: -2px; margin-right: 2px; }
@@ -297,9 +392,16 @@
   .bottom { justify-content: space-between; margin-top: auto; padding-top: 5px; }
   .source { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .count { flex: none; font-variant-numeric: tabular-nums; }
-  .trash { color: var(--muted); width: 30px; height: 30px; flex: none; }
-  article .trash { position: absolute; right: 6px; top: 6px; }
-  .trash:hover { color: var(--danger); background: var(--danger-soft); }
+  .actions { display: flex; flex: none; }
+  .actions button { color: var(--muted); width: 30px; height: 30px; }
+  article .actions { position: absolute; right: 6px; top: 6px; }
+  .actions button:hover { color: var(--text); }
+  .actions .trash:hover { color: var(--danger); background: var(--danger-soft); }
+  .rename { height: auto; gap: 10px; border-color: var(--accent); }
+  .rename small { line-height: 1.4; color: var(--muted); }
+  .rename [role=alert] { color: var(--danger); }
+  .rename div { display: flex; gap: 6px; justify-content: flex-end; }
+  .library > .rename { margin: 0 12px 8px; width: auto; }
   .detail { padding: 0 12px 8px 9px; color: var(--muted); font-size: 13px; }
   .panel .detail { padding-top: 8px; }
   .detail .source { flex: 1; text-align: right; }

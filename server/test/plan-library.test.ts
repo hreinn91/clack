@@ -14,7 +14,7 @@ process.env.CLACK_CODEX = 'on';
 process.env.CLAUDE_CONFIG_DIR = join(data, 'claude');
 after(() => rmSync(data, { force: true, recursive: true }));
 
-const { importSnapshot, listPlans, plansBus, removePlan, savedPlan, snapshotName } = await import('../src/planLibrary.ts');
+const { importSnapshot, listPlans, plansBus, removePlan, renamePlan, savedPlan, snapshotName } = await import('../src/planLibrary.ts');
 const { savePlan, forgetPlans, readPlans } = await import('../src/plans.ts');
 const { saveSegments } = await import('../src/chats.ts');
 const source = { chatId: 'original', chatTitle: 'Release notes', folder: 'work' };
@@ -78,6 +78,36 @@ test('one card per turn across revisions, separate from other chats and replay s
   assert.deepEqual(await listPlans(summaries), initial);
   assert.equal(await savedPlan('../' + snapshotName('codex', 'current')), undefined);
   assert.equal(await removePlan('../chats'), false);
+});
+
+test('a library name survives updates and restart without rewriting the proposal or transcript', async () => {
+  const session = 'rename-test';
+  const proposal = { ...item, model: 'gpt-5' };
+  savePlan('codex', session, proposal, source);
+  const [card] = await listPlans(summaries);
+  const id = card!.id;
+  for (const invalid of ['', '   ', null, 123, 'two\nlines', 'x'.repeat(121)]) {
+    assert.throws(() => renamePlan(id, invalid), RangeError);
+  }
+  assert.equal(renamePlan('../invalid', 'Test'), undefined);
+  const changes: string[] = [];
+  plansBus.once('changed', id => changes.push(id));
+  const renamed = renamePlan(id, '  Better title  ');
+  assert.deepEqual(changes, [id]);
+  assert.deepEqual(renamed, { ...card, title: 'Better title', renamed: true });
+  assert.deepEqual(await savedPlan(id), proposal);
+  assert.deepEqual(readPlans('codex', session)[item.id], proposal);
+
+  const fresh = await import('../src/planLibrary.ts?restart');
+  const revised = { ...proposal, markdown: '# New proposal\n\nReady to review.' };
+  fresh.keepPlan(snapshotName('codex', session), 'codex', revised, source);
+  const saved = (await fresh.listPlans(summaries)).find((p: { id: string }) => p.id === id);
+  assert.equal(saved.title, 'Better title');
+  assert.equal(saved.excerpt, 'Ready to review.');
+  assert.deepEqual(await fresh.savedPlan(id), revised);
+  await removePlan(id);
+  assert.equal(renamePlan(id, 'Deleted'), undefined);
+  assert.equal(await savedPlan(id), undefined);
 });
 
 test('a checklist can be continued in a draft without carrying tool identifiers or changing the saved plan', async () => {

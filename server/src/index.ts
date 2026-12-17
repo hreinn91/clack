@@ -33,7 +33,7 @@ import type {
 } from '../../shared/protocol.ts';
 import { clearCookie, login, loginWithCode, logout, refreshCookie, sameOrigin, upgradeLegacy, whoIs } from './auth.ts';
 import { config, tokenFile } from './config.ts';
-import { listPlans, removePlan, savedPlan } from './planLibrary.ts';
+import { listPlans, removePlan, renamePlan, savedPlan } from './planLibrary.ts';
 import { deviceById, devicesBus, flushDevices, listDevices, removeDevice, renameDevice } from './devices.ts';
 import type { Device } from './devices.ts';
 import { commitDetail, commitDiff, historyPage } from './gitReview.ts';
@@ -289,6 +289,16 @@ app.get('/api/plans/:id', async (req, reply) => {
   const plan = await savedPlan((req.params as { id: string }).id);
   if (!plan) return reply.code(404).send({ error: 'This plan is no longer available.' });
   return plan;
+});
+app.patch('/api/plans/:id', async (req, reply) => {
+  try {
+    const card = renamePlan((req.params as { id: string }).id, (req.body as { title?: unknown } | null)?.title);
+    if (!card) return reply.code(404).send({ error: 'This plan is no longer available.' });
+    return card;
+  } catch (err) {
+    if (err instanceof RangeError) return reply.code(400).send({ error: err.message });
+    throw err;
+  }
 });
 app.delete('/api/plans/:id', async (req, reply) => {
   const removed = await removePlan((req.params as { id: string }).id);
