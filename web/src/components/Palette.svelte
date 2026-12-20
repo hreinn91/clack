@@ -1,7 +1,9 @@
 <script lang="ts">
   import { folderPath, providerName } from '../lib/format';
   import { flatten, libraries, notes, parentOf } from '../lib/notes.svelte';
+  import type { ModelAvatar, Provider } from '../../../shared/protocol';
   import { app } from '../lib/state.svelte';
+  import Avatar from './Avatar.svelte';
   import Modal from './Modal.svelte';
 
   // The quick switcher: type a few letters, press Enter, and be in another
@@ -12,7 +14,11 @@
 
   /** Where a chat goes: the pane in use (as a click would), a new tab, or beside. */
   type Into = 'go' | 'tab' | 'beside';
-  type Entry = { id: string; kind: 'chat' | 'new' | 'page' | 'note'; label: string; hint?: string; run: (into: Into) => void };
+  type Entry = {
+    id: string; kind: 'chat' | 'new' | 'page' | 'note'; label: string; hint?: string; run: (into: Into) => void;
+    /** A chat: the avatar at work in it lately (as its tab shows it), and its agent for when it has none yet. */
+    persona?: ModelAvatar; provider?: Provider;
+  };
 
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   const mode: Into = app.paletteOpen === 'tab' || app.paletteOpen === 'beside' ? app.paletteOpen : 'go';
@@ -93,6 +99,9 @@
         label: session.title,
         hint: `${tabs.has(session.sessionId) ? (shown ? 'On screen · ' : 'Open tab · ') : ''}${session.folder} · ${providerName(session.provider)}${session.archived ? ' · archived' : ''}`,
         run: (into) => openChat(session.sessionId, into),
+        // An open chat knows its latest avatar before the list of chats is read again.
+        persona: app.chatFor(session.sessionId)?.persona ?? session.persona,
+        provider: session.provider,
       });
     }
 
@@ -197,10 +206,12 @@
     {#each entries as entry, index (entry.id)}
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <li id={`palette-${index}`} role="option" aria-selected={index === at} onpointermove={() => (at = index)} onclick={(event) => choose(entry, intoFor(event))}>
+        {#if entry.kind === 'chat'}
+          <!-- The chat's latest avatar, or its agent's mark before it has one. -->
+          <span class="avatar"><Avatar kind="model" label={entry.persona?.name ?? entry.label} provider={entry.provider} portrait={entry.persona?.portrait} size={24} /></span>
+        {:else}
         <span class="icon" aria-hidden="true">
-          {#if entry.kind === 'chat'}
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2.5 3.5h11v7.5H7l-3 2.5V11H2.5z" /></svg>
-          {:else if entry.kind === 'note'}
+          {#if entry.kind === 'note'}
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M4 1.75h5l3.25 3.25v8.25c0 .55-.45 1-1 1H4c-.55 0-1-.45-1-1v-10.5c0-.55.45-1 1-1z" /><path d="M5.5 8h5M5.5 10.5h3.5" /></svg>
           {:else if entry.kind === 'new'}
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3v10M3 8h10" /></svg>
@@ -208,6 +219,7 @@
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
           {/if}
         </span>
+        {/if}
         <span class="label">{entry.label}</span>
         {#if entry.hint}<span class="hint">{entry.hint}</span>{/if}
       </li>
@@ -273,7 +285,15 @@
   .icon {
     display: grid;
     flex: none;
+    width: 24px;
+    place-items: center;
     opacity: 0.75;
+  }
+
+  .avatar {
+    display: grid;
+    flex: none;
+    --portrait-size: 24px;
   }
 
   .label {

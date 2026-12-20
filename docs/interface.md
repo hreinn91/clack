@@ -36,7 +36,8 @@ The window has these parts:
 - **Sidebar:** at its top, a search field that narrows what the sidebar lists (chats
   and folders, or on those pages the notes, artifacts or data files) as you type.
   Chat mode filters the tree in place, keeping the parent folders of each match. Escape restores your previous folds,
-  and the **⌘K** button opens the quick switcher.
+  and the **⌘K** button opens the quick switcher, where each chat shows the avatar at
+  work in it lately, as its tab does (or its agent's mark before it has one).
   **Active** lists the chats whose agent is working, waiting for you, or
   done with a reply you have not read yet (see [The Active list](chats.md#the-active-list)).
   Below it, **Chat mode | Edit mode** picks what the tree shows. **Chat mode** shows the
