@@ -25,13 +25,14 @@
   } = $props();
   const voiceKeys = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘⇧Space' : 'Ctrl+Shift+Space';
 
-  const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+';
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  const mod = mac ? '⌘' : 'Ctrl+';
   const boxes: Choice<'plain' | 'markdown'>[] = [
     { value: 'plain', label: 'Plain text', description: 'What you type shows just as typed.' },
     {
       value: 'markdown',
       label: 'Markdown',
-      description: `Headings, bold, lists and code show formatted as you type; the signs show on the line you are editing. ${mod}E switches.`,
+      description: `Headings, bold, lists and code show formatted as you type, without the Markdown signs. ${mod}${mac ? '⇧E' : 'Shift+E'} switches.`,
     },
   ];
 

@@ -215,6 +215,16 @@ type a few letters of it (and of its folders, to tell apart files of the same na
 (`node_modules`, `dist` and the like) are left out, and in an added folder that is a git
 repository, everything git ignores.
 
+## Recent files
+
+**⌘E** / **Ctrl+E**, from anywhere in Clack, lists the files shown in the editor lately, the
+latest first, as IntelliJ's Recent Files does. It starts on the file before the one shown, so
+**⌘E**, **Enter** goes back and forth between two files. Type to narrow the list, **↑ ↓** to
+choose and **Enter** to open; files open in a tab say so. **⌘E** again closes it. The list
+holds the last 50 files, kept in this browser, and follows files renamed or deleted in Clack.
+(Before, ⌘E switched the message box between Plain text and Markdown, and a note between
+writing and its preview: that is **⌘⇧E** / **Ctrl+Shift+E** now.)
+
 ## Search in files
 
 **⌘⇧F** / **Ctrl+Shift+F**, or **Search** above the tree, looks for text in the files:

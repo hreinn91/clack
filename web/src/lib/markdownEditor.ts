@@ -18,6 +18,7 @@ import { pasteRanges, pastedText } from './pastedText';
 import { samePastes } from './drafts.svelte';
 import type { PasteRange } from '../../../shared/protocol';
 import type { TextField } from './textField';
+import { indentSpec } from './listIndent';
 
 // Both composer modes use the same text document, selection, undo history and
 // folded pastes. Markdown mode adds formatting and list-aware editing commands.
@@ -65,40 +66,75 @@ const markdownStyles = EditorView.theme({
   '.md-link': { color: 'var(--link)' },
   '.md-url, .md-mark': { color: 'var(--muted)' },
   '.md-bullet': { color: 'var(--muted)' },
+  '.md-bullet-spaced': { paddingRight: '0.45em' },
+  '.md-hr': { borderBottom: '1px solid var(--border-strong)', lineHeight: '0.8', marginBottom: '0.5em' },
+  // A code block's ``` lines, hidden in the message box: thin edges of the box, the language small in the top one.
+  '.md-fence-label': { color: 'var(--muted)', fontFamily: 'var(--font)', fontSize: '0.95em' },
   // A code block: a tinted box in the code font, as in a reply.
-  '.md-fence': { background: 'var(--sunken)', fontFamily: 'var(--mono)', fontSize: '0.85em', padding: '0 10px' },
+  // (.cm-line too: the message box's lines have no padding of their own.)
+  '.cm-line.md-fence': { background: 'var(--sunken)', fontFamily: 'var(--mono)', fontSize: '0.85em', padding: '0 10px' },
   '.md-fence .md-mono': { fontSize: 'inherit' },
-  '.md-fence-first': { borderTopLeftRadius: '4px', borderTopRightRadius: '4px', paddingTop: '3px' },
-  '.md-fence-last': { borderBottomLeftRadius: '4px', borderBottomRightRadius: '4px', paddingBottom: '3px' },
+  '.cm-line.md-fence-first': { borderTopLeftRadius: '4px', borderTopRightRadius: '4px', paddingTop: '3px' },
+  '.cm-line.md-fence-last': { borderBottomLeftRadius: '4px', borderBottomRightRadius: '4px', paddingBottom: '3px' },
+  '.cm-line.md-fence-edge': { fontSize: '0.7em', lineHeight: '1.3' },
   // A table stays text, in the code font so its columns line up.
   '.md-table': { fontFamily: 'var(--mono)', fontSize: '0.85em' },
-  '.md-quote': { borderLeft: '3px solid var(--border-strong)', paddingLeft: '10px', color: 'var(--muted)' },
+  '.cm-line.md-quote': { borderLeft: '3px solid var(--border-strong)', paddingLeft: '10px', color: 'var(--muted)' },
 });
 
 class Bullet extends WidgetType {
+  /** `spaced`: it stands for the dash and the space after it too, so it brings its own room. */
+  constructor(readonly spaced: boolean) {
+    super();
+  }
+
   toDOM() {
     const dot = document.createElement('span');
-    dot.className = 'md-bullet';
+    dot.className = this.spaced ? 'md-bullet md-bullet-spaced' : 'md-bullet';
     dot.textContent = '•';
     return dot;
   }
 
-  eq() {
-    return true;
+  eq(other: Bullet) {
+    return other.spaced === this.spaced;
+  }
+}
+
+/** The language of a code block, shown small at the top of its box where the ``` line is. */
+class FenceLabel extends WidgetType {
+  constructor(readonly label: string) {
+    super();
+  }
+
+  toDOM() {
+    const label = document.createElement('span');
+    label.className = 'md-fence-label';
+    label.textContent = this.label;
+    return label;
+  }
+
+  eq(other: FenceLabel) {
+    return other.label === this.label;
   }
 }
 
 const hidden = Decoration.replace({});
-const bullet = Decoration.replace({ widget: new Bullet() });
+const bullet = Decoration.replace({ widget: new Bullet(false) });
+const spacedBullet = Decoration.replace({ widget: new Bullet(true) });
 const code = Decoration.mark({ class: 'md-code' });
 
-/** The formatting, with the signs hidden on every line but the ones being edited. */
-function decorate(view: EditorView): DecorationSet {
+/**
+ * The formatting. `reveal`: the signs show on the lines being edited (a
+ * Markdown file in the editor), else they never show (the message box, as
+ * Typora does). `signs` are the hidden ones, which the cursor steps over and
+ * Backspace takes out whole.
+ */
+function decorate(view: EditorView, reveal: boolean): { decorations: DecorationSet; signs: DecorationSet } {
   const { state } = view;
   const doc = state.doc;
   const editing = new Set<number>();
   // Not in the box, every line is shown formatted.
-  if (view.hasFocus) {
+  if (reveal && view.hasFocus) {
     for (const range of state.selection.ranges) {
       for (let n = doc.lineAt(range.from).number; n <= doc.lineAt(range.to).number; n++) editing.add(n);
     }
@@ -108,8 +144,9 @@ function decorate(view: EditorView): DecorationSet {
     return false;
   };
   const ranges: Range<Decoration>[] = [];
-  const hide = (from: number, to: number) => {
-    if (to > from && !beingEdited(from, to)) ranges.push(hidden.range(from, to));
+  const signs: Range<Decoration>[] = [];
+  const hide = (from: number, to: number, using = hidden) => {
+    if (to > from && !beingEdited(from, to)) signs.push(using.range(from, to));
   };
   /** The mark and the space after it. */
   const hideWithSpace = (from: number, to: number) => hide(from, doc.sliceString(to, to + 1) === ' ' ? to + 1 : to);
@@ -129,6 +166,19 @@ function decorate(view: EditorView): DecorationSet {
       switch (node.name) {
         case 'FencedCode':
           lines(node.from, node.to, 'md-fence');
+          // The ``` lines: never shown, the opening one gives the box its language as a small label.
+          if (!reveal) {
+            const open = doc.lineAt(node.from);
+            const info = node.node.getChild('CodeInfo');
+            const label = info ? doc.sliceString(info.from, info.to) : '';
+            ranges.push(Decoration.line({ class: 'md-fence-edge' }).range(open.from));
+            hide(open.from, open.to, label ? Decoration.replace({ widget: new FenceLabel(label) }) : hidden);
+            const close = doc.lineAt(node.to);
+            if (close.number > open.number && /^\s*(`{3,}|~{3,})\s*$/.test(close.text)) {
+              ranges.push(Decoration.line({ class: 'md-fence-edge' }).range(close.from));
+              hide(close.from, close.to);
+            }
+          }
           break;
         case 'Table':
           lines(node.from, node.to, 'md-table');
@@ -136,12 +186,23 @@ function decorate(view: EditorView): DecorationSet {
         case 'Blockquote':
           lines(node.from, node.to, 'md-quote');
           break;
+        case 'HorizontalRule':
+          // --- or ***: a line across the box.
+          if (!reveal) {
+            const line = doc.lineAt(node.from);
+            ranges.push(Decoration.line({ class: 'md-hr' }).range(line.from));
+            hide(node.from, node.to);
+          }
+          break;
         case 'InlineCode':
           ranges.push(code.range(node.from, node.to));
           break;
         case 'HeaderMark':
-          // "## " before a heading; the ===/--- under one stays, dimmed.
-          if (parent?.name.startsWith('ATXHeading')) hideWithSpace(node.from, node.to);
+          // "## " before a heading; the ===/--- under one stays, dimmed. Never shown, a lone "#" still
+          // shows until its space is typed, so the signs typed for a heading do not vanish one by one.
+          if (parent?.name.startsWith('ATXHeading') && (reveal || node.from > doc.lineAt(node.from).from || doc.sliceString(node.to, node.to + 1) === ' ')) {
+            hideWithSpace(node.from, node.to);
+          }
           break;
         case 'EmphasisMark':
         case 'StrikethroughMark':
@@ -155,7 +216,10 @@ function decorate(view: EditorView): DecorationSet {
           hideWithSpace(node.from, node.to);
           break;
         case 'ListMark':
-          if (parent?.parent?.name === 'BulletList' && !beingEdited(node.from, node.to)) ranges.push(bullet.range(node.from, node.to));
+          if (parent?.parent?.name !== 'BulletList') break;
+          // Never shown, the dot stands for the space after the dash too, so Backspace after it ends the item.
+          if (!reveal && doc.sliceString(node.to, node.to + 1) === ' ') hide(node.from, node.to + 1, spacedBullet);
+          else hide(node.from, node.to, bullet);
           break;
         case 'Link': {
           // [text](address): only the text shows, in the link colour.
@@ -175,60 +239,78 @@ function decorate(view: EditorView): DecorationSet {
       }
     },
   });
-  return Decoration.set(ranges, true);
+  return { decorations: Decoration.set([...ranges, ...signs], true), signs: Decoration.set(signs, true) };
 }
 
-const livePreview = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
+function preview(reveal: boolean) {
+  const plugin = ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      signs: DecorationSet;
 
-    constructor(view: EditorView) {
-      this.decorations = decorate(view);
-    }
-
-    update(update: ViewUpdate) {
-      if (
-        update.docChanged ||
-        update.selectionSet ||
-        update.focusChanged ||
-        update.viewportChanged ||
-        syntaxTree(update.startState) !== syntaxTree(update.state)
-      ) {
-        this.decorations = decorate(update.view);
+      constructor(view: EditorView) {
+        ({ decorations: this.decorations, signs: this.signs } = decorate(view, reveal));
       }
-    }
-  },
-  {
-    decorations: (plugin) => plugin.decorations,
-    eventHandlers: {
-      mouseover(event) {
-        const label = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-md-link]') : null;
-        if (label?.dataset.mdLink) label.title = markdownLinkTitle(label.dataset.mdLink);
+
+      update(update: ViewUpdate) {
+        if (
+          update.docChanged ||
+          (reveal && (update.selectionSet || update.focusChanged)) ||
+          update.viewportChanged ||
+          syntaxTree(update.startState) !== syntaxTree(update.state)
+        ) {
+          ({ decorations: this.decorations, signs: this.signs } = decorate(update.view, reveal));
+        }
+      }
+    },
+    {
+      decorations: (plugin) => plugin.decorations,
+      eventHandlers: {
+        mouseover(event) {
+          const label = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-md-link]') : null;
+          if (label?.dataset.mdLink) label.title = markdownLinkTitle(label.dataset.mdLink);
+        },
       },
     },
-  },
-);
+  );
+  // Signs that never show are stepped over whole, and Backspace takes one out whole (and with it the formatting).
+  return reveal ? plugin : [plugin, EditorView.atomicRanges.of((view) => view.plugin(plugin)?.signs ?? Decoration.none)];
+}
+
+/** Markdown files in the editor: the signs show on the line being edited. */
+const livePreview = preview(true);
+/** The message box: the signs never show. */
+const typedPreview = preview(false);
 
 const LIST = /^(\s*)((?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/;
+const QUOTE = /^(\s*(?:>\s?)+)/;
 
 /** A new line that carries a list on (the next number, an unticked box), or ends it on an empty item. */
 function newline(view: EditorView): boolean {
   const { state } = view;
   const range = state.selection.main;
   const line = state.doc.lineAt(range.from);
-  const match = LIST.exec(line.text);
+  const match = LIST.exec(line.text) ?? QUOTE.exec(line.text);
   if (!match || !range.empty || range.from < line.from + match[0].length) {
     view.dispatch(state.replaceSelection('\n'), { scrollIntoView: true, userEvent: 'input' });
     return true;
   }
+  // Enter on an empty item ends the list (or quote): the item's line is left empty, so what comes next is
+  // a paragraph of its own and not part of the last item, as Markdown reads a line straight after one.
   if (line.text.slice(match[0].length).trim() === '') {
-    view.dispatch({ changes: { from: line.from, to: line.to }, userEvent: 'delete' });
+    view.dispatch({ changes: { from: line.from, to: line.to, insert: '\n' }, selection: { anchor: line.from + 1 }, scrollIntoView: true, userEvent: 'delete' });
     return true;
   }
-  const marker = match[2]!.replace(/^\d+/, (n) => String(Number(n) + 1)).replace(/\[[xX]\]/, '[ ]');
+  // A quote carries on in the next line, as a list does.
+  const marker = match[2] === undefined ? '' : match[2].replace(/^\d+/, (n) => String(Number(n) + 1)).replace(/\[[xX]\]/, '[ ]');
   view.dispatch(state.replaceSelection(`\n${match[1]}${marker}`), { scrollIntoView: true, userEvent: 'input' });
   return true;
 }
+
+/** Tab and Shift+Tab: list items nest and come back out; elsewhere spaces go in (lib/listIndent.ts). */
+const indentKeys = keymap.of([
+  { key: 'Tab', run: (view) => (view.dispatch(indentSpec(view.state, false)), true), shift: (view) => (view.dispatch(indentSpec(view.state, true)), true) },
+]);
 
 /** Cmd/Ctrl+B and +I: the selection made bold or italic (or the signs put in, ready to type between). */
 function wrap(sign: string) {
@@ -280,12 +362,13 @@ export function createMarkdownEditor(parent: HTMLElement, options: MarkdownEdito
   const editableIf = (on: boolean) => [EditorView.editable.of(on), EditorState.readOnly.of(!on)];
 
   function mode(on: boolean) {
-    if (!on) return keymap.of([
+    if (!on) return [indentKeys, keymap.of([
       { key: 'Enter', run: insertNewline, shift: insertNewline },
       ...standardKeymap,
-    ]);
+    ])];
     return [
-      markdown, syntaxHighlighting(highlight), livePreview,
+      indentKeys,
+      markdown, syntaxHighlighting(highlight), typedPreview,
       keymap.of([
         { key: 'Enter', run: newline, shift: newline },
         { key: 'Mod-b', run: wrap('**') },

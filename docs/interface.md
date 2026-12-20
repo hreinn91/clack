@@ -64,15 +64,21 @@ The window has these parts:
   covers the conversation: at the bottom, the newest lines stay in sight above it as it
   grows; scrolled up, the lines just above it stay where they are. The **⋮** after the
   effort menu holds two settings, both kept in this browser: how replies are shown
-  (**Steps** or **Raw**, see [Steps and Raw](chats.md#steps-and-raw)), and whether the
-  message box is **Plain text** or **Markdown** (⌘E / Ctrl+E switches too). With Markdown,
+  (**Steps**, **Raw** or **Pure raw**, see [Steps and Raw](chats.md#steps-and-raw)), and whether the
+  message box is **Plain text** or **Markdown** (⌘⇧E / Ctrl+Shift+E switches too). With Markdown,
   what you type is formatted as you write: headings larger, bold and italics, inline code
-  and code blocks in the code font, quotes, and list dashes as bullets. The Markdown signs
-  (`##`, `**`, backticks, a link's address) are hidden except on the line you are editing,
-  where they show so you can change them; the message sent is exactly the Markdown typed.
-  Tables stay as text, in the code font. Enter on a list item (Shift+Enter on a computer,
-  where Enter sends) starts the next one, and Enter on an empty item ends the list;
-  ⌘B / Ctrl+B and ⌘I / Ctrl+I make the selection bold or italic. Beside the send button, where the
+  and code blocks in the code font, quotes with a bar, list dashes as bullets, and `---` as a
+  line. The Markdown signs (`>`, `##`, `**`, backticks, a code block's ```` ``` ```` lines, a link's
+  address) never show: typing `> ` turns the line into a quote at once, and `**bold**` turns
+  bold as its closing `**` is typed. The arrow keys step over a hidden sign, and Backspace
+  right after one takes it out, with its formatting (at the start of a quote, heading or list
+  item, that ends it). A link's address shows on hover. The message sent is exactly the
+  Markdown typed. Tables stay as text, in the code font. Enter on a list item or in a quote
+  (Shift+Enter on a computer, where Enter sends) starts the next one, and Enter on an empty one
+  ends it, leaving a blank line; ⌘B / Ctrl+B and ⌘I / Ctrl+I make the selection bold or italic.
+  In either mode **Tab** indents: a list item nests under the one above it and **Shift+Tab**
+  brings it back; elsewhere Tab puts in two spaces. To leave the box from the keyboard, press
+  **Esc**, then **Tab**. Beside the send button, where the
   chat works is written like a shell prompt: the folder (deep ones shortened to their last two parts) and, when the folder
   is in a git repository, `on` and the branch, with a `*` when something is not
   committed. Clack detects repositories under `data/sessions` and in added project folders. Click the folder to [change the folder](chats.md#managing-chats), or the branch to [switch branch](editor.md#switching-branch) once the agent has finished.

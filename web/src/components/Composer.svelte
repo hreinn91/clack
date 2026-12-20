@@ -68,6 +68,7 @@
   const VIEWS: { value: ChatView; label: string; description: string }[] = [
     { value: 'steps', label: 'Steps', description: 'A checklist of the work, with the tool calls folded under each step, and the answer in full.' },
     { value: 'raw', label: 'Raw', description: 'Everything as it happened: each tool call, the thinking and all the text.' },
+    { value: 'source', label: 'Pure raw', description: 'Everything as it happened, as plain text: the Markdown unformatted, the thinking, and each tool call’s whole input and output.' },
   ];
 
   const EFFORT_LABELS: Record<string, string> = {
@@ -137,9 +138,9 @@
     field?.focus();
   }
 
-  /** Cmd/Ctrl+E switches Markdown on and off, as it switches a note between writing and its preview. */
+  /** Cmd/Ctrl+Shift+E switches Markdown on and off, as it switches a note between writing and its preview. (Cmd/Ctrl+E is Recent files.) */
   const markdownKey = (event: KeyboardEvent) =>
-    (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'e';
+    (event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'e';
   // A chat whose folder was deleted cannot go on until it has one again; the chat says how.
   const ready = $derived(app.connected && chat.meta !== null && !chat.meta.folderMissing);
 

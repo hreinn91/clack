@@ -20,7 +20,7 @@ Docker Compose applies `CLACK_HOST` and `CLACK_PORT` to its published port on th
 | Server | `CLACK_USER_NAME` | the account's name | The name your own messages are shown under. |
 | Server | `CLACK_IDLE_MINUTES` | `20` | Minutes before Clack stops an idle agent process. Reading a chat keeps its history in memory for this long after the last viewer leaves. When reopening an idle chat, Clack checks the saved transcripts for changes before reusing them. |
 | Sub sessions | `CLACK_CHILD_CHATS_RUNNING` | `4` | How many of one chat's [sub sessions](chats.md#sub-sessions) work at once; the rest wait their turn. |
-| Sub sessions | `CLACK_CHILD_CHATS_TOTAL` | `12` | How many sub sessions one chat may start in all. |
+| Sub sessions | `CLACK_CHILD_CHATS_TOTAL` | `25` | How many sub sessions one chat may start in all. |
 | Sub sessions | `CLACK_CHATS_RUNNING` | `8` | How many chats may work at once in all of Clack before sub sessions wait (chats you write in are never held back). |
 | Sub sessions | `CLACK_CHILD_CHATS_AUTO` | `3` | How many sub sessions a chat in Auto mode may start at once without asking you. `0` always asks. |
 | Sub sessions | `CLACK_CHILD_CHATS_USAGE` | `85` | The plan usage (percent of the current window) past which no sub sessions are started. `100` turns the check off. |

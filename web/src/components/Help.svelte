@@ -264,7 +264,7 @@
         <li>
           <strong>Edit mode.</strong> <strong>Edit mode</strong> above the sidebar's tree lists every file in your folders,
           hidden ones too, to open in tabs and edit; changes save themselves, and files an agent changes are read again.
-          {mac ? '⌘P' : 'Ctrl+P'} opens a file by its name, {mac ? '⌘⇧F' : 'Ctrl+Shift+F'} looks for text in all of them.
+          {mac ? '⌘P' : 'Ctrl+P'} opens a file by its name, {mac ? '⌘E' : 'Ctrl+E'} one of those opened lately, {mac ? '⌘⇧F' : 'Ctrl+Shift+F'} looks for text in all of them.
           The split button just to the right of <strong>Edit mode</strong> opens the editor to the left of your chat.
           In a chat, {mac ? '⌘⌥Enter' : 'Ctrl+Alt+Enter'} toggles this layout.
           Switch the sidebar between <strong>Chat mode</strong> and <strong>Edit mode</strong> while both panes stay open.
@@ -303,9 +303,10 @@
         </li>
         <li>
           <strong>Markdown in the message box.</strong> Pick <strong>Markdown</strong> in the <strong>⋮</strong> after the
-          effort menu (or press {mac ? '⌘E' : 'Ctrl+E'}) and what you type is formatted as you write: headings, bold, lists,
-          code. The signs (<code>##</code>, <code>**</code>, backticks) show only on the line you are editing; what is sent is
-          the Markdown as typed. Enter on a list item starts the next one.
+          effort menu (or press {mac ? '⌘⇧E' : 'Ctrl+Shift+E'}) and what you type is formatted as you write: headings, bold, lists,
+          code, quotes. The signs (<code>&gt;</code>, <code>##</code>, <code>**</code>, backticks) do not show; what is sent is
+          the Markdown as typed. Enter on a list item or a quote starts the next one; Backspace at the start of one ends it.
+          Tab nests a list item (Shift+Tab brings it back) and puts in spaces elsewhere; Esc, then Tab, leaves the box.
         </li>
         <li>
           <strong>Notes.</strong> <a href="#/notes">Notes</a> in the rail holds markdown notes, kept as <code>.md</code> files in

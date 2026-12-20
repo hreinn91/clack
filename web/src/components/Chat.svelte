@@ -23,6 +23,7 @@
   import Avatar from './Avatar.svelte';
   import Composer from './Composer.svelte';
   import Entry from './Entry.svelte';
+  import RawEntry from './RawEntry.svelte';
   import Markdown from './Markdown.svelte';
   import Message from './Message.svelte';
   import PermissionCard from './PermissionCard.svelte';
@@ -178,6 +179,8 @@
    * thinking, tool calls and text.
    */
   const stepsView = $derived(app.chatView === 'steps');
+  /** Pure raw: replies as plain text, as written (RawEntry). */
+  const sourceView = $derived(app.chatView === 'source');
 
   /** The groups last shown, kept to compare the next ones with. */
   let shownGroups: Group[] = [];
@@ -558,7 +561,9 @@
 
 {#snippet liveOutput()}
   {#each chat.drafts as draft (draft.id)}
-    {#if draft.kind === 'text'}
+    {#if draft.kind === 'text' && sourceView}
+      <pre class="streaming raw-draft">{draft.text}</pre>
+    {:else if draft.kind === 'text'}
       <div class="streaming"><Markdown text={draft.text} streaming /></div>
     {:else if draft.kind === 'thinking'}
       <p class="working"><span class="spinner"></span> Thinking…</p>
@@ -662,8 +667,15 @@
               agent={providerName(group.provider)} />
           {:else}
             {#each group.items as item (item.id)}
-              {#if item.kind === 'plan'}
+              {#if item.kind === 'plan' && sourceView}
+                <RawEntry {item} />
+                {#each chat.pending.filter(request => request.planId === item.id) as request (request.id)}
+                  <PermissionCard {request} />
+                {/each}
+              {:else if item.kind === 'plan'}
                 {@render planWithApproval(item)}
+              {:else if sourceView}
+                <RawEntry {item} />
               {:else}
                 <Entry {item} />
               {/if}
@@ -738,6 +750,17 @@
 <style>
   .workspace, .conversation, .plan-reader { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
   .workspace { position: relative; }
+  /* A reply arriving, in the Pure raw view: plain text as RawEntry shows it once it is whole. */
+  .raw-draft {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: 13px/1.5 var(--mono);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   /* The find bar and its marks along the scrollbar sit over the conversation. */
   .conversation { position: relative; }
   .covered { visibility: hidden; }

@@ -21,7 +21,7 @@ them outside Clack too.
   `-`, and a name that is taken gets a number, as in **Plan 2**.
 - **Writing.** Notes save themselves a moment after you stop typing, and the bar says
   **Saving…** or **Saved**; Cmd+S saves straight away. **Edit** and **Preview** switch
-  between the markdown and how it reads (Cmd+E switches too, and the choice is
+  between the markdown and how it reads (Cmd+Shift+E switches too, and the choice is
   remembered). In the editor, Enter carries a list on (`-`, `1.`, `- [ ]`) and ends it
   on an empty item, Tab and Shift+Tab indent list items, and Cmd+B and Cmd+I make the
   selection bold or italic. In the preview, code is coloured in the theme's code

@@ -1,30 +1,43 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { fuzzyMatch, highlight } from '../lib/fuzzy';
   import { baseName, parentOf, workspace } from '../lib/workspace.svelte';
   import Modal from './Modal.svelte';
 
   // Edit mode's dialogs, wherever the page is: quick open (Cmd/Ctrl+P) to
-  // find a file by its name, and asking before a file or folder is deleted.
+  // find a file by its name, Recent files (Cmd/Ctrl+E) to go back to one shown
+  // lately, and asking before a file or folder is deleted.
 
   // ---- quick open ----
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   let query = $state('');
   let at = $state(0);
   let files = $state.raw<string[] | null>(null);
   let list = $state<HTMLElement>();
 
+  const recent = $derived(workspace.quickOpen === 'recent');
+
   $effect(() => {
     if (!workspace.quickOpen) return;
     query = '';
     files = null;
+    if (recent) return;
     let current = true;
     void workspace.allFiles().then((all) => { if (current) files = all; });
     return () => { current = false; };
   });
 
-  /** The best matches; with nothing typed, the files open in tabs. */
+  /** The best matches; with nothing typed, the files open in tabs. Recent files: those shown lately, the latest first, narrowed by typing. */
   const entries = $derived.by(() => {
-    if (!files) return [];
     const typed = query.trim();
+    if (recent) {
+      return workspace.recent.flatMap((path) => {
+        const shown = workspace.shown(path);
+        const match = typed ? fuzzyMatch(typed, shown) : { positions: [] as number[] };
+        return match ? [{ path, shown, positions: match.positions }] : [];
+      });
+    }
+    if (!files) return [];
     if (!typed) return workspace.visibleTabs.map((tab) => ({ path: tab.path, shown: workspace.shown(tab.path), positions: [] as number[] }));
     const found: { path: string; shown: string; positions: number[]; score: number }[] = [];
     for (const path of files) {
@@ -38,9 +51,11 @@
     return found.sort((a, b) => b.score - a.score).slice(0, 50);
   });
 
+  // Recent files starts on the one before the file shown, as IntelliJ does: Cmd+E, Enter goes back and forth between two.
   $effect(() => {
     void query;
-    at = 0;
+    void workspace.quickOpen;
+    at = untrack(() => (recent && !query.trim() && entries[0]?.path === workspace.active && entries.length > 1 ? 1 : 0));
   });
 
   $effect(() => {
@@ -82,15 +97,16 @@
 </script>
 
 {#if workspace.quickOpen}
-  <Modal title="Open a file" onclose={() => (workspace.quickOpen = false)} top width={640}>
+  <Modal title={recent ? 'Recent files' : 'Open a file'} onclose={() => (workspace.quickOpen = false)} top width={640}>
+    {#if recent}<h2 class="heading">Recent files</h2>{/if}
     <label class="field">
       <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true">
         <path d="M3.5 1.75h5.5l3.5 3.5v9h-9z" /><path d="M9 1.75v3.5h3.5" />
       </svg>
       <input
         type="text"
-        placeholder="Open a file by its name"
-        aria-label="Open a file by its name"
+        placeholder={recent ? 'Find a recent file' : 'Open a file by its name'}
+        aria-label={recent ? 'Find a recent file' : 'Open a file by its name'}
         role="combobox"
         aria-expanded="true"
         aria-controls="quick-open-list"
@@ -109,12 +125,13 @@
         <li id={`quick-open-${index}`} role="option" aria-selected={index === at} onpointermove={() => (at = index)} onclick={() => choose(entry.path)}>
           <span class="label">{#each highlight(entry.shown.slice(cut), entry.positions.filter((p) => p >= cut).map((p) => p - cut)) as run, i (i)}{#if run.hit}<mark>{run.text}</mark>{:else}{run.text}{/if}{/each}</span>
           <span class="hint">{entry.shown.slice(0, cut - 1)}</span>
+          {#if recent && workspace.tab(entry.path)}<span class="open" title="Open in a tab">open</span>{/if}
         </li>
       {:else}
-        <li class="none">{files === null ? 'Listing the files…' : query.trim() ? 'No file name matches.' : 'Type part of a file’s name.'}</li>
+        <li class="none">{recent ? (query.trim() ? 'No recent file matches.' : 'No files opened yet.') : files === null ? 'Listing the files…' : query.trim() ? 'No file name matches.' : 'Type part of a file’s name.'}</li>
       {/each}
     </ul>
-    <p class="keys"><kbd>↑</kbd><kbd>↓</kbd> to move <kbd>↵</kbd> to open <kbd>esc</kbd> to close</p>
+    <p class="keys"><kbd>↑</kbd><kbd>↓</kbd> to move <kbd>↵</kbd> to open <kbd>esc</kbd> to close{#if recent}{' · '}<kbd>{mac ? '⌘P' : 'Ctrl+P'}</kbd> any file{/if}</p>
   </Modal>
 {/if}
 
@@ -198,6 +215,23 @@
     white-space: nowrap;
     text-overflow: ellipsis;
     font-size: 12.5px;
+    opacity: 0.7;
+  }
+
+  /* Recent files: its name above the field, as IntelliJ's popup has it. */
+  .heading {
+    margin: 0;
+    padding: 12px 16px 0;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .open {
+    flex: none;
+    font-size: 11.5px;
     opacity: 0.7;
   }
 

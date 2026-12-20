@@ -183,7 +183,13 @@
       if (!mac && (event.target as HTMLElement | null)?.closest?.('.xterm')) return;
       event.preventDefault();
       app.paletteOpen = false;
-      workspace.quickOpen = !workspace.quickOpen;
+      workspace.quickOpen = workspace.quickOpen !== true;
+    } else if (key === 'e' && !event.shiftKey && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
+      // Recent files, as in IntelliJ. Ctrl+E is a shell's end of line: a terminal keeps it.
+      if (!mac && (event.target as HTMLElement | null)?.closest?.('.xterm')) return;
+      event.preventDefault();
+      app.paletteOpen = false;
+      workspace.quickOpen = workspace.quickOpen === 'recent' ? false : 'recent';
     } else if (key === 'f' && event.shiftKey && !event.altKey && (mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)) {
       // Look for text in every file: Edit mode's search, in the sidebar.
       event.preventDefault();

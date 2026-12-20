@@ -187,13 +187,15 @@ function savedFocus(): string | null {
 /**
  * How the agent's turns are shown. Steps: a checklist of the work, with the
  * details folded under each step, and the answer in full. Raw: everything as
- * it happened.
+ * it happened. Source ("Pure raw"): the same as plain text, the Markdown
+ * unformatted and each tool call's whole input and output.
  */
-export type ChatView = 'steps' | 'raw';
+export type ChatView = 'steps' | 'raw' | 'source';
 
 function savedView(): ChatView {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'raw' ? 'raw' : 'steps';
+    const saved = localStorage.getItem(VIEW_KEY);
+    return saved === 'raw' || saved === 'source' ? saved : 'steps';
   } catch {
     return 'steps';
   }

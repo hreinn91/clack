@@ -42,6 +42,9 @@ export type Tab = {
 };
 
 const TABS_KEY = 'clack.editorTabs';
+/** The files shown in the editor lately, the latest first (Recent files, Cmd/Ctrl+E). */
+const RECENT_KEY = 'clack.recentFiles';
+const RECENT_MAX = 50;
 const OPEN_KEY = 'clack.editorOpen';
 const SAVE_AFTER_MS = 800;
 const POLL_MS = 4000;
@@ -98,7 +101,10 @@ class Workspace {
   deleting = $state<string | null>(null);
   /** Something went wrong with a file operation, for the sidebar to show. */
   error = $state('');
-  quickOpen = $state(false);
+  /** Quick open: true to find any file by its name (Cmd/Ctrl+P), 'recent' for the files shown lately (Cmd/Ctrl+E). */
+  quickOpen = $state<boolean | 'recent'>(false);
+  /** The files shown in the editor lately, the latest first. Remembered by this browser. */
+  recent = $state<string[]>(load<unknown[]>(RECENT_KEY, []).filter((path): path is string => typeof path === 'string').slice(0, RECENT_MAX));
   /** The folder the sidebar is focused on (app.focus), by its whole path; null for every folder. Search in files looks only in it. */
   get focus() { return app.focus === null ? null : this.pathOfFolder(app.focus); }
   inScope(path: string) {
@@ -339,6 +345,10 @@ class Workspace {
       const tab = this.tab(path)!;
       if (line) tab.line = line;
       this.active = path;
+      if (this.recent[0] !== path) {
+        this.recent = [path, ...this.recent.filter((other) => other !== path)].slice(0, RECENT_MAX);
+        store(RECENT_KEY, this.recent);
+      }
     }
     this.#remember();
     const current = this.current;
@@ -591,6 +601,8 @@ class Workspace {
     const moved = (p: string) => (p === path ? to : p.startsWith(path + '/') ? to + p.slice(path.length) : p);
     for (const tab of this.tabs) tab.path = moved(tab.path);
     if (this.active) this.active = moved(this.active);
+    this.recent = this.recent.map(moved);
+    store(RECENT_KEY, this.recent);
     for (const key of Object.keys(this.unfolded)) {
       const next = moved(key);
       if (next !== key) {
@@ -617,6 +629,8 @@ class Workspace {
     const gone = (p: string) => p === path || p.startsWith(path + '/');
     for (const tab of this.tabs.filter((tab) => gone(tab.path))) clearTimeout(this.#saveTimers.get(tab.path));
     this.tabs = this.tabs.filter((tab) => !gone(tab.path));
+    this.recent = this.recent.filter((other) => !gone(other));
+    store(RECENT_KEY, this.recent);
     if (this.active && gone(this.active)) {
       this.active = this.visibleTabs[0]?.path ?? null;
       app.openEditor(this.active ? editHref(this.active) : '#/edit');

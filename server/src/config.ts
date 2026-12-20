@@ -141,7 +141,7 @@ export const config = {
    */
   children: {
     running: whole(process.env.CLACK_CHILD_CHATS_RUNNING, 4),
-    total: whole(process.env.CLACK_CHILD_CHATS_TOTAL, 12),
+    total: whole(process.env.CLACK_CHILD_CHATS_TOTAL, 25),
     allRunning: whole(process.env.CLACK_CHATS_RUNNING, 8),
     autoBatch: whole(process.env.CLACK_CHILD_CHATS_AUTO, 3, 0),
     usageStop: whole(process.env.CLACK_CHILD_CHATS_USAGE, 85),

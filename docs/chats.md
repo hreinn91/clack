@@ -330,7 +330,7 @@ can do with nothing else to go on.
   children in **Auto**. A parent in **Plan only** cannot start any.
 - **One chat works in a folder at a time.** A child whose folder is busy waits its turn.
 - **Limits** (all can be changed, see [Configuration](configuration.md)): a chat's children
-  work 4 at a time (the rest wait), a chat may start 12 in all, at most 8 chats work at
+  work 4 at a time (the rest wait), a chat may start 25 in all, at most 8 chats work at
   once in all of Clack, and none are started once the plan has used 85% of its current
   window.
 - Sub sessions cannot start chats of their own.
@@ -376,6 +376,10 @@ The **⋮** right of the effort menu sets how the agent's replies are shown, in 
   fold the whole list. While the agent works, the step under way has a spinner, and a
   step where a call failed says so.
 - **Raw** shows everything as it happened, one entry after another, as Clack always has.
+- **Pure raw** shows the same, as plain text in the code font: each reply's Markdown as it
+  was written (not formatted), the thinking in full, and each tool call with its whole input
+  (as JSON) and its whole output, open rather than folded into a card. A very long output
+  shows its first 400 lines, with **Show all** for the rest. Your own messages stay formatted.
 
 ![A reply in the Steps view: four steps ticked off, the first opened to show its search and two file reads, then the answer](images/screenshot-steps.png)
 
@@ -610,7 +614,7 @@ or `.` in it) is left as it is, and so is an email address.
 ## Pasting long text
 
 Paste four or more lines, or at least 300 characters, and the message box shows a
-**Pasted text** button at the cursor. Click it, or focus it with Tab and press Enter,
+**Pasted text** button at the cursor. Click it, or reach it with Esc then Tab and press Enter,
 to expand and edit that passage. You can keep typing around it or send it folded.
 Each button represents its own paste, and the agent receives the full message.
 Unsent drafts remember which pastes are folded in both plain text and Markdown mode.

@@ -14,6 +14,7 @@
 
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   const mod = mac ? '⌘' : 'Ctrl+';
+  const shiftE = mac ? '⇧E' : 'Shift+E';
 
   const node = $derived(path ? notes.find(path) : undefined);
   /** The notes above this one, for the trail at the top. */
@@ -80,15 +81,19 @@
   }
 
   function shortcut(event: KeyboardEvent) {
-    if (!notes.note || !(mac ? event.metaKey : event.ctrlKey) || event.altKey || event.shiftKey) return;
+    if (!notes.note || !(mac ? event.metaKey : event.ctrlKey) || event.altKey) return;
     const key = event.key.toLowerCase();
+    // Cmd/Ctrl+Shift+E switches writing and preview, as in the message box. (Cmd/Ctrl+E is Recent files.)
+    if (key === 'e' && event.shiftKey) {
+      event.preventDefault();
+      toggleMode();
+      return;
+    }
+    if (event.shiftKey) return;
     if (key === 's') {
       // Saved anyway a moment after typing; this is for the habit, and for right now.
       event.preventDefault();
       void notes.save();
-    } else if (key === 'e') {
-      event.preventDefault();
-      toggleMode();
     }
   }
 
@@ -151,10 +156,10 @@
         <span class="dot"></span><span class="said">{status.text}</span>
       </span>
       <div class="modes" role="group" aria-label={`Show the ${notes.item} as`}>
-        <button class:on={notes.mode === 'edit'} aria-pressed={notes.mode === 'edit'} title={`Write (${mod}E)`} onclick={() => notes.mode !== 'edit' && toggleMode()}>
+        <button class:on={notes.mode === 'edit'} aria-pressed={notes.mode === 'edit'} title={`Write (${mod}${shiftE})`} onclick={() => notes.mode !== 'edit' && toggleMode()}>
           Edit
         </button>
-        <button class:on={notes.mode === 'preview'} aria-pressed={notes.mode === 'preview'} title={`Preview (${mod}E)`} onclick={() => notes.mode !== 'preview' && toggleMode()}>
+        <button class:on={notes.mode === 'preview'} aria-pressed={notes.mode === 'preview'} title={`Preview (${mod}${shiftE})`} onclick={() => notes.mode !== 'preview' && toggleMode()}>
           Preview
         </button>
       </div>
@@ -298,7 +303,7 @@
         {/each}
       </ul>
       <p class="tips">
-        Drag {notes.collection} in the sidebar to put one inside another. In a {notes.item}, {mod}E switches between writing and the preview,
+        Drag {notes.collection} in the sidebar to put one inside another. In a {notes.item}, {mod}{shiftE} switches between writing and the preview,
         and changes are saved as you type.
       </p>
     </div>
