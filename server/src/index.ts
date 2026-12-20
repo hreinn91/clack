@@ -38,7 +38,8 @@ import { deviceById, devicesBus, flushDevices, listDevices, removeDevice, rename
 import type { Device } from './devices.ts';
 import { commitDetail, commitDiff, historyPage } from './gitReview.ts';
 import { gitRefs, switchRef } from './gitBranches.ts';
-import { listPulls, pullDetail, pullFiles } from './pulls.ts';
+import { listPulls, pullCommitFiles, pullCommits, pullDetail, pullFiles } from './pulls.ts';
+import { workspaceRepos } from './repos.ts';
 import { FileError, listChatFiles, listDir, openChatImage, openImage, previewChatFile, previewFile } from './files.ts';
 import {
   SaveConflict,
@@ -686,6 +687,9 @@ app.get('/api/workspace/git/commit/diff', async req => commitDiff(workspaceQuery
 app.get('/api/workspace/git/pulls', async req => listPulls(workspaceQuery(req)));
 app.get('/api/workspace/git/pull', async req => pullDetail(workspaceQuery(req)));
 app.get('/api/workspace/git/pull/files', async req => pullFiles(workspaceQuery(req)));
+app.get('/api/workspace/git/pull/commits', async req => pullCommits(workspaceQuery(req)));
+app.get('/api/workspace/git/pull/commit/files', async req => pullCommitFiles(workspaceQuery(req)));
+app.get('/api/workspace/repos', async () => workspaceRepos());
 app.get('/api/workspace/git/base', async (req) => {
   const { repo, path, area, from } = workspaceQuery(req);
   return workspaceReviewBase(repo, path, area, from);

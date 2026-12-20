@@ -1,24 +1,30 @@
 <script lang="ts">
-  import { ago } from '../lib/format';
+  import { onMount } from 'svelte';
+  import { ago, folderPlace } from '../lib/format';
   import { gitBrowser as browser } from '../lib/gitBrowser.svelte';
-  import { baseName, workspace } from '../lib/workspace.svelte';
+  import { repoPicker } from '../lib/repoPicker.svelte';
+  import { app } from '../lib/state.svelte';
+  import { baseName, parentOf } from '../lib/workspace.svelte';
 
   // The open pull requests of a repository, in Edit mode's sidebar. (Its commits are in the panel under the editor.)
+  // The repository is chosen in a searchable list of every one in Clack's folders (RepoPicker).
   const repo = $derived(browser.repo);
+  onMount(() => void browser.findRepositories());
+  // The repository shown is remembered among the recent ones, however it was chosen.
+  $effect(() => {
+    if (repo && browser.location) repoPicker.remember(repo);
+  });
 </script>
 
 {#if repo}
   <div class="scope">
-    {#if browser.repositories.length > 1}
-      <select aria-label="Repository" value={repo} onchange={event => browser.open('pulls', event.currentTarget.value)}>
-        {#each browser.repositories as path}
-          <option value={path}>{workspace.shown(path)}</option>
-        {/each}
-      </select>
-    {:else}
-      <strong title={repo}>{baseName(repo)}</strong>
-    {/if}
-    <span>{browser.rows.length} open</span>
+    <button class="repo" title={`${repo}\nChoose another repository`} aria-label={`Repository ${baseName(repo)}: choose another`}
+      onclick={() => repoPicker.open('pulls', repo, (path) => browser.open('pulls', path))}>
+      <strong>{baseName(repo)}</strong>
+      <small><bdi>{folderPlace(parentOf(repo), app.home)}</bdi></small>
+      <svg class="caret" width="9" height="9" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M1.5 3 5 7.5 8.5 3z" /></svg>
+    </button>
+    <span class="count">{browser.rows.length} open</span>
   </div>
   <p class="subtitle" title={browser.remote}>{browser.remote || 'GitHub'} · Entire repository</p>
   <div class="entries" role="list" aria-label="Open pull requests">
@@ -53,10 +59,15 @@
 
 <style>
   .scope, .by { display: flex; align-items: center; gap: 7px; color: var(--chrome-muted); font-size: 12px; }
-  .scope { margin: 6px 12px; justify-content: space-between; }
-  select, strong, .branch, .by span, .scope span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
-  strong, select { font-weight: 700; font-size: 13px; color: var(--chrome-strong); }
-  select { background: var(--side); border: 1px solid var(--chrome-border); padding: 4px; max-width: 75%; border-radius: 5px; }
+  .scope { margin: 6px 8px 6px 6px; justify-content: space-between; }
+  strong, small, .branch, .by span, .scope span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+  strong { font-weight: 700; font-size: 13px; color: var(--chrome-strong); }
+  /* The repository: its name, and where it is, a click away from choosing another. */
+  .repo { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 6px; min-width: 0; padding: 4px 6px; text-align: left; border: 1px solid var(--chrome-border); }
+  .repo:hover { background: var(--chrome-tile); }
+  .repo small { grid-row: 2; color: var(--chrome-muted); font-size: 11px; direction: rtl; text-align: left; }
+  .caret { grid-row: 1 / 3; grid-column: 2; color: var(--chrome-muted); }
+  .count { flex: none; }
   .entries { flex: 1; overflow: auto; min-height: 0; padding: 3px 6px 10px; }
   button { background: none; color: var(--chrome-text); border: 0; border-radius: 6px; }
   .item { position: relative; display: grid; width: 100%; gap: 4px; text-align: left; padding: 10px 8px 10px 30px; }

@@ -349,6 +349,13 @@ export type PullDetail = {
   checks?: { name: string; status: string }[];
 };
 export type PullFiles = { files: RevisionFile[]; next?: number };
+/** A commit of a pull request, from GitHub: it may not be in this checkout. */
+export type PullCommit = { sha: string; subject: string; message: string; author: string; at: number };
+export type PullCommits = { commits: PullCommit[]; next?: number };
+/** A git repository in Clack's folders, and the GitHub.com repository ("owner/name") its remotes point at. */
+export type WorkspaceRepo = { path: string; github?: string };
+/** Every repository found, in path order; `truncated` when there were too many folders to look through them all. */
+export type WorkspaceRepos = { repos: WorkspaceRepo[]; truncated: boolean };
 
 /** The full picture behind GitSummary, for the list under the chat's title. */
 export type GitStatus = GitSummary & {

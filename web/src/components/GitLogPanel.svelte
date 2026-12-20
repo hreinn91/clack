@@ -7,6 +7,7 @@
   import { MAX_LANES, type GraphLine, type GraphRow } from '../lib/gitGraph';
   import { gitLog as log } from '../lib/gitLog.svelte';
   import { holdResizing } from '../lib/resizing';
+  import { repoPicker } from '../lib/repoPicker.svelte';
   import { baseName, workspace } from '../lib/workspace.svelte';
   import GitHistoryIcon from './GitHistoryIcon.svelte';
 
@@ -126,15 +127,11 @@
       <span>Git history</span>
     </button>
     {#if repo}
-      {#if gitBrowser.repositories.length > 1}
-        <select aria-label="Repository" value={repo} title={repo} onchange={(event) => log.show(event.currentTarget.value)}>
-          {#each gitBrowser.repositories as path (path)}
-            <option value={path}>{baseName(path)}</option>
-          {/each}
-        </select>
-      {:else}
-        <span class="repo" title={repo}>{baseName(repo)}</span>
-      {/if}
+      <button class="repo" title={`${repo}\nChoose another repository`} aria-label={`Repository ${baseName(repo)}: choose another`}
+        onclick={() => repoPicker.open('history', repo, (path) => log.show(path))}>
+        <span>{baseName(repo)}</span>
+        <svg class="caret" width="8" height="8" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><path d="M1.5 3 5 7.5 8.5 3z" /></svg>
+      </button>
       <button class="branch" title={`On ${log.branch ?? 'no branch'}${dirty ? ', with uncommitted changes' : ''}. Click to switch to another branch or tag.`}
         aria-label={`Switch branch (now ${log.branch ?? 'none'})`} onclick={() => branchPicker.open(repo)}>
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
@@ -256,7 +253,6 @@
   }
 
   .bar button,
-  select,
   input {
     min-width: 0;
     height: 24px;
@@ -267,8 +263,7 @@
     font: inherit;
   }
 
-  .bar button:hover:not(:disabled),
-  select:hover {
+  .bar button:hover:not(:disabled) {
     background: var(--hover);
   }
 
@@ -290,19 +285,21 @@
     transform: rotate(90deg);
   }
 
-  select {
-    max-width: 22ch;
-    padding: 0 4px;
-    color: var(--muted);
-    text-overflow: ellipsis;
+  .repo {
+    display: inline-flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 4px;
+    max-width: 24ch;
+    padding: 0 6px;
+    color: var(--muted) !important;
   }
 
-  .repo {
+  .repo span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--muted);
   }
 
   .branch {
@@ -510,8 +507,7 @@
     }
 
     .author,
-    .repo,
-    select {
+    .repo {
       display: none;
     }
 

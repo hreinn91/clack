@@ -1,4 +1,4 @@
-import type { GitCommit, PullPage, PullRequest } from '../../../shared/protocol';
+import type { GitCommit, PullPage, PullRequest, WorkspaceRepos } from '../../../shared/protocol';
 import { api } from './api';
 import { within } from './format';
 import { app } from './state.svelte';
@@ -28,12 +28,20 @@ class GitBrowser implements RevisionSource {
   /** Old addresses of the history (view=history) open the panel instead (Editor.svelte). */
   location = $derived(app.editor?.git?.view === 'pulls' ? app.editor.git : undefined);
   readonly history = false;
+  /** Every repository in Clack's folders, as the server found them (with their GitHub names): the tree only knows those in folders opened so far. */
+  found = $state.raw<WorkspaceRepos>();
+  #foundAt = 0;
+  #finding: Promise<void> | undefined;
+  /** The GitHub.com repository ("owner/name") of each repository found, by its path. */
+  github = $derived(new Map((this.found?.repos ?? []).flatMap(repo => repo.github ? [[repo.path, repo.github] as const] : [])));
+
   repositories = $derived.by(() => {
     const paths = new Set(Object.keys(workspace.git).filter(path => workspace.rootOf(path)));
     for (const folder of app.folders) {
       const path = folder.repo && workspace.pathOfFolder(folder.name);
       if (path && workspace.rootOf(path)) paths.add(path);
     }
+    for (const repo of this.found?.repos ?? []) if (workspace.rootOf(repo.path)) paths.add(repo.path);
     const focus = workspace.focus;
     if (app.focus !== null && !focus) return [];
     return [...paths].filter(repo => !focus || within(repo, focus) || within(focus, repo)).sort();
@@ -64,6 +72,17 @@ class GitBrowser implements RevisionSource {
 
   visible = $derived(!this.query ? this.rows : this.rows.filter(row =>
     'number' in row && [row.title, row.author, row.head, row.base, '#' + row.number].some(s => s.toLowerCase().includes(this.query))));
+
+  /** Looks for every repository in Clack's folders (again after a while: folders come and go). */
+  findRepositories(): Promise<void> {
+    if (this.#finding) return this.#finding;
+    if (this.found && Date.now() - this.#foundAt < 30_000) return Promise.resolve();
+    this.#finding = api<WorkspaceRepos>('/api/workspace/repos')
+      .then((found) => { this.found = found; this.#foundAt = Date.now(); })
+      .catch(() => { /* The repositories the tree knows are still there to choose from. */ })
+      .finally(() => { this.#finding = undefined; });
+    return this.#finding;
+  }
 
   open(view: 'pulls', repo = this.repo) {
     const params = new URLSearchParams({ view });

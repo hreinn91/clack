@@ -127,8 +127,20 @@ Clack uses the GitHub.com remote named `origin` when available, otherwise the fi
 GitHub.com remote. The list covers the whole repository even when a subfolder is
 focused. Filter by title, number, author or branch.
 
-Select a PR to see its description, checks and changed files. Select a file to compare
-the patch. GitHub sometimes omits large or binary patches. **Open on GitHub** opens
+The repository's name at the top of the list (with where it is under it) opens
+**Pull requests of…** to choose another. It lists every git repository in Clack's folders,
+not only those opened in the tree: the server looks up to four folders down from each
+(skipping dependency and build folders, and what is inside a repository), with each
+one's GitHub name. Type part of its folder's name, its GitHub name (`alex/rain-gauge`) or
+where it is; **↑ ↓** and **Enter** open it. With nothing typed, the repositories chosen
+lately come first, then all of them by name, those on GitHub first; one without a
+GitHub.com remote says **no GitHub**. The Git history panel's repository opens the same
+list.
+
+Select a PR to see its description, checks, commits and changed files. **Commits** lists
+the PR's commits, oldest first: pick one to see only the files that commit changed, and
+open them one by one as with the whole PR; **All changes** (or **Show all changes**) goes
+back to every change in the PR. Select a file to compare the patch. GitHub sometimes omits large or binary patches. **Open on GitHub** opens
 the full review, where you can comment, approve or merge. Clack never checks out the
 PR. All signed-in Clack clients use the server's GitHub access for this view.
 
@@ -172,11 +184,20 @@ Binary files, deleted files, and files that cannot be edited keep their diff pre
   cursors (**⌘-click**), find and replace (**⌘F**), and go to line (**⌘⌥G** /
   **Ctrl+Alt+G**). **Tab** indents; the file's own indentation (tabs, 2 or 4 spaces) is
   kept.
-- In Git repositories, thin bars beside the line numbers show additions in green
+- In Git repositories, bars beside the line numbers show additions in green
   and edits in blue. A red triangle marks where lines were deleted. The markers
   compare the current text with the last commit, including staged changes and
   what you just typed. They stay after autosave. For Markdown, choose **Source**
   to see the line numbers and markers.
+- A strip along the editor's right edge shows every change in the file, in the same
+  colours, where it is in the whole file. Click one to go there.
+- Click a marker (as in IntelliJ) to see the change: a box under it shows what the last
+  commit has there, with what was taken out marked, and the change's lines are tinted.
+  **↑** and **↓** go to the previous and next change (so does **Ctrl+Alt+Shift+↑/↓** from
+  anywhere in the file), **Copy** copies the old lines, and **Revert** puts them back in
+  place of the change, as one step **Undo** can take back. **Esc**, **×**, typing or a
+  click in the text closes it. A file new since the last commit says so, with nothing
+  to revert. Read-only files have no **Revert**.
 - A file keeps its line endings: one with Windows line endings (CRLF) is saved with them.
   The line at the foot shows the cursor's line and column, the line endings, the size and
   the git branch; click the branch to [switch to another](#switching-branch).

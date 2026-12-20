@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import type { PullDetail, PullFiles, PullPage, RevisionFile } from '../../shared/protocol.ts';
+import type { PullCommits, PullDetail, PullFiles, PullPage, RevisionFile } from '../../shared/protocol.ts';
 import { FileError } from './files.ts';
 import { git, MAX_DIFF_CHARS } from './git.ts';
 import { workspaceRepo } from './workspace.ts';
@@ -96,19 +96,55 @@ export async function pullDetail(q: Query): Promise<PullDetail> {
 }
 
 type FileRow = { filename: string; previous_filename?: string; status: string; additions: number; deletions: number; patch?: string };
+function fileOf(row: FileRow): RevisionFile {
+  const status = row.status === 'removed' ? 'deleted' : row.status === 'renamed' || row.status === 'added' || row.status === 'copied' ? row.status : 'modified';
+  return {
+    area: 'pull', path: row.filename, from: row.previous_filename, status,
+    added: row.additions, deleted: row.deletions,
+    patch: row.patch && row.patch.length <= MAX_DIFF_CHARS ? row.patch : undefined,
+  };
+}
+
 export async function pullFiles(q: Query): Promise<PullFiles> {
   const remote = await remoteFor(q);
   const number = positive(q.number);
   const page = positive(q.page ?? 1);
   const rows = await gh<FileRow[]>(['api', '--hostname', 'github.com',
     'repos/' + remote + '/pulls/' + number + '/files?per_page=30&page=' + page]);
-  const files = rows.map((row): RevisionFile => {
-    const status = row.status === 'removed' ? 'deleted' : row.status === 'renamed' || row.status === 'added' || row.status === 'copied' ? row.status : 'modified';
+  return { files: rows.map(fileOf), next: rows.length === 30 && page < 100 ? page + 1 : undefined };
+}
+
+type CommitRow = {
+  sha: string;
+  commit: { message: string; author: { name?: string; date?: string } | null };
+  author: { login: string } | null;
+};
+/** The commits of a pull request, oldest first, as GitHub lists them (250 at most). */
+export async function pullCommits(q: Query): Promise<PullCommits> {
+  const remote = await remoteFor(q);
+  const number = positive(q.number);
+  const page = positive(q.page ?? 1);
+  const rows = await gh<CommitRow[]>(['api', '--hostname', 'github.com',
+    'repos/' + remote + '/pulls/' + number + '/commits?per_page=100&page=' + page]);
+  const commits = rows.map((row) => {
+    const [subject = '', ...rest] = row.commit.message.split('\n');
     return {
-      area: 'pull', path: row.filename, from: row.previous_filename, status,
-      added: row.additions, deleted: row.deletions,
-      patch: row.patch && row.patch.length <= MAX_DIFF_CHARS ? row.patch : undefined,
+      sha: row.sha, subject, message: rest.join('\n').trim(),
+      author: row.author?.login ?? row.commit.author?.name ?? 'Unknown',
+      at: Date.parse(row.commit.author?.date ?? '') || 0,
     };
   });
-  return { files, next: rows.length === 30 && page < 100 ? page + 1 : undefined };
+  return { commits, next: rows.length === 100 && page < 3 ? page + 1 : undefined };
+}
+
+/** The files one commit of a pull request changed, with their patches, from GitHub. */
+export async function pullCommitFiles(q: Query): Promise<PullFiles> {
+  const remote = await remoteFor(q);
+  const sha = q.sha;
+  if (typeof sha !== 'string' || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(sha)) throw new FileError(400, 'Invalid commit.');
+  const page = positive(q.page ?? 1);
+  const row = await gh<{ files?: FileRow[] }>(['api', '--hostname', 'github.com',
+    'repos/' + remote + '/commits/' + sha + '?per_page=30&page=' + page]);
+  const files = (row.files ?? []).map(fileOf);
+  return { files, next: files.length === 30 && page < 100 ? page + 1 : undefined };
 }
