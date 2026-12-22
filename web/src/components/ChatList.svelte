@@ -487,14 +487,14 @@
 {/snippet}
 
 {#snippet newChatIcon()}
-  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <svg style:color="var(--side-new-chat)" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M8.5 2.75H4A1.75 1.75 0 0 0 2.25 4.5v5.25c0 .97.78 1.75 1.75 1.75h1v2.25l3-2.25h3A1.75 1.75 0 0 0 12.75 9.75V7.5" />
     <path d="M12.25 1.5v4.5M10 3.75h4.5" />
   </svg>
 {/snippet}
 
 {#snippet focusIcon()}
-  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
+  <svg style:color="var(--side-focus)" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true">
     <circle cx="8" cy="8" r="4.75" />
     <circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none" />
     <path d="M8 1.25v2M8 12.75v2M1.25 8h2M12.75 8h2" />
@@ -508,7 +508,7 @@
 {/snippet}
 
 {#snippet newFolderIcon()}
-  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <svg style:color="var(--side-new-folder)" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path d="M8 13H3c-.7 0-1.25-.55-1.25-1.25v-7.5C1.75 3.55 2.3 3 3 3h3l1.5 1.75H13c.7 0 1.25.55 1.25 1.25V8" />
     <path d="M12 10v4.5M9.75 12.25h4.5" />
   </svg>
@@ -1617,11 +1617,11 @@
 
   .tool.unfocus {
     display: grid;
-    color: var(--chrome-selected-bar);
+    background: var(--chrome-hover);
   }
 
   .tool.unfocus:hover {
-    color: var(--chrome-strong);
+    background: var(--chrome-tile);
   }
 
   /* The focused folder heads the tree: always open, so no fold arrow. */

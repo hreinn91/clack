@@ -1488,12 +1488,16 @@ function codeVariables(c: Colors, ansi: string[]): Record<string, string> {
 /** Every CSS variable the app uses, worked out from a theme's colours. */
 function variables(c: Colors, dark: boolean, ansi: string[] = []): Record<string, string> {
   const chromeLight = isLight(c.chrome);
+  const sideLight = isLight(c.side);
   const termLight = isLight(c.termBg);
   return {
     ...codeVariables(c, ansi),
     '--chrome': c.chrome,
     '--chrome-deep': mix(c.chrome, '#000000', chromeLight ? 0.05 : 0.14),
     '--side': c.side,
+    '--side-new-chat': sideLight ? '#006747' : '#72f5bf',
+    '--side-new-folder': sideLight ? '#854600' : '#ffd477',
+    '--side-focus': sideLight ? '#124bb3' : '#8cd6ff',
     '--side-deep': mix(c.side, '#000000', chromeLight ? 0.04 : 0.1),
     '--chrome-text': c.chromeText,
     '--chrome-strong': mix(c.chromeText, chromeLight ? '#000000' : '#ffffff', chromeLight ? 0.45 : 0.75),
